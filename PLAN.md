@@ -14,15 +14,15 @@
       Ответ может идти долго — поэтому подаём в самом начале.
 
 ## Этап 1 — Каркас
-- [ ] Поставить окружение: Rust, Node.js, зависимости Tauri для Linux (webkit2gtk и т.д. на Gentoo)
+- [x] Поставить окружение: Rust, Node.js, зависимости Tauri для Linux (webkit2gtk и т.д. на Gentoo)
       (Rust — системный `rust-bin` вместо rustup: Windows всё равно собирается в CI.
-      Осталось: `emerge net-libs/webkit-gtk:4.1 net-libs/nodejs dev-util/github-cli`)
+      Пакеты: `net-libs/webkit-gtk:4.1` с USE `keyring`, `net-libs/nodejs`, `dev-util/github-cli`)
 - [ ] `create-tauri-app` → React + TS, приложение собирается и открывается на Hyprland/Wayland
-      (проект создан; окно ещё не открывали — ждёт webkit-gtk)
+      (собирается, окно открывается нативно под Wayland, интерфейс в нём работает;
+      осталось глазами убедиться, что на NVIDIA окно не пустое)
 - [x] Структура модулей бэкенда (auth, versions, java, instances, launch, crash) — заглушки;
       `instances` и `launch` минимально живые, с тестами
-- [ ] Базовый UI: список инстансов, кнопка «Играть», лог запуска
-      (написан и собирается; в настоящем окне ещё не проверен)
+- [x] Базовый UI: список инстансов, кнопка «Играть», лог запуска
 - [ ] GitHub Actions: сборка на Ubuntu и Windows на каждый push (с первого дня!)
       (`.github/workflows/ci.yml` написан; ни разу не запускался — репозитория на GitHub ещё нет)
 - [ ] Способ тестировать на Windows: виртуалка (QEMU/KVM + Windows) или чужой комп раз в этап
