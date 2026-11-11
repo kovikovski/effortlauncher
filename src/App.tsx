@@ -1,50 +1,111 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useRef, useState } from "react";
+import {
+  createInstance,
+  errorText,
+  launchInstance,
+  listInstances,
+  onLaunchLog,
+  type Instance,
+} from "./api";
+import { CreateInstanceForm } from "./components/CreateInstanceForm";
+import { InstanceList } from "./components/InstanceList";
+import { LogPanel, type LogEntry } from "./components/LogPanel";
 import "./App.css";
 
-function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+// Игра умеет писать в лог тысячами строк; держим в памяти только хвост.
+const MAX_LOG_LINES = 2000;
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
+function App() {
+  const [instances, setInstances] = useState<Instance[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const nextSeq = useRef(0);
+
+  const selected = instances.find((instance) => instance.id === selectedId) ?? null;
+
+  useEffect(() => {
+    listInstances()
+      .then((loaded) => {
+        setInstances(loaded);
+        setSelectedId((current) => current ?? loaded[0]?.id ?? null);
+      })
+      .catch((err) => setError(errorText(err)));
+  }, []);
+
+  useEffect(() => {
+    // Подписка асинхронная, а эффект могут снять раньше, чем она оформится
+    // (в dev-режиме React нарочно запускает эффекты дважды) — отсюда флаг cancelled.
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+
+    onLaunchLog((line) => {
+      const entry = { ...line, seq: nextSeq.current++ };
+      setLog((current) => [...current, entry].slice(-MAX_LOG_LINES));
+    })
+      .then((stop) => {
+        if (cancelled) stop();
+        else unlisten = stop;
+      })
+      .catch((err) => setError(errorText(err)));
+
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
+
+  async function handleCreate(name: string, mcVersion: string): Promise<boolean> {
+    try {
+      const created = await createInstance(name, mcVersion);
+      setInstances((current) => [...current, created]);
+      setSelectedId(created.id);
+      setError(null);
+      return true;
+    } catch (err) {
+      setError(errorText(err));
+      return false;
+    }
+  }
+
+  async function handlePlay() {
+    if (!selected) return;
+    try {
+      await launchInstance(selected.id);
+      setError(null);
+    } catch (err) {
+      setError(errorText(err));
+    }
   }
 
   return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
+    <div className="app">
+      <aside className="sidebar">
+        <h1>effortlauncher</h1>
+        <InstanceList instances={instances} selectedId={selectedId} onSelect={setSelectedId} />
+        <CreateInstanceForm onCreate={handleCreate} />
+      </aside>
 
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
+      <main className="main">
+        <header className="main-header">
+          <div>
+            <h2>{selected ? selected.name : "Инстанс не выбран"}</h2>
+            {selected && <p className="subtitle">Minecraft {selected.mcVersion}</p>}
+          </div>
+          <button type="button" className="play" disabled={!selected} onClick={handlePlay}>
+            Играть
+          </button>
+        </header>
 
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+
+        <LogPanel entries={log} />
+      </main>
+    </div>
   );
 }
 
