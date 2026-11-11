@@ -1,0 +1,36 @@
+//! Команды, которые фронтенд вызывает через `invoke("имя_команды", { ... })`.
+//!
+//! Здесь только тонкая прослойка: достать состояние, вызвать нужный модуль, вернуть результат.
+//! Вся логика живёт в модулях (`instances`, `launch`, …) и про Tauri не знает.
+//!
+//! Имена аргументов в JS пишутся в camelCase: `mc_version` здесь — это `mcVersion` там.
+
+use tauri::{AppHandle, Emitter, State};
+
+use crate::error::Result;
+use crate::instances::{Instance, InstanceStore};
+use crate::launch;
+
+#[tauri::command]
+pub fn list_instances(store: State<'_, InstanceStore>) -> Result<Vec<Instance>> {
+    store.list()
+}
+
+#[tauri::command]
+pub fn create_instance(
+    store: State<'_, InstanceStore>,
+    name: String,
+    mc_version: String,
+) -> Result<Instance> {
+    store.create(&name, &mc_version)
+}
+
+#[tauri::command]
+pub fn launch_instance(app: AppHandle, store: State<'_, InstanceStore>, id: String) -> Result<()> {
+    let instance = store.get(&id)?;
+    launch::launch(&instance, |line| {
+        if let Err(err) = app.emit(launch::LOG_EVENT, line) {
+            eprintln!("не удалось отправить строку лога в окно: {err}");
+        }
+    })
+}
