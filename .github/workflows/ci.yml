@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Новый push в ту же ветку отменяет предыдущий прогон — не тратим минуты на устаревший код.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Та же версия Rust, что на машине разработчика: одинаковые предупреждения clippy тут и там.
+  RUST_VERSION: "1.98.1"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-22.04
+          - name: Windows
+            os: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Системные библиотеки для Tauri (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Зависимости фронтенда
+        run: npm ci
+
+      # Фронтенд собирается первым: Tauri на этапе компиляции вшивает папку dist в бинарник.
+      - name: Сборка фронтенда (tsc + vite)
+        run: npm run build
+
+      - name: Форматирование Rust
+        working-directory: src-tauri
+        run: cargo fmt --check
+
+      - name: Clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Тесты
+        working-directory: src-tauri
+        run: cargo test
+
+      - name: Сборка приложения
+        run: npm run tauri build -- --debug --no-bundle
+
+      # Отладочный exe можно скачать со страницы прогона и запустить на любой Windows 10/11.
+      - name: Выложить exe для проверки на Windows
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: effortlauncher-windows-debug
+          path: src-tauri/target/debug/effortlauncher.exe
+          if-no-files-found: error
+          retention-days: 7
