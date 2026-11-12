@@ -1,65 +1,61 @@
-import type { ReactNode } from "react";
-import { useT } from "../i18n";
-import { GridIcon, SlidersIcon, StackIcon } from "./icons";
+import type { CSSProperties } from "react";
+import { useT, type Key } from "../i18n";
 import { Logo } from "./Logo";
 
-export type Page = "instances" | "versions" | "settings";
+/**
+ * Страницы сверху вниз — в том порядке, в каком они стоят на панели. По нему же решается,
+ * куда ехать при переключении: к пункту ниже — новая страница выезжает снизу, выше — сверху.
+ */
+export const PAGES = ["account", "play", "settings", "mods", "packs"] as const;
+export type Page = (typeof PAGES)[number];
+
+/** Текстовые пункты под логотипом. Логотип — сам по себе пункт: он ведёт к аккаунту. */
+const ITEMS: [Page, Key][] = [
+  ["play", "nav.play"],
+  ["settings", "nav.settings"],
+  ["mods", "nav.mods"],
+  ["packs", "nav.packs"],
+];
 
 interface Props {
   page: Page;
   onNavigate: (page: Page) => void;
 }
 
-/** Узкая панель слева: логотип и переход между страницами. */
+/** Панель слева (или справа — как выбрано в настройках): логотип и разделы лаунчера. */
 export function Rail({ page, onNavigate }: Props) {
   const t = useT();
+  const active = ITEMS.findIndex(([item]) => item === page);
 
   return (
     <nav className="rail">
-      <Logo size={30} className="rail-logo" />
-      <RailButton
-        active={page === "instances"}
-        label={t("nav.instances")}
-        onClick={() => onNavigate("instances")}
+      <button
+        type="button"
+        className={page === "account" ? "rail-logo active" : "rail-logo"}
+        onClick={() => onNavigate("account")}
+        aria-label={t("nav.account")}
+        aria-current={page === "account" ? "page" : undefined}
+        title={t("nav.account")}
       >
-        <GridIcon />
-      </RailButton>
-      <RailButton
-        active={page === "versions"}
-        label={t("nav.versions")}
-        onClick={() => onNavigate("versions")}
-      >
-        <StackIcon />
-      </RailButton>
-      <RailButton
-        active={page === "settings"}
-        label={t("nav.settings")}
-        onClick={() => onNavigate("settings")}
-      >
-        <SlidersIcon />
-      </RailButton>
+        <Logo size={30} />
+      </button>
+
+      {/* Подсветка выбранного пункта — одна на всех: она переезжает к новому пункту, а не
+          перескакивает. Пока открыт аккаунт, её не видно. */}
+      <div className="rail-items" style={{ "--active": Math.max(active, 0) } as CSSProperties}>
+        <span className={active < 0 ? "rail-marker hidden" : "rail-marker"} aria-hidden="true" />
+        {ITEMS.map(([item, label]) => (
+          <button
+            key={item}
+            type="button"
+            className={item === page ? "rail-item active" : "rail-item"}
+            onClick={() => onNavigate(item)}
+            aria-current={item === page ? "page" : undefined}
+          >
+            {t(label)}
+          </button>
+        ))}
+      </div>
     </nav>
-  );
-}
-
-interface ButtonProps {
-  active: boolean;
-  label: string;
-  onClick: () => void;
-  children: ReactNode;
-}
-
-function RailButton({ active, label, onClick, children }: ButtonProps) {
-  return (
-    <button
-      type="button"
-      className={active ? "rail-button active" : "rail-button"}
-      onClick={onClick}
-      aria-label={label}
-      aria-current={active ? "page" : undefined}
-      title={label}
-    >
-      {children}
-    </button>
   );
 }

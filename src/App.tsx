@@ -23,8 +23,8 @@ import {
   DEFAULT_APPEARANCE,
   applyAppearance,
   applyScale,
+  useBackdrop,
   useBackgroundUrl,
-  useBlurredUrl,
 } from "./appearance";
 import { CardsLayout } from "./components/CardsLayout";
 import { ConfirmDialog, CreateDialog } from "./components/CreateDialog";
@@ -33,9 +33,10 @@ import { InstanceMenu, type InstanceAction, type MenuAnchor } from "./components
 import { ListLayout } from "./components/ListLayout";
 import { Player } from "./components/Player";
 import { shouldLog, type LogEntry } from "./components/LogPanel";
+import { PageStack } from "./components/PageStack";
 import { Rail, type Page } from "./components/Rail";
-import { SettingsPage } from "./components/SettingsPage";
-import { VersionsPage } from "./components/VersionsPage";
+import { SettingsPage, type SettingsTab } from "./components/SettingsPage";
+import { SoonPage } from "./components/SoonPage";
 import { Splash } from "./components/Splash";
 import { I18nContext, describeError, resolveLanguage, translator } from "./i18n";
 import { isBusy, runState } from "./runState";
@@ -74,7 +75,8 @@ function App() {
   /** Что уже загрузилось при старте (успешно или нет) — для заставки. */
   const [loaded, setLoaded] = useState({ settings: false, instances: false });
   const [splashDone, setSplashDone] = useState(false);
-  const [page, setPage] = useState<Page>("instances");
+  const [page, setPage] = useState<Page>("play");
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
   const [creating, setCreating] = useState(false);
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   /** Инстанс, который сейчас меняют или собираются удалить (открыто окно). */
@@ -92,7 +94,12 @@ function App() {
   const t = useMemo(() => translator(language), [language]);
   const { appearance } = settings;
   const backgroundUrl = useBackgroundUrl(appearance.background);
-  const backdropUrl = useBlurredUrl(backgroundUrl, appearance.backgroundBlur);
+  const backdrop = useBackdrop(
+    backgroundUrl,
+    appearance.backgroundBlur,
+    appearance.backgroundDim,
+    appearance.background?.toLowerCase().endsWith(".gif") ?? false,
+  );
   const selected = instances.find((instance) => instance.id === selectedId) ?? null;
   const selectedLog = useMemo(
     () => log.filter((entry) => entry.instanceId === selectedId),
@@ -317,6 +324,44 @@ function App() {
     }
   }
 
+  function renderPage(shown: Page) {
+    switch (shown) {
+      case "account":
+        return <SoonPage title="account.title" command="effort account" text="account.text" />;
+      case "mods":
+        return <SoonPage title="mods.title" command="effort mods" text="mods.text" />;
+      case "packs":
+        return <SoonPage title="packs.title" command="effort packs" text="packs.text" />;
+      case "settings":
+        return (
+          <SettingsPage
+            settings={settings}
+            onChange={handleSettings}
+            tab={settingsTab}
+            onTab={setSettingsTab}
+            backgroundUrl={backgroundUrl}
+            onPickBackground={(file) => changeBackground(() => setBackground(file))}
+            onClearBackground={() => changeBackground(clearBackground)}
+            onResetAppearance={() =>
+              // Картинку фона не трогаем: для неё есть своя кнопка «убрать».
+              handleSettings((current) => ({
+                ...current,
+                appearance: { ...DEFAULT_APPEARANCE, background: current.appearance.background },
+              }))
+            }
+            instancesKey={instances.map((item) => `${item.id}:${item.mcVersion}`).join()}
+            onError={showError}
+          />
+        );
+      case "play":
+        return settings.layout === "list" ? (
+          <ListLayout {...layoutProps} />
+        ) : (
+          <CardsLayout {...layoutProps} />
+        );
+    }
+  }
+
   const layoutProps = {
     instances,
     statuses,
@@ -330,11 +375,14 @@ function App() {
 
   return (
     <I18nContext.Provider value={t}>
-      {backgroundUrl && (
-        // Картинка (уже размытая, если надо) и затемнение — отдельными слоями под интерфейсом.
+      {backdrop && (
+        // Картинка под интерфейсом — обычно уже затемнённая и размытая (useBackdrop).
+        // Пока она готовится (и у живого GIF) затемнение — отдельным слоем.
         <>
-          <div className="backdrop" style={{ backgroundImage: `url(${backdropUrl})` }} />
-          <div className="backdrop-dim" style={{ opacity: appearance.backgroundDim / 100 }} />
+          <div className="backdrop" style={{ backgroundImage: `url(${backdrop.url})` }} />
+          {!backdrop.dimmed && (
+            <div className="backdrop-dim" style={{ opacity: appearance.backgroundDim / 100 }} />
+          )}
         </>
       )}
 
@@ -362,31 +410,11 @@ function App() {
 
           {appearance.player === "top" && <Player place="top" />}
 
-          {page === "versions" ? (
-            <VersionsPage
-              instancesKey={instances.map((item) => `${item.id}:${item.mcVersion}`).join()}
-              onError={showError}
-            />
-          ) : page === "settings" ? (
-            <SettingsPage
-              settings={settings}
-              onChange={handleSettings}
-              backgroundUrl={backgroundUrl}
-              onPickBackground={(file) => changeBackground(() => setBackground(file))}
-              onClearBackground={() => changeBackground(clearBackground)}
-              onResetAppearance={() =>
-                // Картинку фона не трогаем: для неё есть своя кнопка «убрать».
-                handleSettings((current) => ({
-                  ...current,
-                  appearance: { ...DEFAULT_APPEARANCE, background: current.appearance.background },
-                }))
-              }
-            />
-          ) : settings.layout === "list" ? (
-            <ListLayout {...layoutProps} />
-          ) : (
-            <CardsLayout {...layoutProps} />
-          )}
+          <PageStack
+            page={page}
+            animate={appearance.animations && !REDUCED_MOTION}
+            render={renderPage}
+          />
 
           {appearance.player === "bottom" && <Player place="bottom" />}
         </main>

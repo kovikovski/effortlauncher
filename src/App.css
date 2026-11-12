@@ -25,6 +25,13 @@
   --panel-alpha: 0.78;
   --radius: 0px;
 
+  /* Ширина панели разделов: чтобы влезли подписи на обоих языках. */
+  --rail-width: 140px;
+  /* Кривая и время «свайпа» — как переключение воркспейсов в Hyprland у разработчика:
+     быстрый старт и мягкое «доезжание» (bezier swipe, speed 4.5). */
+  --ease-swipe: cubic-bezier(0.16, 1, 0.3, 1);
+  --swipe-time: 0.45s;
+
   /* "Effort Symbols" вторым: символы, которых нет в основном шрифте, — из него (fonts.css). */
   --mono: "JetBrains Mono", "Effort Symbols", ui-monospace, "Cascadia Mono", Consolas, monospace;
 
@@ -128,7 +135,6 @@ button:disabled {
 .backdrop {
   background-position: center;
   background-size: cover;
-  will-change: transform;
 }
 
 .backdrop-dim {
@@ -141,20 +147,18 @@ button:disabled {
   --surface-hover: rgba(30, 30, 30, calc(var(--panel-alpha) + 0.07));
 }
 
-/* --- Каркас: панель иконок + страница --- */
+/* --- Каркас: панель разделов + страница --- */
 
 .app {
   position: relative;
   display: grid;
-  grid-template-columns: 56px 1fr;
+  grid-template-columns: var(--rail-width) 1fr;
   height: 100%;
 }
 
 .rail {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6px;
   padding: 14px 0;
   background: var(--surface);
   border-right: 1px solid var(--border);
@@ -168,41 +172,86 @@ button:disabled {
   fill: var(--accent);
 }
 
+/* Логотип — тоже пункт: по нему открывается аккаунт. */
 .rail-logo {
-  margin-bottom: 12px;
-}
-
-.rail-button {
-  position: relative;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  color: var(--text-dim);
+  height: 52px;
+  margin: 0 12px 14px;
   background: none;
   border: 1px solid transparent;
   transition:
-    color 0.15s,
-    background 0.15s;
+    background 0.15s,
+    border-color 0.15s;
 }
 
-.rail-button:hover {
-  color: var(--text);
+.rail-logo:hover {
   background: var(--surface-hover);
 }
 
-.rail-button.active {
+.rail-logo.active {
+  border-color: var(--accent);
+}
+
+/* Пункты — строки с текстом, разделённые линиями. */
+.rail-items {
+  --item-height: 42px;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+}
+
+.rail-item {
+  position: relative;
+  height: var(--item-height);
+  padding: 0 18px;
+  color: var(--text-dim);
+  text-align: left;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  transition: color 0.2s;
+}
+
+.rail-item:hover {
+  color: var(--text);
+}
+
+.rail-item.active {
   color: var(--accent);
 }
 
-/* Зелёная метка у активной страницы — у самого края панели. */
-.rail-button.active::before {
+/* Подсветка выбранного: одна на всех, переезжает к новому пункту той же кривой, что и
+   страница. Сдвиг — номер пункта (--active из Rail.tsx), умноженный на высоту строки. */
+.rail-marker {
   position: absolute;
-  left: -9px;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: calc(var(--item-height) - 1px);
+  pointer-events: none;
+  background: var(--accent-soft);
+  transform: translateY(calc(var(--active) * var(--item-height)));
+  transition:
+    transform var(--swipe-time) var(--ease-swipe),
+    visibility 0s;
+}
+
+/* Метка у самого края окна. */
+.rail-marker::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
   width: 2px;
-  height: 20px;
   content: "";
   background: var(--accent);
+}
+
+.rail-marker.hidden {
+  visibility: hidden;
 }
 
 .main {
@@ -217,6 +266,102 @@ button:disabled {
   flex: 1;
   flex-direction: column;
   min-height: 0;
+}
+
+/* Страницы лежат друг на друге в одной клетке сетки: пока одна уезжает, другая въезжает. */
+.page-stack {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.page-layer {
+  display: flex;
+  grid-area: 1 / 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Как slidefadevert в Hyprland: страница сдвигается на 15% высоты и растворяется. */
+.page-layer.in.down {
+  animation: page-in-from-below var(--swipe-time) var(--ease-swipe) both;
+}
+
+.page-layer.in.up {
+  animation: page-in-from-above var(--swipe-time) var(--ease-swipe) both;
+}
+
+.page-layer.out {
+  pointer-events: none;
+}
+
+.page-layer.out.down {
+  animation: page-out-upwards var(--swipe-time) var(--ease-swipe) both;
+}
+
+.page-layer.out.up {
+  animation: page-out-downwards var(--swipe-time) var(--ease-swipe) both;
+}
+
+@keyframes page-in-from-below {
+  from {
+    opacity: 0;
+    transform: translateY(15%);
+  }
+}
+
+@keyframes page-in-from-above {
+  from {
+    opacity: 0;
+    transform: translateY(-15%);
+  }
+}
+
+@keyframes page-out-upwards {
+  to {
+    opacity: 0;
+    transform: translateY(-15%);
+  }
+}
+
+@keyframes page-out-downwards {
+  to {
+    opacity: 0;
+    transform: translateY(15%);
+  }
+}
+
+/* Раздел, который ещё делается. */
+.soon {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 560px;
+  margin: 8vh auto 0;
+  padding: 0 22px;
+}
+
+.soon-command {
+  color: var(--text-dim);
+}
+
+.soon-status {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.soon-status::before {
+  content: "[ ";
+}
+
+.soon-status::after {
+  content: " ]";
+}
+
+.soon-text {
+  color: var(--text-dim);
 }
 
 .page-header {
@@ -878,37 +1023,20 @@ select {
 
 /* --- Скачанные версии --- */
 
-.versions-page {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.versions-scroll {
-  flex: 1;
-  min-height: 0;
-  padding: 0 22px 22px;
-  overflow-y: auto;
-}
-
-.versions-page .empty {
-  padding: 0;
-}
-
 .versions-hint {
-  margin-bottom: 12px;
+  padding: 12px 18px;
   font-size: 12.5px;
   color: var(--text-faint);
 }
 
-.versions-hint::before {
-  content: "# ";
+.versions-total {
+  margin-right: 10px;
+  color: var(--text-dim);
 }
 
 .version-rows {
   display: flex;
   flex-direction: column;
-  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -919,9 +1047,8 @@ select {
   grid-template-columns: minmax(90px, 160px) 80px 1fr 28px;
   align-items: center;
   gap: 14px;
-  padding: 6px 6px 6px 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  padding: 6px 10px 6px 18px;
+  border-top: 1px solid var(--border);
 }
 
 .version-id {
@@ -942,39 +1069,91 @@ select {
   white-space: nowrap;
 }
 
-/* --- Настройки --- */
+/* --- Настройки ---
+   Вкладки по смыслу, в каждой — карточка: слева что это и подсказка, справа чем менять. */
+
+.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-tab {
+  padding: 8px 14px;
+  margin-bottom: -1px;
+  color: var(--text-dim);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  transition:
+    color 0.15s,
+    border-color 0.15s;
+}
+
+.settings-tab:hover {
+  color: var(--text);
+}
+
+.settings-tab.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
 
 .settings {
-  display: flex;
   flex: 1;
-  flex-direction: column;
   min-height: 0;
-  padding: 4px 22px 22px;
+  padding: 18px 22px 22px;
   overflow-y: auto;
 }
 
-/* Заголовок группы — как комментарий в конфиге: «# внешний вид». */
-.settings-group {
-  margin-top: 18px;
-  font-size: 12.5px;
-  color: var(--text-faint);
+.settings-card {
+  max-width: 860px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  animation: settings-in 0.25s var(--ease-swipe);
 }
 
-.settings-group:first-child {
-  margin-top: 0;
+/* Новая вкладка чуть всплывает — сдвигом, без прозрачности (её WebKitGTK считает дорого). */
+@keyframes settings-in {
+  from {
+    transform: translateY(8px);
+  }
+}
+
+.settings-card-title {
+  padding: 12px 18px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--border);
 }
 
 .setting {
   display: grid;
-  grid-template-columns: 140px 1fr;
+  grid-template-columns: minmax(170px, 240px) 1fr;
   align-items: center;
-  gap: 16px;
-  padding: 14px 0;
-  border-bottom: 1px dashed var(--border);
+  gap: 24px;
+  padding: 16px 18px;
+}
+
+.setting + .setting {
+  border-top: 1px solid var(--border);
+}
+
+.setting-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
 .setting-label {
-  color: var(--text-dim);
+  color: var(--text);
+}
+
+.setting-hint {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-faint);
 }
 
 .choice {
@@ -1265,7 +1444,7 @@ input:not([type="checkbox"]),
 select,
 .toast,
 .card,
-.rail-button,
+.rail-logo,
 .instance,
 .log,
 .dialog,
@@ -1273,13 +1452,13 @@ select,
 .swatch,
 .background-preview,
 .menu,
-.version-row {
+.settings-card {
   border-radius: var(--radius);
 }
 
 /* Панель иконок справа. */
 :root[data-rail="right"] .app {
-  grid-template-columns: 1fr 56px;
+  grid-template-columns: 1fr var(--rail-width);
 }
 
 :root[data-rail="right"] .rail {
@@ -1288,8 +1467,8 @@ select,
   border-left: 1px solid var(--border);
 }
 
-:root[data-rail="right"] .rail-button.active::before {
-  right: -9px;
+:root[data-rail="right"] .rail-marker::before {
+  right: 0;
   left: auto;
 }
 
@@ -1314,10 +1493,6 @@ select,
   display: flex;
   flex-wrap: wrap;
   gap: 8px 20px;
-}
-
-.settings-footer {
-  padding-top: 18px;
 }
 
 /* --- Плеер-«остров» ---
@@ -1444,11 +1619,11 @@ select,
 /* Справа — колонкой. Порядок в сетке: страница, плеер, а панель иконок (если она справа) —
    последней. */
 :root[data-player="right"] .app {
-  grid-template-columns: 56px 1fr 260px;
+  grid-template-columns: var(--rail-width) 1fr 260px;
 }
 
 :root[data-player="right"][data-rail="right"] .app {
-  grid-template-columns: 1fr 260px 56px;
+  grid-template-columns: 1fr 260px var(--rail-width);
 }
 
 .player-dock.right {

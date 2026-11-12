@@ -130,22 +130,39 @@ export function useBackgroundUrl(name: string | null): string | null {
   return url;
 }
 
+/** Фон, готовый к показу. */
+export interface Backdrop {
+  url: string;
+  /** Затемнение уже внутри картинки — отдельный тёмный слой поверх не нужен. */
+  dimmed: boolean;
+}
+
 /**
- * Картинка фона с размытием, посчитанным один раз. CSS-фильтр `blur()` на весь экран
- * WebKit пересчитывает при каждой перерисовке окна (мигнул курсор, сдвинулся прогресс
- * плеера), и интерфейс проседал до 30 кадров в секунду. Готовая размытая картинка
- * рисуется так же дёшево, как обычная.
+ * Картинка фона, «запечённая» под окно: ужата ровно до его размера в пикселях, размыта
+ * и затемнена — одной готовой картинкой. Так WebKitGTK под интерфейсом только копирует
+ * пиксели, а не пересчитывает каждый кадр то, что можно посчитать один раз:
+ * - CSS-фильтр `blur()` на весь экран ронял интерфейс до 7–19 кадров в секунду;
+ * - даже без размытия масштабирование картинки под окно («cover») стоило на каждом
+ *   кадре, пока над ней что-то двигалось: переключение страниц шло на 15–23 кадрах,
+ *   с запечённой картинкой — на 69 (замерено на окне 937×1006 с картинкой 1920×1080).
  *
- * Пока новая версия считается, показывается прежняя, чтобы ползунок не мигал.
- * У GIF размытой остаётся только первая картинка — анимация с размытием слишком дорогая.
+ * Пока новая версия считается, показывается прежняя, чтобы ползунки не мигали.
+ * Анимированный GIF без размытия не запекается — иначе он замер бы на первом кадре.
  */
-export function useBlurredUrl(url: string | null, blur: number): string | null {
-  const [blurred, setBlurred] = useState<{ source: string; url: string } | null>(null);
+export function useBackdrop(
+  url: string | null,
+  blur: number,
+  dim: number,
+  animated: boolean,
+): Backdrop | null {
+  const [baked, setBaked] = useState<{ source: string; url: string } | null>(null);
+  const size = useWindowSize();
+  const live = !url || (animated && blur <= 0);
 
   useEffect(() => {
-    if (!url || blur <= 0) {
-      // Размытая копия больше не нужна — освобождаем память сразу.
-      setBlurred((previous) => {
+    if (!url || live) {
+      // Запечённая копия больше не нужна — освобождаем память сразу.
+      setBaked((previous) => {
         if (previous) URL.revokeObjectURL(previous.url);
         return null;
       });
@@ -154,52 +171,124 @@ export function useBlurredUrl(url: string | null, blur: number): string | null {
     let cancelled = false;
     // Ползунок шлёт значения пачкой — считаем, когда он остановился.
     const timer = window.setTimeout(() => {
-      blurImage(url, blur)
+      bakeBackdrop(url, blur, dim, size)
         .then((blob) => {
           if (cancelled) return;
           const created = URL.createObjectURL(blob);
-          setBlurred((previous) => {
+          setBaked((previous) => {
             if (previous) URL.revokeObjectURL(previous.url);
             return { source: url, url: created };
           });
         })
-        .catch((err) => console.error("не удалось размыть картинку фона", err));
-    }, BLUR_DELAY_MS);
+        .catch((err) => console.error("не удалось подготовить картинку фона", err));
+    }, BAKE_DELAY_MS);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [url, blur]);
+  }, [url, blur, dim, size, live]);
 
-  if (!url || blur <= 0) return url;
-  return blurred?.source === url ? blurred.url : url;
+  if (!url) return null;
+  if (live || baked?.source !== url) return { url, dimmed: false };
+  return { url: baked.url, dimmed: true };
 }
 
-const BLUR_DELAY_MS = 120;
+const BAKE_DELAY_MS = 120;
 
-export async function blurImage(url: string, blur: number): Promise<Blob> {
+interface WindowSize {
+  width: number;
+  height: number;
+  /** Пикселей экрана на пиксель CSS (масштаб системы и лаунчера). */
+  ratio: number;
+}
+
+/** Размер окна; при перетаскивании края обновляется, когда край остановился. */
+function useWindowSize(): WindowSize {
+  const [size, setSize] = useState(currentWindowSize);
+
+  useEffect(() => {
+    let timer: number | undefined;
+    const onResize = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const next = currentWindowSize();
+        setSize((previous) =>
+          previous.width === next.width &&
+          previous.height === next.height &&
+          previous.ratio === next.ratio
+            ? previous
+            : next,
+        );
+      }, BAKE_DELAY_MS);
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  return size;
+}
+
+function currentWindowSize(): WindowSize {
+  return { width: window.innerWidth, height: window.innerHeight, ratio: window.devicePixelRatio };
+}
+
+export async function bakeBackdrop(
+  url: string,
+  blur: number,
+  dim: number,
+  size: WindowSize,
+): Promise<Blob> {
   const image = new Image();
   image.src = url;
   await image.decode();
 
-  // Считаем под размер экрана (окно может развернуться на весь), а не под исходник:
-  // фото с телефона бывает 4000 px в ширину. Сильно размытой картинке полное разрешение
-  // ни к чему — берём уменьшенную копию, при растягивании она размоется ещё мягче.
-  const cover = Math.max(screen.width / image.naturalWidth, screen.height / image.naturalHeight);
-  const shrink = Math.min(Math.max(blur / 2, 1), 4);
-  const pixelsPerCss = devicePixelRatio / shrink;
-  const width = Math.max(1, Math.round(image.naturalWidth * cover * pixelsPerCss));
-  const height = Math.max(1, Math.round(image.naturalHeight * cover * pixelsPerCss));
-
+  const width = Math.max(1, Math.round(size.width * size.ratio));
+  const height = Math.max(1, Math.round(size.height * size.ratio));
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("canvas недоступен");
-  context.drawImage(image, 0, 0, width, height);
-  const pixels = context.getImageData(0, 0, width, height);
-  gaussianBlur(pixels.data, width, height, blur * pixelsPerCss);
-  context.putImageData(pixels, 0, 0);
+  context.imageSmoothingQuality = "high";
+
+  // Как background-size: cover — заполнить окно целиком, лишнее по краям обрезать.
+  const cover = Math.max(width / image.naturalWidth, height / image.naturalHeight);
+  const drawWidth = image.naturalWidth * cover;
+  const drawHeight = image.naturalHeight * cover;
+  const left = (width - drawWidth) / 2;
+  const top = (height - drawHeight) / 2;
+
+  if (blur > 0) {
+    // Размываем уменьшенную копию: сильно размытой картинке полное разрешение ни к чему,
+    // а при растягивании обратно она размоется ещё мягче.
+    const shrink = Math.min(Math.max(blur / 2, 1), 4);
+    const small = document.createElement("canvas");
+    small.width = Math.max(1, Math.ceil(width / shrink));
+    small.height = Math.max(1, Math.ceil(height / shrink));
+    const smallContext = small.getContext("2d");
+    if (!smallContext) throw new Error("canvas недоступен");
+    smallContext.drawImage(
+      image,
+      left / shrink,
+      top / shrink,
+      drawWidth / shrink,
+      drawHeight / shrink,
+    );
+    const pixels = smallContext.getImageData(0, 0, small.width, small.height);
+    gaussianBlur(pixels.data, small.width, small.height, (blur * size.ratio) / shrink);
+    smallContext.putImageData(pixels, 0, 0);
+    context.drawImage(small, 0, 0, width, height);
+  } else {
+    context.drawImage(image, left, top, drawWidth, drawHeight);
+  }
+
+  if (dim > 0) {
+    context.fillStyle = `rgba(0, 0, 0, ${dim / 100})`;
+    context.fillRect(0, 0, width, height);
+  }
 
   return new Promise((resolve, reject) =>
     canvas.toBlob(
