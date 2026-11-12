@@ -85,6 +85,8 @@
 npm run tauri dev                                # запустить приложение
 npm run build                                    # типы TS + сборка фронтенда (нужна до cargo: Tauri вшивает dist)
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+cd src-tauri && cargo test -- --ignored           # тесты с настоящей сетью (качают версию с серверов Mojang)
+./scripts/install-linux.sh                        # собрать релиз и поставить как приложение в ~/.local
 ```
 CI (`.github/workflows/ci.yml`) гоняет то же самое на Ubuntu и Windows, версия Rust в нём закреплена.
 

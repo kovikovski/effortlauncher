@@ -7,7 +7,7 @@
 
 use tauri::{AppHandle, Emitter, State};
 
-use crate::error::Result;
+use crate::error::{AppError, Result};
 use crate::instances::{Instance, InstanceStore};
 use crate::launch;
 use crate::versions::{VersionManifest, VersionStore};
@@ -68,8 +68,16 @@ pub async fn launch_instance(
 /// Открывает папку инстанса в файловом менеджере системы (то, что делает двойной клик по папке).
 #[tauri::command]
 pub fn open_instance_folder(store: State<'_, InstanceStore>, id: String) -> Result<()> {
-    open::that_detached(store.dir(&id)?)?;
-    Ok(())
+    let dir = store.dir(&id)?;
+    // Частый случай на минимальных системах (тот же Hyprland без окружения рабочего стола):
+    // файловый менеджер по умолчанию не назначен. Показываем путь — папку можно открыть и руками.
+    open::that_detached(&dir).map_err(|err| {
+        AppError::Invalid(format!(
+            "не удалось открыть папку {} — похоже, в системе не назначен файловый менеджер \
+             по умолчанию ({err})",
+            dir.display()
+        ))
+    })
 }
 
 /// `async` — потому что внутри поход в сеть: пока ждём ответ, окно не должно замирать.
