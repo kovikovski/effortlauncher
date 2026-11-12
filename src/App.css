@@ -1736,6 +1736,127 @@ select,
   left: auto;
 }
 
+/* Панель справа — всё зеркально: блоки прижимаются к ней, а не оставляют пустоту посередине.
+   Текст при этом читается как обычно, слева направо. Приём для сеток: контейнеру
+   `direction: rtl` (колонки и порядок — справа налево), детям обратно `ltr` (чтобы
+   «$ minecraft --version 26.3» не перевернулся). Строки — через row-reverse. */
+:root[data-rail="right"] .rail-item {
+  text-align: right;
+}
+
+:root[data-rail="right"] .page-header,
+:root[data-rail="right"] .detail-header,
+:root[data-rail="right"] .toast,
+:root[data-rail="right"] .drawer-handle {
+  flex-direction: row-reverse;
+}
+
+:root[data-rail="right"] .drawer-last,
+:root[data-rail="right"] .empty,
+:root[data-rail="right"] .soon,
+:root[data-rail="right"] .versions-hint,
+:root[data-rail="right"] .settings-card-title {
+  text-align: right;
+}
+
+/* Настройки: вкладки и карточка — у панели, в строках подпись справа, переключатели к ней. */
+:root[data-rail="right"] .settings-tabs {
+  justify-content: flex-end;
+}
+
+:root[data-rail="right"] .settings-card {
+  margin-left: auto;
+}
+
+:root[data-rail="right"] .setting,
+:root[data-rail="right"] .version-row,
+:root[data-rail="right"] .compact-row,
+:root[data-rail="right"] .cards,
+:root[data-rail="right"] .focus-strip {
+  direction: rtl;
+}
+
+:root[data-rail="right"] .setting > *,
+:root[data-rail="right"] .version-row > *,
+:root[data-rail="right"] .compact-row > *,
+:root[data-rail="right"] .cards > *,
+:root[data-rail="right"] .focus-strip > * {
+  direction: ltr;
+}
+
+:root[data-rail="right"] .setting-text,
+:root[data-rail="right"] .version-users,
+:root[data-rail="right"] .compact-name,
+:root[data-rail="right"] .compact-version,
+:root[data-rail="right"] .compact-state {
+  text-align: right;
+}
+
+:root[data-rail="right"] .setting-text {
+  align-items: flex-end;
+}
+
+:root[data-rail="right"] .choice,
+:root[data-rail="right"] .swatches,
+:root[data-rail="right"] .checkboxes,
+:root[data-rail="right"] .background-control,
+:root[data-rail="right"] .compact-actions {
+  justify-content: flex-end;
+}
+
+/* Всё, чем меняют настройку (галочка, выбор, ползунок), — вплотную к подписи. */
+:root[data-rail="right"] .setting-control {
+  display: flex;
+  justify-content: flex-end;
+}
+
+:root[data-rail="right"] .setting-control > .slider {
+  flex: 0 1 360px;
+}
+
+/* Таблица «компактно»: метка выбранного — у правого края. */
+:root[data-rail="right"] .compact-row {
+  padding: 4px 10px 4px 8px;
+  border-right: 2px solid transparent;
+  border-left: none;
+}
+
+:root[data-rail="right"] .compact-row.selected {
+  border-right-color: var(--accent);
+}
+
+/* «Список»: колонка инстансов — у панели. */
+:root[data-rail="right"] .list-page {
+  flex-direction: row-reverse;
+}
+
+:root[data-rail="right"] .list-column {
+  border-right: none;
+  border-left: 1px solid var(--border);
+}
+
+:root[data-rail="right"] .instance {
+  align-items: flex-end;
+  text-align: right;
+  border-right: 2px solid transparent;
+  border-left: 1px solid transparent;
+}
+
+:root[data-rail="right"] .instance.selected {
+  border-right-color: var(--accent);
+  border-left-color: transparent;
+}
+
+/* «Витрина»: плитки ленты — от панели, подписи и точка состояния — зеркально. */
+:root[data-rail="right"] .focus-tile:not(.new) {
+  align-items: flex-end;
+  text-align: right;
+}
+
+:root[data-rail="right"] .focus-dot {
+  align-self: flex-start;
+}
+
 /* Эффекты по отдельности. */
 :root[data-glow="off"] .card.selected,
 :root[data-glow="off"] .play:hover:not(:disabled) {
