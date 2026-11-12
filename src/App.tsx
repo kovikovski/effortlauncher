@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   asAppError,
   createInstance,
@@ -20,6 +20,7 @@ import { ListLayout } from "./components/ListLayout";
 import { shouldLog, type LogEntry } from "./components/LogPanel";
 import { Rail, type Page } from "./components/Rail";
 import { SettingsPage } from "./components/SettingsPage";
+import { Splash } from "./components/Splash";
 import { I18nContext, describeError, resolveLanguage, translator } from "./i18n";
 import "./App.css";
 
@@ -29,8 +30,14 @@ const MAX_LOG_LINES = 2000;
 /** Пока настройки не прочитаны (или не читаются) — работаем со значениями по умолчанию. */
 const DEFAULT_SETTINGS: Settings = { language: "auto", layout: "cards", startupAnimation: true };
 
+/** Человек попросил систему поменьше анимаций — заставку не показываем вовсе. */
+const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 function App() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  /** Что уже загрузилось при старте (успешно или нет) — для заставки. */
+  const [loaded, setLoaded] = useState({ settings: false, instances: false });
+  const [splashDone, setSplashDone] = useState(false);
   const [page, setPage] = useState<Page>("instances");
   const [creating, setCreating] = useState(false);
   const [instances, setInstances] = useState<Instance[]>([]);
@@ -56,14 +63,28 @@ function App() {
   useEffect(() => {
     getSettings()
       .then(setSettings)
-      .catch((err) => setError(asAppError(err)));
+      .catch((err) => setError(asAppError(err)))
+      .finally(() => setLoaded((current) => ({ ...current, settings: true })));
     listInstances()
-      .then((loaded) => {
-        setInstances(loaded);
-        setSelectedId((current) => current ?? loaded[0]?.id ?? null);
+      .then((list) => {
+        setInstances(list);
+        setSelectedId((current) => current ?? list[0]?.id ?? null);
       })
-      .catch((err) => setError(asAppError(err)));
+      .catch((err) => setError(asAppError(err)))
+      .finally(() => setLoaded((current) => ({ ...current, instances: true })));
   }, []);
+
+  // Пока настройки не прочитаны, заставка закрывает окно: иначе при выключенной анимации
+  // на долю секунды мелькнул бы интерфейс на языке по умолчанию.
+  const showSplash =
+    !splashDone && (!loaded.settings || (settings.startupAnimation && !REDUCED_MOTION));
+  const finishSplash = useCallback(() => setSplashDone(true), []);
+  const ready = loaded.settings && loaded.instances;
+  const bootLines = [
+    loaded.settings && t("boot.settings"),
+    loaded.instances && t("boot.instances", { count: instances.length }),
+    ready && t("boot.ready"),
+  ].filter((line): line is string => typeof line === "string");
 
   useEffect(() => {
     // Подписка асинхронная, а эффект могут снять раньше, чем она оформится
@@ -174,6 +195,7 @@ function App() {
         </main>
 
         {creating && <CreateDialog onClose={() => setCreating(false)} onCreate={handleCreate} />}
+        {showSplash && <Splash ready={ready} lines={bootLines} onDone={finishSplash} />}
       </div>
     </I18nContext.Provider>
   );

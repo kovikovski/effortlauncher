@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useT } from "../i18n";
 import { GridIcon, SlidersIcon } from "./icons";
+import { Logo } from "./Logo";
 
 export type Page = "instances" | "settings";
 
@@ -15,9 +16,7 @@ export function Rail({ page, onNavigate }: Props) {
 
   return (
     <nav className="rail">
-      <div className="rail-logo" aria-hidden="true">
-        &gt;_
-      </div>
+      <Logo size={30} className="rail-logo" />
       <RailButton
         active={page === "instances"}
         label={t("nav.instances")}

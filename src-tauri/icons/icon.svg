@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64">
+  <!-- Исходник иконки приложения. Геометрия — как у логотипа в src/components/Logo.tsx.
+       Пересобрать все размеры: npx tauri icon src-tauri/icons/icon.svg -o <временная папка>,
+       потом скопировать в src-tauri/icons файлы с теми же именами, что уже лежат здесь. -->
+  <rect width="64" height="64" rx="12" fill="#0a0a0a"/>
+  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="11.25" fill="none" stroke="#262626" stroke-width="1.5"/>
+  <g transform="translate(6.4 6.4) scale(0.8)">
+    <path d="M12 32H42V18H12V46H40" fill="none" stroke="#e8e8e8" stroke-width="6" stroke-linecap="square"/>
+    <rect x="46" y="39" width="8" height="10" fill="#4ee38a"/>
+  </g>
+</svg>

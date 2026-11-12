@@ -13,6 +13,10 @@ import type { AppError, LanguageSetting, Status, VersionEntry, VersionManifest }
 export type Language = "ru" | "en";
 
 const ru = {
+  "boot.settings": "настройки",
+  "boot.instances": "инстансы: {count}",
+  "boot.ready": "готово",
+
   "nav.instances": "инстансы",
   "nav.settings": "настройки",
   "error.dismiss": "Скрыть",
@@ -101,6 +105,10 @@ const ru = {
 export type Key = keyof typeof ru;
 
 const en: Record<Key, string> = {
+  "boot.settings": "settings",
+  "boot.instances": "instances: {count}",
+  "boot.ready": "ready",
+
   "nav.instances": "instances",
   "nav.settings": "settings",
   "error.dismiss": "Dismiss",
