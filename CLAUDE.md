@@ -81,7 +81,11 @@ EFFORTLAUNCHER_DEV_OFFLINE=<ник> EFFORTLAUNCHER_DEV_DEMO=1 npm run tauri dev 
 npm run build                                    # типы TS + сборка фронтенда (нужна до cargo: Tauri вшивает dist)
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 cd src-tauri && cargo test -- --ignored          # + проверка всех версий Mojang по сети (~3 с)
+sh scripts/install-local.sh <ник>                # поставить себе: меню приложений + команда effortlauncher
+sh scripts/fonts.sh                              # пересобрать урезанные шрифты src/fonts/ (нужен fonttools)
 ```
+`tauri dev` быстрые правки одного файла подряд иногда теряет и отдаёт устаревший модуль
+(пустое окно, «Can't find variable»): после серии правок перезапускать dev или `touch` файл.
 CI собирает только debug. Код под `#[cfg(not(debug_assertions))]` (релиз без dev-входа) проверять
 руками: `cargo clippy --release --all-targets -- -D warnings`.
 CI (`.github/workflows/ci.yml`) гоняет то же самое на Ubuntu и Windows, версия Rust в нём закреплена.

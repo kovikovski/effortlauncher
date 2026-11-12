@@ -26,7 +26,26 @@ EFFORTLAUNCHER_DEV_OFFLINE=Steve npm run tauri dev                         # п�
 EFFORTLAUNCHER_DEV_OFFLINE=Steve EFFORTLAUNCHER_DEV_DEMO=1 npm run tauri dev  # в демо-режиме
 ```
 
-Проверки — те же, что гоняет CI на Linux и Windows:
+### Поставить себе (Linux)
+
+Чтобы запускать лаунчер как обычную программу — из меню приложений или командой `effortlauncher`:
+
+```sh
+sh scripts/install-local.sh <ник>     # собрать и поставить в ~/.local (без sudo); повтор — обновить
+sh scripts/uninstall-local.sh         # убрать (данные лаунчера остаются)
+```
+
+Ставится отладочная сборка с готовым интерфейсом: быстрая, как настоящая, но с запуском игры
+без входа под указанным ником. Сборки для других людей — только через CI.
+
+### Шрифты
+
+Шрифты интерфейса лежат в `src/fonts/` уже урезанными до нужных символов (JetBrains Mono и Iosevka,
+лицензия OFL 1.1). Пересобрать их из пакетов `@fontsource` — `scripts/fonts.sh` (нужен `fonttools`).
+
+### Проверки
+
+Те же, что гоняет CI на Linux и Windows:
 
 ```sh
 npm run build                                             # типы TypeScript + сборка фронтенда
