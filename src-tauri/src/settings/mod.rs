@@ -42,6 +42,10 @@ pub enum Layout {
     Cards,
     /// Список слева, выбранный инстанс справа.
     List,
+    /// Плотная таблица: строка на инстанс.
+    Compact,
+    /// «Витрина»: выбранный инстанс крупно, остальные лентой внизу.
+    Focus,
 }
 
 /// `default` на всей структуре: поле, которого нет в файле (его записала старая версия
@@ -388,6 +392,25 @@ mod tests {
         let right = load("right");
         assert!(right.appearance.show_player);
         assert_eq!(right.appearance.player_place, PlayerPlace::Top);
+    }
+
+    #[test]
+    fn every_layout_has_a_name_in_the_file() {
+        for (layout, name) in [
+            (Layout::Cards, "cards"),
+            (Layout::List, "list"),
+            (Layout::Compact, "compact"),
+            (Layout::Focus, "focus"),
+        ] {
+            assert_eq!(
+                serde_json::to_string(&layout).unwrap(),
+                format!("\"{name}\"")
+            );
+            assert_eq!(
+                serde_json::from_str::<Layout>(&format!("\"{name}\"")).unwrap(),
+                layout
+            );
+        }
     }
 
     #[test]

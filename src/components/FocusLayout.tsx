@@ -1,0 +1,172 @@
+import { useEffect, useState } from "react";
+import type { Instance, Status } from "../api";
+import { useT } from "../i18n";
+import { isBusy, runState } from "../runState";
+import { MoreIcon, PlayIcon, PlusIcon } from "./icons";
+import { MenuButton } from "./InstanceMenu";
+import { InstanceState } from "./InstanceState";
+import { LogDrawer } from "./LogDrawer";
+import type { LogEntry } from "./LogPanel";
+
+interface Props {
+  instances: Instance[];
+  statuses: Record<string, Status>;
+  selected: Instance | null;
+  log: LogEntry[];
+  onSelect: (id: string) => void;
+  onPlay: (id: string) => void;
+  onNew: () => void;
+  /** Меню действий с инстансом в точке окна; `toggle` — открыто кнопкой «⋯». */
+  onMenu: (id: string, x: number, y: number, toggle?: boolean) => void;
+}
+
+/**
+ * Раскладка «витрина»: выбранная сборка крупно по центру — «готова к запуску», с большой
+ * кнопкой «играть»; остальные — лентой внизу. ← / → листают сборки, Enter — играть.
+ */
+export function FocusLayout({
+  instances,
+  statuses,
+  selected,
+  log,
+  onSelect,
+  onPlay,
+  onNew,
+  onMenu,
+}: Props) {
+  const t = useT();
+  const [logOpen, setLogOpen] = useState(false);
+  const state = runState(selected ? statuses[selected.id] : undefined);
+
+  function play(id: string) {
+    onSelect(id);
+    setLogOpen(true);
+    onPlay(id);
+  }
+
+  // Стрелки и Enter — только когда человек ничего не печатает и не стоит на кнопке
+  // (у кнопки Enter и так нажимает её саму).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, button, [role=dialog], [role=menu]")) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || instances.length === 0) return;
+      const at = instances.findIndex((instance) => instance.id === selected?.id);
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        const step = event.key === "ArrowRight" ? 1 : -1;
+        const next = instances[(Math.max(at, 0) + step + instances.length) % instances.length];
+        onSelect(next.id);
+      } else if (event.key === "Enter" && selected && !isBusy(state)) {
+        event.preventDefault();
+        play(selected.id);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  return (
+    <section className="page focus-page">
+      <header className="page-header">
+        <h1 className="prompt">{t("instances.title")}</h1>
+        <button type="button" className="button" onClick={onNew}>
+          <PlusIcon size={16} /> {t("instances.new")}
+        </button>
+      </header>
+
+      <div className="focus-stage">
+        {selected ? (
+          // key — чтобы при выборе другой сборки витрина появлялась заново, с анимацией.
+          <div
+            key={selected.id}
+            className="focus-hero"
+            onContextMenu={(event) => {
+              event.preventDefault();
+              onMenu(selected.id, event.clientX, event.clientY);
+            }}
+          >
+            <div className="focus-mark" aria-hidden="true">
+              {initial(selected.name)}
+            </div>
+            <h2 className="focus-name" title={selected.name}>
+              {selected.name}
+            </h2>
+            <code className="focus-command">
+              <span className="sign">$</span> minecraft --version {selected.mcVersion}
+            </code>
+            <InstanceState state={state} />
+            <div className="focus-actions">
+              <button
+                type="button"
+                className="play big focus-play"
+                disabled={isBusy(state)}
+                onClick={() => play(selected.id)}
+              >
+                <PlayIcon size={18} /> {t("instances.play")}
+              </button>
+              <MenuButton
+                label={t("instances.menu")}
+                onMenu={(x, y, toggle) => onMenu(selected.id, x, y, toggle)}
+              >
+                <MoreIcon size={18} />
+              </MenuButton>
+            </div>
+          </div>
+        ) : (
+          <p className="empty">{t("instances.empty")}</p>
+        )}
+      </div>
+
+      {instances.length > 0 && (
+        <div className="focus-strip" role="list">
+          {instances.map((instance) => {
+            const tileState = runState(statuses[instance.id]);
+            return (
+              <button
+                key={instance.id}
+                type="button"
+                role="listitem"
+                className={instance.id === selected?.id ? "focus-tile selected" : "focus-tile"}
+                onClick={() => onSelect(instance.id)}
+                onDoubleClick={() => !isBusy(tileState) && play(instance.id)}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  onSelect(instance.id);
+                  onMenu(instance.id, event.clientX, event.clientY);
+                }}
+                title={instance.name}
+              >
+                {/* Точка: играет, готовится, упала (в покое её не видно). */}
+                <span className={`focus-dot ${tileState.kind}`} aria-hidden="true" />
+                <span className="focus-tile-name">{instance.name}</span>
+                <code className="focus-tile-version">{instance.mcVersion}</code>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            className="focus-tile new"
+            onClick={onNew}
+            aria-label={t("instances.newTitle")}
+            title={t("instances.newTitle")}
+          >
+            <PlusIcon size={18} />
+          </button>
+        </div>
+      )}
+
+      <LogDrawer
+        title={selected ? t("log.of", { name: selected.name }) : t("log.title")}
+        entries={log}
+        open={logOpen}
+        onToggle={() => setLogOpen((open) => !open)}
+      />
+    </section>
+  );
+}
+
+/** Первая буква названия — крупный «значок» сборки. С эмодзи и составными буквами тоже. */
+function initial(name: string): string {
+  return (Array.from(name.trim())[0] ?? "?").toUpperCase();
+}

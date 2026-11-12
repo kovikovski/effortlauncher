@@ -9,7 +9,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 /** `auto` — как в системе. */
 export type LanguageSetting = "auto" | "ru" | "en";
-export type Layout = "cards" | "list";
+export type Layout = "cards" | "list" | "compact" | "focus";
 
 export interface Settings {
   language: LanguageSetting;

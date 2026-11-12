@@ -27,9 +27,11 @@ import {
   useBackgroundUrl,
 } from "./appearance";
 import { CardsLayout } from "./components/CardsLayout";
+import { CompactLayout } from "./components/CompactLayout";
 import { ConfirmDialog, CreateDialog } from "./components/CreateDialog";
 import { CloseIcon } from "./components/icons";
 import { InstanceMenu, type InstanceAction, type MenuAnchor } from "./components/InstanceMenu";
+import { FocusLayout } from "./components/FocusLayout";
 import { ListLayout } from "./components/ListLayout";
 import { Player } from "./components/Player";
 import { shouldLog, type LogEntry } from "./components/LogPanel";
@@ -354,11 +356,16 @@ function App() {
           />
         );
       case "play":
-        return settings.layout === "list" ? (
-          <ListLayout {...layoutProps} />
-        ) : (
-          <CardsLayout {...layoutProps} />
-        );
+        switch (settings.layout) {
+          case "list":
+            return <ListLayout {...layoutProps} />;
+          case "compact":
+            return <CompactLayout {...layoutProps} />;
+          case "focus":
+            return <FocusLayout {...layoutProps} />;
+          case "cards":
+            return <CardsLayout {...layoutProps} />;
+        }
     }
   }
 

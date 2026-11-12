@@ -113,6 +113,8 @@ export function SettingsPage({
                 options={[
                   ["cards", t("settings.layoutCards")],
                   ["list", t("settings.layoutList")],
+                  ["compact", t("settings.layoutCompact")],
+                  ["focus", t("settings.layoutFocus")],
                 ]}
                 onChange={(layout) => onChange((current) => ({ ...current, layout }))}
               />

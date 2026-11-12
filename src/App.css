@@ -1071,6 +1071,241 @@ select {
   white-space: nowrap;
 }
 
+/* --- Раскладка «компактно»: таблица в духе `ls -l` --- */
+
+.compact-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 2px 22px 22px;
+  overflow-y: auto;
+}
+
+.compact-table {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.compact-row {
+  display: grid;
+  /* Колонка кнопок — фиксированной ширины: у шапки она пустая, и с `auto` колонки шапки
+     и строк расходились бы. */
+  grid-template-columns: 14px minmax(120px, 2fr) minmax(70px, 110px) minmax(140px, 3fr) 72px;
+  align-items: center;
+  gap: 14px;
+  min-height: 40px;
+  padding: 4px 8px 4px 10px;
+  border-left: 2px solid transparent;
+  transition: background 0.15s;
+}
+
+.compact-row + .compact-row {
+  border-top: 1px solid var(--border);
+}
+
+.compact-row:not(.head):hover {
+  background: var(--surface-hover);
+}
+
+.compact-row.selected {
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+}
+
+.compact-row.head {
+  min-height: 30px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+  letter-spacing: 0.04em;
+}
+
+.compact-mark {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.compact-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compact-row.selected .compact-name {
+  font-weight: 700;
+}
+
+.compact-version {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.compact-state {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.compact-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.compact-actions .play {
+  padding: 5px 9px;
+}
+
+/* --- Раскладка «витрина»: выбранная сборка крупно, остальные лентой --- */
+
+.focus-stage {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  padding: 0 22px;
+  overflow-y: auto;
+}
+
+.focus-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: min(560px, 100%);
+  text-align: center;
+  animation: focus-in 0.35s var(--ease-swipe);
+}
+
+/* Новая сборка всплывает сдвигом — без прозрачности, она в WebKitGTK дорогая. */
+@keyframes focus-in {
+  from {
+    transform: translateY(10px) scale(0.98);
+  }
+}
+
+.focus-mark {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  margin-bottom: 6px;
+  font-size: 46px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 32px var(--accent-soft);
+}
+
+.focus-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 24px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.focus-command {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.focus-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.play.focus-play {
+  padding: 12px 40px;
+  font-size: 15px;
+}
+
+.focus-strip {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+  padding: 12px 22px 16px;
+  overflow-x: auto;
+  border-top: 1px solid var(--border);
+}
+
+.focus-tile {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 150px;
+  padding: 8px 12px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+
+.focus-tile:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.focus-tile.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-soft);
+}
+
+.focus-tile.new {
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  color: var(--text-dim);
+  border-style: dashed;
+}
+
+.focus-tile-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.focus-tile-version {
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+/* Точка состояния на плитке: в покое её нет. */
+.focus-dot {
+  align-self: flex-end;
+  width: 6px;
+  height: 6px;
+  margin-bottom: -8px;
+  border-radius: 50%;
+}
+
+.focus-dot.running {
+  background: var(--accent);
+}
+
+.focus-dot.preparing {
+  background: var(--warning);
+}
+
+.focus-dot.crashed {
+  background: var(--danger);
+}
+
+:root[data-glow="off"] .focus-mark {
+  box-shadow: none;
+}
+
 /* --- Настройки ---
    Вкладки по смыслу, в каждой — карточка: слева что это и подсказка, справа чем менять. */
 
@@ -1454,7 +1689,10 @@ select,
 .swatch,
 .background-preview,
 .menu,
-.settings-card {
+.settings-card,
+.compact-table,
+.focus-mark,
+.focus-tile {
   border-radius: var(--radius);
 }
 
