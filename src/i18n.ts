@@ -73,6 +73,17 @@ const ru = {
   "settings.effectsGlow": "свечение",
   "settings.effectsCursor": "мигающий курсор",
   "settings.reset": "сбросить оформление",
+  "settings.player": "плеер",
+  "settings.playerOff": "скрыт",
+  "settings.playerTop": "сверху",
+  "settings.playerBottom": "снизу",
+  "settings.playerRight": "справа",
+
+  "player.nothing": "ничего не играет",
+  "player.previous": "Предыдущий трек",
+  "player.next": "Следующий трек",
+  "player.play": "Продолжить",
+  "player.pause": "Пауза",
 
   "accent.green": "зелёный терминал",
   "accent.red": "красный fsociety",
@@ -137,6 +148,7 @@ const ru = {
   "error.unknown": "Что-то пошло не так: {detail}",
   "error.notAnImage": "Это не картинка: подойдут PNG, JPEG, WebP и GIF",
   "error.imageTooLarge": "Картинка больше {max} МБ — возьми поменьше",
+  "error.media": "Плеер: {detail}",
 };
 
 export type Key = keyof typeof ru;
@@ -202,6 +214,17 @@ const en: Record<Key, string> = {
   "settings.effectsGlow": "glow",
   "settings.effectsCursor": "blinking cursor",
   "settings.reset": "reset appearance",
+  "settings.player": "player",
+  "settings.playerOff": "hidden",
+  "settings.playerTop": "top",
+  "settings.playerBottom": "bottom",
+  "settings.playerRight": "right",
+
+  "player.nothing": "nothing playing",
+  "player.previous": "Previous track",
+  "player.next": "Next track",
+  "player.play": "Play",
+  "player.pause": "Pause",
 
   "accent.green": "terminal green",
   "accent.red": "fsociety red",
@@ -266,6 +289,7 @@ const en: Record<Key, string> = {
   "error.unknown": "Something went wrong: {detail}",
   "error.notAnImage": "That's not an image: PNG, JPEG, WebP and GIF are supported",
   "error.imageTooLarge": "The image is larger than {max} MB — pick a smaller one",
+  "error.media": "Player: {detail}",
 };
 
 const dictionaries: Record<Language, Record<Key, string>> = { ru, en };
@@ -312,6 +336,7 @@ const ERROR_KEYS: Partial<Record<string, Key>> = {
   unknown: "error.unknown",
   notAnImage: "error.notAnImage",
   imageTooLarge: "error.imageTooLarge",
+  media: "error.media",
 };
 
 export function describeError(error: AppError, t: Translate): string {

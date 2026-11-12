@@ -5,6 +5,7 @@ import type {
   Font,
   LanguageSetting,
   Layout,
+  PlayerPosition,
   RailSide,
   Settings,
 } from "../api";
@@ -232,6 +233,20 @@ export function SettingsPage({
               ["right", t("settings.railRight")],
             ]}
             onChange={(railSide) => setAppearance({ railSide })}
+          />
+        </Row>
+
+        <Row label={t("settings.player")}>
+          <Choice<PlayerPosition>
+            label={t("settings.player")}
+            value={appearance.player}
+            options={[
+              ["off", t("settings.playerOff")],
+              ["top", t("settings.playerTop")],
+              ["bottom", t("settings.playerBottom")],
+              ["right", t("settings.playerRight")],
+            ]}
+            onChange={(player) => setAppearance({ player })}
           />
         </Row>
 

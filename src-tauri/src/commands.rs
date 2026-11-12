@@ -14,6 +14,7 @@ use crate::auth;
 use crate::error::{AppError, Result};
 use crate::instances::{Instance, InstanceStore};
 use crate::launch::{self, Event, Running};
+use crate::media::{self, Control, NowPlaying};
 use crate::net;
 use crate::paths::Dirs;
 use crate::settings::{Settings, SettingsStore, background};
@@ -76,6 +77,24 @@ pub async fn clear_background(
         background::remove(&dirs.backgrounds(), &previous);
     }
     Ok(settings)
+}
+
+/// Что играет в системе — для плеера. Интерфейс спрашивает раз в секунду.
+#[tauri::command]
+pub async fn now_playing() -> Result<Option<NowPlaying>> {
+    media::now_playing().await
+}
+
+#[tauri::command]
+pub async fn media_control(control: Control) -> Result<()> {
+    media::control(control).await
+}
+
+/// Обложка текущего трека байтами (в JS — `ArrayBuffer`); пустой ответ — обложки нет.
+#[tauri::command]
+pub async fn media_art() -> Result<Response> {
+    let art = media::art(&net::http_client()?).await?;
+    Ok(Response::new(art.unwrap_or_default()))
 }
 
 #[tauri::command]

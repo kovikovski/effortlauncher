@@ -56,6 +56,9 @@ pub enum AppError {
     #[error("картинка больше {max_mb} МБ")]
     ImageTooLarge { max_mb: u32 },
 
+    #[error("плеер: {0}")]
+    Media(String),
+
     #[error(transparent)]
     Tauri(#[from] tauri::Error),
 }
@@ -78,6 +81,7 @@ impl AppError {
             AppError::Launch(_) => "launch",
             AppError::NotAnImage => "notAnImage",
             AppError::ImageTooLarge { .. } => "imageTooLarge",
+            AppError::Media(_) => "media",
             AppError::Tauri(_) => "tauri",
         }
     }
@@ -114,7 +118,8 @@ impl Serialize for AppError {
             AppError::Invalid(text)
             | AppError::Network(text)
             | AppError::Unsupported(text)
-            | AppError::Launch(text) => map.serialize_entry("detail", text)?,
+            | AppError::Launch(text)
+            | AppError::Media(text) => map.serialize_entry("detail", text)?,
             AppError::Io(err) => map.serialize_entry("detail", &err.to_string())?,
             AppError::Json(err) => map.serialize_entry("detail", &err.to_string())?,
             AppError::Zip(err) => map.serialize_entry("detail", &err.to_string())?,

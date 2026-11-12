@@ -37,11 +37,13 @@ export interface Appearance {
   animations: boolean;
   glow: boolean;
   cursorBlink: boolean;
+  player: PlayerPosition;
 }
 
 export type Font = "jetbrains" | "iosevka" | "system";
 export type Corners = "sharp" | "rounded";
 export type RailSide = "left" | "right";
+export type PlayerPosition = "off" | "top" | "bottom" | "right";
 
 export function getSettings(): Promise<Settings> {
   return invoke("get_settings");
@@ -63,6 +65,36 @@ export function getBackground(): Promise<ArrayBuffer> {
 
 export function clearBackground(): Promise<Settings> {
   return invoke("clear_background");
+}
+
+// --- Плеер: что играет в системе ---
+
+export interface NowPlaying {
+  /** «Spotify», «Mozilla Firefox»… */
+  player: string;
+  title: string;
+  artist: string;
+  playing: boolean;
+  positionMs: number | null;
+  lengthMs: number | null;
+  /** Меняется вместе с обложкой; null — обложки нет. */
+  artKey: string | null;
+}
+
+export type MediaControl = "playPause" | "next" | "previous";
+
+/** null — ничего не играет. */
+export function nowPlaying(): Promise<NowPlaying | null> {
+  return invoke("now_playing");
+}
+
+export function mediaControl(control: MediaControl): Promise<void> {
+  return invoke("media_control", { control });
+}
+
+/** Обложка байтами; пустой буфер — обложки нет. */
+export function mediaArt(): Promise<ArrayBuffer> {
+  return invoke("media_art");
 }
 
 // --- Инстансы и версии ---

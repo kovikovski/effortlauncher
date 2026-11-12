@@ -20,6 +20,7 @@ import { CardsLayout } from "./components/CardsLayout";
 import { CreateDialog } from "./components/CreateDialog";
 import { CloseIcon } from "./components/icons";
 import { ListLayout } from "./components/ListLayout";
+import { Player } from "./components/Player";
 import { shouldLog, type LogEntry } from "./components/LogPanel";
 import { Rail, type Page } from "./components/Rail";
 import { SettingsPage } from "./components/SettingsPage";
@@ -284,6 +285,8 @@ function App() {
             </div>
           )}
 
+          {appearance.player === "top" && <Player place="top" />}
+
           {page === "settings" ? (
             <SettingsPage
               settings={settings}
@@ -304,7 +307,11 @@ function App() {
           ) : (
             <CardsLayout {...layoutProps} />
           )}
+
+          {appearance.player === "bottom" && <Player place="bottom" />}
         </main>
+
+        {appearance.player === "right" && <Player place="right" />}
 
         {creating && <CreateDialog onClose={() => setCreating(false)} onCreate={handleCreate} />}
         {showSplash && <Splash ready={ready} lines={bootLines} onDone={finishSplash} />}

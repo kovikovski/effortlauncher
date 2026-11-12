@@ -91,6 +91,8 @@ pub struct Appearance {
     pub glow: bool,
     /// Мигающий курсор после заголовков. Выключено — курсор просто стоит.
     pub cursor_blink: bool,
+    /// Где плеер-«остров»: показывает, что играет в системе.
+    pub player: PlayerPosition,
 }
 
 impl Default for Appearance {
@@ -109,6 +111,7 @@ impl Default for Appearance {
             animations: true,
             glow: true,
             cursor_blink: true,
+            player: PlayerPosition::Bottom,
         }
     }
 }
@@ -130,6 +133,18 @@ pub enum Corners {
     #[default]
     Sharp,
     Rounded,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlayerPosition {
+    /// Плеера нет.
+    Off,
+    Top,
+    #[default]
+    Bottom,
+    /// Колонкой справа.
+    Right,
 }
 
 /// С какой стороны окна панель иконок.
@@ -378,7 +393,8 @@ mod tests {
                 r##"{"language":"auto","layout":"cards","startupAnimation":true,"appearance":{"##,
                 r##""accent":"#4ee38a","background":null,"backgroundDim":55,"backgroundBlur":0,"##,
                 r##""panelOpacity":78,"font":"jetbrains","scale":100,"corners":"sharp","##,
-                r##""railSide":"left","animations":true,"glow":true,"cursorBlink":true}}"##
+                r##""railSide":"left","animations":true,"glow":true,"cursorBlink":true,"##,
+                r##""player":"bottom"}}"##
             )
         );
     }
@@ -396,6 +412,7 @@ mod tests {
         wanted.appearance.animations = false;
         wanted.appearance.glow = false;
         wanted.appearance.cursor_blink = false;
+        wanted.appearance.player = PlayerPosition::Right;
 
         SettingsStore::load(&path)
             .save_choice(wanted.clone())

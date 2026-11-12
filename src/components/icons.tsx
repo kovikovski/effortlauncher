@@ -60,6 +60,43 @@ export function PlayIcon(props: Props) {
   );
 }
 
+export function PauseIcon(props: Props) {
+  return (
+    <Icon {...props}>
+      <path d="M8 5.5h3v13H8zM13 5.5h3v13h-3z" fill="currentColor" stroke="none" />
+    </Icon>
+  );
+}
+
+export function PreviousIcon(props: Props) {
+  return (
+    <Icon {...props}>
+      <path d="M17 6v12l-8.5-6z" fill="currentColor" stroke="none" />
+      <path d="M7 6v12" />
+    </Icon>
+  );
+}
+
+export function NextIcon(props: Props) {
+  return (
+    <Icon {...props}>
+      <path d="M7 6v12l8.5-6z" fill="currentColor" stroke="none" />
+      <path d="M17 6v12" />
+    </Icon>
+  );
+}
+
+/** Нота — пустая обложка и «ничего не играет». */
+export function NoteIcon(props: Props) {
+  return (
+    <Icon {...props}>
+      <path d="M10 17.5V6l9-2v11.5" />
+      <rect x="5" y="15" width="5" height="4" fill="currentColor" stroke="none" />
+      <rect x="14" y="13" width="5" height="4" fill="currentColor" stroke="none" />
+    </Icon>
+  );
+}
+
 export function CloseIcon(props: Props) {
   return (
     <Icon {...props}>

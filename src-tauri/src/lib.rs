@@ -5,6 +5,7 @@ mod error;
 mod instances;
 mod java;
 mod launch;
+mod media;
 mod net;
 mod paths;
 mod settings;
@@ -31,6 +32,9 @@ pub fn run() {
             commands::set_background,
             commands::get_background,
             commands::clear_background,
+            commands::now_playing,
+            commands::media_control,
+            commands::media_art,
             commands::list_instances,
             commands::list_versions,
             commands::create_instance,
