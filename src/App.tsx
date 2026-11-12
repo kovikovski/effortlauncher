@@ -29,6 +29,8 @@ import "./App.css";
 
 // Игра умеет писать в лог тысячами строк; держим в памяти только хвост.
 const MAX_LOG_LINES = 2000;
+/** Как часто новые строки лога попадают на экран: 20 раз в секунду глазу хватает. */
+const FLUSH_MS = 50;
 
 /** Пока настройки не прочитаны (или не читаются) — работаем со значениями по умолчанию. */
 const DEFAULT_SETTINGS: Settings = {
@@ -117,17 +119,38 @@ function App() {
     // (в dev-режиме React нарочно запускает эффекты дважды) — отсюда флаг cancelled.
     let cancelled = false;
     const unlisten: (() => void)[] = [];
-    const append = (entry: LogEntry) =>
-      setLog((current) => [...current, entry].slice(-MAX_LOG_LINES));
+
+    // Игра пишет десятки строк в секунду. Если отдавать React каждую по отдельности,
+    // каждая перерисует всё окно — поэтому копим и отдаём пачкой раз в FLUSH_MS.
+    let pendingLog: LogEntry[] = [];
+    let pendingStatuses: Record<string, Status> = {};
+    let timer: number | undefined;
+    const flush = () => {
+      timer = undefined;
+      const lines = pendingLog;
+      const changed = pendingStatuses;
+      pendingLog = [];
+      pendingStatuses = {};
+      if (lines.length > 0) setLog((current) => [...current, ...lines].slice(-MAX_LOG_LINES));
+      if (Object.keys(changed).length > 0) setStatuses((current) => ({ ...current, ...changed }));
+    };
+    const push = (entry: LogEntry) => {
+      pendingLog.push(entry);
+      // Окно свёрнуто, а игра всё пишет: копилка не должна расти бесконечно.
+      if (pendingLog.length > MAX_LOG_LINES * 2) pendingLog = pendingLog.slice(-MAX_LOG_LINES);
+      timer ??= window.setTimeout(flush, FLUSH_MS);
+    };
 
     Promise.all([
       onLaunchStatus(({ instanceId, status }) => {
-        setStatuses((current) => ({ ...current, [instanceId]: status }));
+        pendingStatuses[instanceId] = status;
         if (shouldLog(status)) {
-          append({ seq: nextSeq.current++, instanceId, source: "status", status });
+          push({ seq: nextSeq.current++, instanceId, source: "status", status });
+        } else {
+          timer ??= window.setTimeout(flush, FLUSH_MS);
         }
       }),
-      onLaunchLog((line) => append({ seq: nextSeq.current++, source: "output", ...line })),
+      onLaunchLog((line) => push({ seq: nextSeq.current++, source: "output", ...line })),
     ])
       .then((stops) => {
         if (cancelled) stops.forEach((stop) => stop());
@@ -138,6 +161,7 @@ function App() {
     return () => {
       cancelled = true;
       unlisten.forEach((stop) => stop());
+      window.clearTimeout(timer);
     };
   }, []);
 
