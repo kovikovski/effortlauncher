@@ -76,9 +76,14 @@
 ## Команды
 ```sh
 npm run tauri dev                                # запустить приложение
+EFFORTLAUNCHER_DEV_OFFLINE=<ник> npm run tauri dev   # то же, «Играть» запускает игру без входа (только debug)
+EFFORTLAUNCHER_DEV_OFFLINE=<ник> EFFORTLAUNCHER_DEV_DEMO=1 npm run tauri dev   # … в демо-режиме
 npm run build                                    # типы TS + сборка фронтенда (нужна до cargo: Tauri вшивает dist)
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+cd src-tauri && cargo test -- --ignored          # + проверка всех версий Mojang по сети (~3 с)
 ```
+CI собирает только debug. Код под `#[cfg(not(debug_assertions))]` (релиз без dev-входа) проверять
+руками: `cargo clippy --release --all-targets -- -D warnings`.
 CI (`.github/workflows/ci.yml`) гоняет то же самое на Ubuntu и Windows, версия Rust в нём закреплена.
 
 ## Как со мной работать
