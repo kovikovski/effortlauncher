@@ -115,18 +115,19 @@ pub async fn set_muted(muted: bool) -> Result<()> {
     media::set_muted(muted).await
 }
 
-/// Включает визуализатор: 60 раз в секунду в `on_frame` приходят уровни полосок (0–100,
-/// сначала левый канал). Возвращает номер запуска для `stop_visualizer`.
+/// Включает визуализатор: 60 раз в секунду в `on_frame` приходят уровни `bars` полосок на
+/// канал (0–100, сначала левый канал). Возвращает номер запуска для `stop_visualizer`.
 #[tauri::command]
 pub async fn start_visualizer(
     visualizer: State<'_, Visualizer>,
+    bars: usize,
     on_frame: Channel<Vec<u8>>,
 ) -> Result<u64> {
     let visualizer = visualizer.inner().clone();
     // Ждём, пока звук системы откроется, — не в потоке окна.
     tauri::async_runtime::spawn_blocking(move || {
         // Окно закрыли или перезагрузили — отправка не пройдёт, и визуализатор остановится сам.
-        visualizer.start(move |levels| on_frame.send(levels.to_vec()).is_ok())
+        visualizer.start(bars, move |levels| on_frame.send(levels.to_vec()).is_ok())
     })
     .await
     .map_err(|err| AppError::Media(err.to_string()))?

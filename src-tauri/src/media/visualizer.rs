@@ -16,8 +16,9 @@ use std::time::Duration;
 use super::audio;
 use crate::error::{AppError, Result};
 
-/// Полосок на канал: слева — левый канал, справа — правый.
-pub const BARS: usize = 16;
+/// Сколько полосок на канал можно попросить (слева — левый канал, справа — правый).
+/// Интерфейс просит больше, когда окно широкое и полосе есть где растянуться.
+pub const BARS: std::ops::RangeInclusive<usize> = 4..=64;
 /// Кадров в секунду: чаще глаз не заметит, а интерфейсу лишняя работа.
 pub const FPS: u32 = 60;
 
@@ -54,16 +55,28 @@ struct Inner {
 }
 
 impl Visualizer {
-    /// Начинает слушать звук системы: кадры уходят в `on_frame`, пока она возвращает `true`.
-    /// Предыдущий запуск останавливается. Ждёт, пока звук откроется (до `OPEN_TIMEOUT`), —
-    /// звать не из потока окна. Возвращает номер запуска: им и останавливать.
-    pub fn start(&self, on_frame: impl FnMut(&[u8]) -> bool + Send + 'static) -> Result<u64> {
+    /// Начинает слушать звук системы: кадры по `bars` полосок на канал уходят в `on_frame`,
+    /// пока она возвращает `true`. Предыдущий запуск останавливается. Ждёт, пока звук
+    /// откроется (до `OPEN_TIMEOUT`), — звать не из потока окна. Возвращает номер запуска:
+    /// им и останавливать.
+    pub fn start(
+        &self,
+        bars: usize,
+        on_frame: impl FnMut(&[u8]) -> bool + Send + 'static,
+    ) -> Result<u64> {
+        if !BARS.contains(&bars) {
+            return Err(AppError::Invalid(format!(
+                "полосок визуализатора {}–{}, а не {bars}",
+                BARS.start(),
+                BARS.end()
+            )));
+        }
         let stop = Arc::new(AtomicBool::new(false));
         let (ready, opened) = mpsc::channel();
         let flag = Arc::clone(&stop);
         thread::Builder::new()
             .name("visualizer".to_string())
-            .spawn(move || listen(&flag, &ready, on_frame))?;
+            .spawn(move || listen(&flag, &ready, bars, on_frame))?;
         let opened = opened
             .recv_timeout(OPEN_TIMEOUT)
             .unwrap_or_else(|_| Err(AppError::Media("звук системы не открылся".to_string())));
@@ -102,6 +115,7 @@ impl Visualizer {
 fn listen(
     stop: &AtomicBool,
     ready: &mpsc::Sender<Result<()>>,
+    bars: usize,
     mut on_frame: impl FnMut(&[u8]) -> bool,
 ) {
     let mut source = match audio::open() {
@@ -112,7 +126,7 @@ fn listen(
         }
     };
     let _ = ready.send(Ok(()));
-    let mut analyzer = Analyzer::new(source.rate());
+    let mut analyzer = Analyzer::new(source.rate(), bars);
     let channels = source.channels();
     let mut samples = Vec::new();
     while !stop.load(Ordering::Relaxed) {
@@ -144,7 +158,8 @@ pub struct Analyzer {
     twiddles: Vec<(f32, f32)>,
     /// Какие частоты (номера отсчётов спектра) попадают в каждую полоску, и вес полоски.
     bands: Vec<Band>,
-    levels: [[f32; BARS]; 2],
+    /// Текущая высота полосок 0–1 по каналам — с плавным падением.
+    levels: [Vec<f32>; 2],
     reference: f32,
     re: Vec<f32>,
     im: Vec<f32>,
@@ -159,7 +174,7 @@ struct Band {
 }
 
 impl Analyzer {
-    pub fn new(sample_rate: u32) -> Self {
+    pub fn new(sample_rate: u32, bars: usize) -> Self {
         let rate = sample_rate.max(8_000) as f32;
         let hop = (sample_rate / FPS).max(1) as usize;
         let window = (0..FFT_SIZE)
@@ -178,8 +193,8 @@ impl Analyzer {
             write: 0,
             window,
             twiddles,
-            bands: bands(rate),
-            levels: [[0.0; BARS]; 2],
+            bands: bands(rate, bars),
+            levels: [vec![0.0; bars], vec![0.0; bars]],
             reference: MIN_REFERENCE,
             re: vec![0.0; FFT_SIZE],
             im: vec![0.0; FFT_SIZE],
@@ -217,7 +232,8 @@ impl Analyzer {
 
     /// Кадр: уровни полосок 0–100, сначала левый канал (басы первыми), потом правый.
     fn frame(&mut self) -> Vec<u8> {
-        let mut raw = [[0.0f32; BARS]; 2];
+        let bars = self.bands.len();
+        let mut raw = [vec![0.0f32; bars], vec![0.0f32; bars]];
         for (channel, out) in raw.iter_mut().enumerate() {
             self.spectrum(channel);
             for (bar, band) in self.bands.iter().enumerate() {
@@ -236,7 +252,7 @@ impl Analyzer {
             .max(loudest)
             .max(MIN_REFERENCE);
 
-        let mut out = Vec::with_capacity(BARS * 2);
+        let mut out = Vec::with_capacity(bars * 2);
         for (levels, raw) in self.levels.iter_mut().zip(raw) {
             for (level, value) in levels.iter_mut().zip(raw) {
                 let target = (value / self.reference).min(1.0);
@@ -266,13 +282,15 @@ impl Analyzer {
 
 /// Границы полосок: от `LOW_HZ` до `HIGH_HZ` равными шагами по логарифму частоты, как на
 /// клавиатуре пианино. В каждой полоске хотя бы одна частота спектра, полоски не пересекаются.
-fn bands(sample_rate: f32) -> Vec<Band> {
+/// Когда полосок много, самым низким басам не хватает своих частот — они идут по одной
+/// частоте на полоску, а дальше логарифмическая шкала их догоняет.
+fn bands(sample_rate: f32, count: usize) -> Vec<Band> {
     let hz_per_bin = sample_rate / FFT_SIZE as f32;
     let high = HIGH_HZ.min(sample_rate / 2.0 * 0.95);
-    let edge = |i: usize| LOW_HZ * (high / LOW_HZ).powf(i as f32 / BARS as f32);
-    let mut bands = Vec::with_capacity(BARS);
+    let edge = |i: usize| LOW_HZ * (high / LOW_HZ).powf(i as f32 / count as f32);
+    let mut bands = Vec::with_capacity(count);
     let mut previous = 0;
-    for bar in 0..BARS {
+    for bar in 0..count {
         let from = ((edge(bar) / hz_per_bin) as usize).max(previous).max(1);
         let to = ((edge(bar + 1) / hz_per_bin) as usize)
             .max(from + 1)
@@ -333,6 +351,8 @@ mod tests {
     use super::*;
 
     const RATE: u32 = 44_100;
+    /// Столько полосок в обычном окне.
+    const BARS: usize = 16;
 
     /// Стерео-синусоида: `left_hz` в левом канале, `right_hz` — в правом (0 — тишина).
     fn tone(left_hz: f32, right_hz: f32, seconds: f32) -> Vec<f32> {
@@ -390,9 +410,16 @@ mod tests {
 
     #[test]
     fn bands_cover_the_range_without_gaps_or_overlaps() {
-        for rate in [44_100.0, 48_000.0, 96_000.0, 22_050.0] {
-            let bands = bands(rate);
-            assert_eq!(bands.len(), BARS);
+        for (rate, count) in [
+            (44_100.0, BARS),
+            (48_000.0, BARS),
+            (96_000.0, BARS),
+            (22_050.0, BARS),
+            (44_100.0, 40),
+            (48_000.0, *super::BARS.end()),
+        ] {
+            let bands = bands(rate, count);
+            assert_eq!(bands.len(), count);
             for pair in bands.windows(2) {
                 assert!(pair[0].from < pair[0].to);
                 assert!(
@@ -405,8 +432,30 @@ mod tests {
     }
 
     #[test]
+    fn wide_window_gets_more_bars() {
+        // 40 полосок: кадр вдвое с лишним длиннее, тон по-прежнему в своей части полосы.
+        let mut analyzer = Analyzer::new(RATE, 40);
+        let (frame, frames) = last_frame(&mut analyzer, &tone(5_000.0, 5_000.0, 0.5));
+        assert_eq!(frames, 30);
+        assert_eq!(frame.len(), 80);
+        let (left, _) = frame.split_at(40);
+        assert!(
+            loudest_bar(left) > 28,
+            "5 кГц — в полоске {}: {left:?}",
+            loudest_bar(left)
+        );
+    }
+
+    #[test]
+    fn bar_count_is_checked() {
+        let visualizer = Visualizer::default();
+        assert!(visualizer.start(0, |_| false).is_err());
+        assert!(visualizer.start(1_000, |_| false).is_err());
+    }
+
+    #[test]
     fn frames_come_sixty_times_a_second() {
-        let mut analyzer = Analyzer::new(RATE);
+        let mut analyzer = Analyzer::new(RATE, BARS);
         let (frame, frames) = last_frame(&mut analyzer, &tone(440.0, 440.0, 1.0));
         assert_eq!(frames, 60);
         assert_eq!(frame.len(), BARS * 2);
@@ -416,7 +465,7 @@ mod tests {
     fn a_tone_lights_up_its_own_bar() {
         // Бас — полоска слева у края, писк — ближе к концу; горят почти во весь рост.
         for (hz, expected) in [(100.0, 0..4), (1_000.0, 6..10), (5_000.0, 11..BARS)] {
-            let mut analyzer = Analyzer::new(RATE);
+            let mut analyzer = Analyzer::new(RATE, BARS);
             let (frame, _) = last_frame(&mut analyzer, &tone(hz, hz, 0.5));
             let (left, right) = frame.split_at(BARS);
             let bar = loudest_bar(left);
@@ -432,7 +481,7 @@ mod tests {
     #[test]
     fn channels_stay_apart() {
         // Звук только в левом канале — правая сторона стоит.
-        let mut analyzer = Analyzer::new(RATE);
+        let mut analyzer = Analyzer::new(RATE, BARS);
         let (frame, _) = last_frame(&mut analyzer, &tone(1_000.0, 0.0, 0.5));
         let (left, right) = frame.split_at(BARS);
         assert!(left[loudest_bar(left)] > 80, "{left:?}");
@@ -441,7 +490,7 @@ mod tests {
 
     #[test]
     fn silence_shows_nothing_and_bars_fall_smoothly() {
-        let mut analyzer = Analyzer::new(RATE);
+        let mut analyzer = Analyzer::new(RATE, BARS);
         let (silent, _) = last_frame(&mut analyzer, &tone(0.0, 0.0, 0.3));
         assert!(silent.iter().all(|&level| level == 0), "{silent:?}");
 
@@ -462,7 +511,7 @@ mod tests {
     #[test]
     fn quiet_music_still_moves_the_bars() {
         // Автогромкость: тихая запись после громкой через пару секунд снова «во весь рост».
-        let mut analyzer = Analyzer::new(RATE);
+        let mut analyzer = Analyzer::new(RATE, BARS);
         last_frame(&mut analyzer, &tone(1_000.0, 1_000.0, 0.5));
         let quiet: Vec<f32> = tone(1_000.0, 1_000.0, 4.0)
             .iter()
@@ -474,7 +523,7 @@ mod tests {
 
     #[test]
     fn mono_goes_to_both_sides_and_stop_is_respected() {
-        let mut analyzer = Analyzer::new(RATE);
+        let mut analyzer = Analyzer::new(RATE, BARS);
         let mono: Vec<f32> = tone(440.0, 0.0, 0.2)
             .chunks(2)
             .map(|pair| pair[0])

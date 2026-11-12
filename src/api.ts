@@ -121,18 +121,19 @@ export function setMuted(muted: boolean): Promise<void> {
   return invoke("set_muted", { muted });
 }
 
-/** Полосок визуализатора на каждую сторону (как `BARS` в media/visualizer.rs). */
-export const VISUALIZER_BARS = 16;
-
 /**
- * Включает визуализатор: ~60 раз в секунду `onFrame` получает уровни полосок 0–100 —
- * сначала левый канал (басы первыми), потом правый. Возвращает «выключить».
- * Данные идут через канал Tauri, а не через события: так дешевле при таком потоке.
+ * Включает визуализатор: ~60 раз в секунду `onFrame` получает уровни `bars` полосок
+ * на канал (4–64), 0–100 — сначала левый канал (басы первыми), потом правый.
+ * Возвращает «выключить». Данные идут через канал Tauri, а не через события: так дешевле
+ * при таком потоке.
  */
-export async function startVisualizer(onFrame: (levels: number[]) => void): Promise<() => void> {
+export async function startVisualizer(
+  bars: number,
+  onFrame: (levels: number[]) => void,
+): Promise<() => void> {
   const channel = new Channel<number[]>();
   channel.onmessage = onFrame;
-  const session = await invoke<number>("start_visualizer", { onFrame: channel });
+  const session = await invoke<number>("start_visualizer", { bars, onFrame: channel });
   return () => {
     channel.onmessage = () => {};
     invoke("stop_visualizer", { session }).catch((err) =>

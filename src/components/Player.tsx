@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type RefObject, type WheelEvent } from "react";
 import {
-  VISUALIZER_BARS,
   getVolume,
   mediaArt,
   mediaControl,
@@ -30,9 +29,14 @@ const VOLUME_STEP = 0.05;
 const VOLUME_SEND_MS = 60;
 /** Кадров визуализатора нет дольше этого (Windows в тишине молчит) — полоски опускаются. */
 const STALE_MS = 150;
-/** Полоска визуализатора и промежуток, в пикселях. Высота — как у свёрнутого островка (CSS). */
+/** Полоска визуализатора и промежуток, в пикселях. Высота — в CSS (--bars-height). */
 const BAR_WIDTH = 4;
 const BAR_GAP = 3;
+/** Полосок на сторону: в обычном окне и в широком — тогда полоса тянется дальше в стороны. */
+const BARS = 16;
+const BARS_WIDE = 40;
+/** «Широкое» окно — развёрнутое на весь экран или около того. */
+const WIDE_WINDOW = "(min-width: 1400px)";
 
 /** Последний ответ системы и момент, когда он пришёл: между опросами позиция досчитывается. */
 interface Snapshot {
@@ -70,8 +74,11 @@ export function Player({ place, visualizer }: Props) {
   const now = snapshot?.now ?? null;
   const playing = now?.playing ?? false;
   const listening = visualizer && playing && visible;
-  const bars = useVisualizer(listening);
-  useSpectrum(bars, left, right, place, listening);
+  const count = useMediaQuery(WIDE_WINDOW) ? BARS_WIDE : BARS;
+  const bars = useVisualizer(listening, count);
+  useSpectrum(bars, left, right, place, listening, count);
+  // Ширина полосы — из числа полосок, чтобы canvas всегда совпадал с рисунком.
+  const barsStyle = { flexBasis: `${count * (BAR_WIDTH + BAR_GAP) - BAR_GAP}px` };
 
   const remember = (next: NowPlaying | null) =>
     setSnapshot(next ? { now: next, at: performance.now() } : null);
@@ -189,7 +196,7 @@ export function Player({ place, visualizer }: Props) {
   return (
     <div className={`island-dock ${place}`}>
       <div className={expanded ? "island-row expanded" : "island-row"}>
-        <canvas ref={left} className="island-bars" aria-hidden="true" />
+        <canvas ref={left} className="island-bars" style={barsStyle} aria-hidden="true" />
 
         <div
           className="island"
@@ -247,7 +254,7 @@ export function Player({ place, visualizer }: Props) {
           </div>
         </div>
 
-        <canvas ref={right} className="island-bars" aria-hidden="true" />
+        <canvas ref={right} className="island-bars" style={barsStyle} aria-hidden="true" />
       </div>
     </div>
   );
@@ -266,6 +273,19 @@ function clock(ms: number | null): string {
   if (ms === null) return "";
   const seconds = Math.floor(ms / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** Подходит ли окно под медиазапрос (`(min-width: …)`); меняется вместе с окном. */
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const update = () => setMatches(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, [query]);
+  return matches;
 }
 
 /** Окно видно (не свёрнуто): прятанному окну ни визуализатор, ни опрос не нужны. */
@@ -351,15 +371,19 @@ interface Bars {
   at: number;
 }
 
-/** Пока `active`, бэкенд слушает звук системы и складывает кадры сюда (мимо React). */
-function useVisualizer(active: boolean): RefObject<Bars> {
-  const bars = useRef<Bars>({ levels: new Float32Array(VISUALIZER_BARS * 2), at: 0 });
+/**
+ * Пока `active`, бэкенд слушает звук системы и складывает кадры по `count` полосок на
+ * сторону сюда (мимо React). Сменилось число полосок — визуализатор перезапускается.
+ */
+function useVisualizer(active: boolean, count: number): RefObject<Bars> {
+  const bars = useRef<Bars>({ levels: new Float32Array(count * 2), at: 0 });
 
   useEffect(() => {
+    bars.current = { levels: new Float32Array(count * 2), at: 0 };
     if (!active) return;
     let cancelled = false;
     let stop: (() => void) | null = null;
-    startVisualizer((levels) => {
+    startVisualizer(count, (levels) => {
       const target = bars.current.levels;
       for (let i = 0; i < target.length; i++) target[i] = (levels[i] ?? 0) / 100;
       bars.current.at = performance.now();
@@ -374,7 +398,7 @@ function useVisualizer(active: boolean): RefObject<Bars> {
       cancelled = true;
       stop?.();
     };
-  }, [active]);
+  }, [active, count]);
 
   return bars;
 }
@@ -390,26 +414,27 @@ function useSpectrum(
   right: RefObject<HTMLCanvasElement | null>,
   place: PlayerPlace,
   active: boolean,
+  count: number,
 ) {
   useEffect(() => {
-    const shown = new Float32Array(VISUALIZER_BARS * 2);
+    const shown = new Float32Array(count * 2);
     let frame = 0;
     const draw = (time: number) => {
       const fresh = active && time - bars.current.at < STALE_MS;
       let moving = false;
       for (let i = 0; i < shown.length; i++) {
-        const target = fresh ? bars.current.levels[i] : 0;
+        const target = fresh ? (bars.current.levels[i] ?? 0) : 0;
         shown[i] += (target - shown[i]) * 0.45;
         if (shown[i] < 0.004) shown[i] = 0;
         else moving = true;
       }
-      paint(left.current, shown.subarray(0, VISUALIZER_BARS), "left", place);
-      paint(right.current, shown.subarray(VISUALIZER_BARS), "right", place);
+      paint(left.current, shown.subarray(0, count), "left", place);
+      paint(right.current, shown.subarray(count), "right", place);
       if (active || moving) frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [bars, left, right, place, active]);
+  }, [bars, left, right, place, active, count]);
 }
 
 /** Одна сторона: басы — у самого островка, полоски растут от края окна. */
