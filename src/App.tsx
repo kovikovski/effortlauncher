@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import {
   createInstance,
+  deleteInstance,
   errorText,
   launchInstance,
   listInstances,
   listVersions,
   onLaunchLog,
+  updateInstance,
   type Instance,
   type VersionManifest,
 } from "./api";
 import { CreateInstanceForm } from "./components/CreateInstanceForm";
+import { InstanceHeader } from "./components/InstanceHeader";
 import { InstanceList } from "./components/InstanceList";
 import { LogPanel, type LogEntry } from "./components/LogPanel";
 import "./App.css";
@@ -83,6 +86,35 @@ function App() {
     }
   }
 
+  async function handleUpdate(name: string, mcVersion: string): Promise<boolean> {
+    if (!selected) return false;
+    try {
+      const updated = await updateInstance(selected.id, name, mcVersion);
+      setInstances((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      setError(null);
+      return true;
+    } catch (err) {
+      setError(errorText(err));
+      return false;
+    }
+  }
+
+  async function handleDelete(): Promise<boolean> {
+    if (!selected) return false;
+    try {
+      await deleteInstance(selected.id);
+      const rest = instances.filter((item) => item.id !== selected.id);
+      setInstances(rest);
+      // Выбор переходит на первый из оставшихся, чтобы правая часть не пустела зря.
+      setSelectedId(rest[0]?.id ?? null);
+      setError(null);
+      return true;
+    } catch (err) {
+      setError(errorText(err));
+      return false;
+    }
+  }
+
   async function handlePlay() {
     if (!selected || launching) return;
     setLaunching(true);
@@ -110,15 +142,25 @@ function App() {
       </aside>
 
       <main className="main">
-        <header className="main-header">
-          <div>
-            <h2>{selected ? selected.name : "Инстанс не выбран"}</h2>
-            {selected && <p className="subtitle">Minecraft {selected.mcVersion}</p>}
-          </div>
-          <button type="button" className="play" disabled={!selected || launching} onClick={handlePlay}>
-            {launching ? "Подготовка…" : "Играть"}
-          </button>
-        </header>
+        {selected ? (
+          // key: при переключении инстанса шапка создаётся заново и забывает
+          // незаконченное редактирование предыдущего.
+          <InstanceHeader
+            key={selected.id}
+            instance={selected}
+            versions={versions}
+            versionsError={versionsError}
+            onRetryVersions={loadVersions}
+            launching={launching}
+            onPlay={handlePlay}
+            onUpdate={handleUpdate}
+            onDelete={handleDelete}
+          />
+        ) : (
+          <header className="main-header">
+            <h2>Инстанс не выбран</h2>
+          </header>
+        )}
 
         {error && (
           <p className="error" role="alert">
@@ -126,6 +168,12 @@ function App() {
           </p>
         )}
 
+        <div className="log-toolbar">
+          <span className="subtitle">Лог</span>
+          <button type="button" className="btn" disabled={log.length === 0} onClick={() => setLog([])}>
+            Очистить
+          </button>
+        </div>
         <LogPanel entries={log} />
       </main>
     </div>

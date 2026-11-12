@@ -48,6 +48,16 @@ export function createInstance(name: string, mcVersion: string): Promise<Instanc
   return invoke("create_instance", { name, mcVersion });
 }
 
+/** Меняет название и версию; id и папка инстанса остаются прежними. */
+export function updateInstance(id: string, name: string, mcVersion: string): Promise<Instance> {
+  return invoke("update_instance", { id, name, mcVersion });
+}
+
+/** Удаляет инстанс вместе с мирами и настройками. Необратимо. */
+export function deleteInstance(id: string): Promise<void> {
+  return invoke("delete_instance", { id });
+}
+
 export function launchInstance(id: string): Promise<void> {
   return invoke("launch_instance", { id });
 }

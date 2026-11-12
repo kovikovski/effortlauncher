@@ -66,7 +66,8 @@ impl InstanceStore {
         Ok(instances)
     }
 
-    pub fn get(&self, id: &str) -> Result<Instance> {
+    /// Папка существующего инстанса по его id.
+    fn existing_dir(&self, id: &str) -> Result<PathBuf> {
         // id приходит из интерфейса. Не даём через него вылезти из папки инстансов
         // (`../что-то`, абсолютный путь и т.п.).
         let mut components = Path::new(id).components();
@@ -80,7 +81,29 @@ impl InstanceStore {
         if !dir.join(INSTANCE_FILE).is_file() {
             return Err(AppError::InstanceNotFound(id.to_string()));
         }
-        read_instance(&dir)
+        Ok(dir)
+    }
+
+    pub fn get(&self, id: &str) -> Result<Instance> {
+        read_instance(&self.existing_dir(id)?)
+    }
+
+    /// Меняет название и версию игры. Папка (а значит и id) остаётся прежней:
+    /// в ней лежат миры, и переименовывать её ради красоты — лишний риск.
+    pub fn update(&self, id: &str, name: &str, mc_version: &str) -> Result<Instance> {
+        let dir = self.existing_dir(id)?;
+        let mut instance = read_instance(&dir)?;
+        instance.name = checked_field(name, "название")?.to_string();
+        instance.mc_version = checked_field(mc_version, "версия игры")?.to_string();
+        write_instance(&dir, &instance)?;
+        Ok(instance)
+    }
+
+    /// Удаляет инстанс целиком — с мирами, модами и настройками. Вернуть нельзя,
+    /// поэтому интерфейс перед этим переспрашивает.
+    pub fn delete(&self, id: &str) -> Result<()> {
+        fs::remove_dir_all(self.existing_dir(id)?)?;
+        Ok(())
     }
 
     pub fn create(&self, name: &str, mc_version: &str) -> Result<Instance> {
@@ -314,5 +337,75 @@ mod tests {
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].id, "renamed");
         assert_eq!(listed[0].name, "Мир");
+    }
+
+    #[test]
+    fn update_changes_name_and_version_but_not_the_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = InstanceStore::new(tmp.path().join("instances"));
+        let created = store.create("Выживание", "1.21.4").unwrap();
+
+        let updated = store.update(&created.id, "  Хардкор ", "26.3").unwrap();
+
+        assert_eq!(updated.id, created.id);
+        assert_eq!(updated.created_at, created.created_at);
+        assert_eq!(updated.name, "Хардкор");
+        assert_eq!(updated.mc_version, "26.3");
+        // Изменения дошли до диска, а не остались только в ответе.
+        assert_eq!(store.get(&created.id).unwrap(), updated);
+        assert_eq!(store.list().unwrap(), [updated]);
+    }
+
+    #[test]
+    fn update_rejects_bad_input_and_keeps_the_old_values() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = InstanceStore::new(tmp.path().join("instances"));
+        let created = store.create("Мир", "1.21.4").unwrap();
+
+        assert!(store.update(&created.id, "   ", "26.3").is_err());
+        assert!(store.update(&created.id, "Мир", "").is_err());
+        assert!(matches!(
+            store.update("нет-такого", "Мир", "26.3"),
+            Err(AppError::InstanceNotFound(_))
+        ));
+        assert_eq!(store.get(&created.id).unwrap(), created);
+    }
+
+    #[test]
+    fn delete_removes_only_that_instance() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = InstanceStore::new(tmp.path().join("instances"));
+        let first = store.create("Первый", "1.21.4").unwrap();
+        let second = store.create("Второй", "1.21.4").unwrap();
+        // В папке инстанса лежат миры — они должны уйти вместе с ним.
+        let world = tmp.path().join("instances").join(&first.id).join("saves");
+        fs::create_dir_all(&world).unwrap();
+        fs::write(world.join("level.dat"), b"world").unwrap();
+
+        store.delete(&first.id).unwrap();
+
+        assert!(!tmp.path().join("instances").join(&first.id).exists());
+        assert_eq!(store.list().unwrap(), [second]);
+        assert!(matches!(
+            store.delete(&first.id),
+            Err(AppError::InstanceNotFound(_))
+        ));
+    }
+
+    #[test]
+    fn delete_does_not_escape_the_instances_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = InstanceStore::new(tmp.path().join("instances"));
+        store.create("Мир", "1.21.4").unwrap();
+        // Соседняя папка, похожая на инстанс, но лежащая снаружи.
+        let outside = tmp.path().join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join(INSTANCE_FILE), b"{}").unwrap();
+
+        for id in ["../outside", "..", ".", "", outside.to_str().unwrap()] {
+            assert!(store.delete(id).is_err(), "{id}");
+        }
+        assert!(outside.join(INSTANCE_FILE).is_file());
+        assert_eq!(store.list().unwrap().len(), 1);
     }
 }

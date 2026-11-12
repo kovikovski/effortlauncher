@@ -29,6 +29,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::list_instances,
             commands::create_instance,
+            commands::update_instance,
+            commands::delete_instance,
             commands::launch_instance,
             commands::list_versions,
         ])

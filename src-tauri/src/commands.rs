@@ -26,6 +26,21 @@ pub fn create_instance(
     store.create(&name, &mc_version)
 }
 
+#[tauri::command]
+pub fn update_instance(
+    store: State<'_, InstanceStore>,
+    id: String,
+    name: String,
+    mc_version: String,
+) -> Result<Instance> {
+    store.update(&id, &name, &mc_version)
+}
+
+#[tauri::command]
+pub fn delete_instance(store: State<'_, InstanceStore>, id: String) -> Result<()> {
+    store.delete(&id)
+}
+
 /// `async`: внутри скачивание файлов игры — пока оно идёт, окно не должно замирать.
 #[tauri::command]
 pub async fn launch_instance(
