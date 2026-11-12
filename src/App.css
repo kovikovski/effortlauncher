@@ -174,7 +174,8 @@ button:focus-visible {
   gap: 8px;
 }
 
-.edit-form {
+/* Два класса сразу — чтобы перебить align-items: center у .main-header ниже по файлу. */
+.main-header.edit-form {
   align-items: flex-start;
 }
 
@@ -272,11 +273,23 @@ button:disabled {
 }
 
 .error {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
   padding: 8px 12px;
   color: var(--danger);
   border: 1px solid var(--danger);
   border-radius: 6px;
   overflow-wrap: anywhere;
+}
+
+.error button {
+  flex-shrink: 0;
+  color: var(--danger);
+  background: none;
+  border: none;
+  cursor: pointer;
 }
 
 .log {

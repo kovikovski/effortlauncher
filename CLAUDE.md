@@ -63,11 +63,14 @@
 ## Архитектура (модули бэкенда)
 - `auth` — Microsoft OAuth (public client, auth code + PKCE через localhost redirect или device code flow)
   → Xbox Live → XSTS → Minecraft token → entitlements → profile; обновление токенов.
-- `versions` — манифест версий (piston-meta), скачивание client.jar, библиотек, ассетов, natives,
-  проверка SHA1.
-- `java` — поиск/скачивание нужной Java под версию игры.
-- `instances` — создание, хранение, настройки инстансов (RAM, JVM-аргументы, версия, лоадер).
-- `launch` — сборка командной строки запуска, запуск процесса, захват stdout/stderr и логов.
+- `versions` — манифест версий (piston-meta), JSON версии, client.jar, библиотеки (правила ОС), ассеты.
+- `download` — общий `Downloader`: скачивание с проверкой SHA1, параллельно, с повтором и отменой.
+- `net` — HTTP-клиент и «скачать JSON или взять из кэша».
+- `java` — сборка Java от Mojang под версию игры (в `<data>/java`), проверка через `java -version`;
+  свой путь к Java задаётся в настройках инстанса. Поиска системных Java нет (и пока не нужен).
+- `instances` — создание, хранение, изменение, удаление; настройки (RAM, JVM-аргументы, путь к Java).
+- `launch` — сейчас: подготовка (файлы версии + Java) с логом и прогрессом. Дальше: сборка
+  командной строки, запуск процесса, захват stdout/stderr.
 - `crash` — сбор crash-report и логов → локальный разбор по шаблонам → (опционально) отправка
   на сервер анализа.
 - `mods` — (позже) Fabric/Quilt/NeoForge/Forge, поиск и установка модов через Modrinth.

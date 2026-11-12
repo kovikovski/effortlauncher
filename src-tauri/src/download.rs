@@ -183,12 +183,13 @@ impl Downloader {
         }
         // Качаем во временный файл рядом и переименовываем только после проверки:
         // на месте назначения никогда не окажется половина файла.
-        let part = part_path(&file.dest);
-        if let Err(err) = self.fetch_to(file, &part).await {
-            let _ = fs::remove_file(&part);
-            return Err(err);
-        }
-        fs::rename(&part, &file.dest)?;
+        let mut part = PartFile {
+            path: part_path(&file.dest),
+            keep: false,
+        };
+        self.fetch_to(file, &part.path).await?;
+        fs::rename(&part.path, &file.dest)?;
+        part.keep = true;
         Ok(())
     }
 
@@ -219,6 +220,23 @@ impl Downloader {
         }
         Ok(())
         // `out` закрывается здесь, до переименования: Windows не даёт переименовать открытый файл.
+    }
+}
+
+/// Временный файл недокачанного. Удаляет себя, когда про него «забывают» (`Drop`), — и при
+/// ошибке, и при отмене, когда соседние скачивания просто обрываются на полуслове
+/// и до своего обычного кода уборки не доходят.
+struct PartFile {
+    path: PathBuf,
+    /// Файл уже переименован в настоящий — убирать нечего.
+    keep: bool,
+}
+
+impl Drop for PartFile {
+    fn drop(&mut self) {
+        if !self.keep {
+            let _ = fs::remove_file(&self.path);
+        }
     }
 }
 

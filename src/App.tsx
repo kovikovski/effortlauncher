@@ -24,6 +24,8 @@ import "./App.css";
 
 // Игра умеет писать в лог тысячами строк; держим в памяти только хвост.
 const MAX_LOG_LINES = 2000;
+// Под этим именем WebView между запусками помнит, какой инстанс был выбран.
+const SELECTED_KEY = "selectedInstance";
 
 function App() {
   const [instances, setInstances] = useState<Instance[]>([]);
@@ -43,7 +45,10 @@ function App() {
     listInstances()
       .then((loaded) => {
         setInstances(loaded);
-        setSelectedId((current) => current ?? loaded[0]?.id ?? null);
+        // Открываем тот инстанс, что был выбран в прошлый раз (если он ещё существует).
+        const remembered = localStorage.getItem(SELECTED_KEY);
+        const initial = loaded.find((item) => item.id === remembered) ?? loaded[0];
+        setSelectedId((current) => current ?? initial?.id ?? null);
       })
       .catch((err) => setError(errorText(err)));
   }, []);
@@ -56,6 +61,10 @@ function App() {
   }
 
   useEffect(loadVersions, []);
+
+  useEffect(() => {
+    if (selectedId) localStorage.setItem(SELECTED_KEY, selectedId);
+  }, [selectedId]);
 
   useEffect(() => {
     // Подписка асинхронная, а эффект могут снять раньше, чем она оформится
@@ -197,7 +206,10 @@ function App() {
 
         {error && (
           <p className="error" role="alert">
-            {error}
+            <span>{error}</span>
+            <button type="button" aria-label="Скрыть ошибку" onClick={() => setError(null)}>
+              ×
+            </button>
           </p>
         )}
 
