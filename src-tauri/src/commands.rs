@@ -7,8 +7,10 @@
 
 use tauri::{AppHandle, Emitter, State};
 
+use crate::download::Downloader;
 use crate::error::{AppError, Result};
-use crate::instances::{Instance, InstanceStore};
+use crate::instances::{Instance, InstanceEdit, InstanceStore};
+use crate::java::JavaStore;
 use crate::launch;
 use crate::versions::{VersionManifest, VersionStore};
 
@@ -30,10 +32,9 @@ pub fn create_instance(
 pub fn update_instance(
     store: State<'_, InstanceStore>,
     id: String,
-    name: String,
-    mc_version: String,
+    edit: InstanceEdit,
 ) -> Result<Instance> {
-    store.update(&id, &name, &mc_version)
+    store.update(&id, &edit)
 }
 
 #[tauri::command]
@@ -47,12 +48,17 @@ pub async fn launch_instance(
     app: AppHandle,
     store: State<'_, InstanceStore>,
     versions: State<'_, VersionStore>,
+    java: State<'_, JavaStore>,
+    downloader: State<'_, Downloader>,
     id: String,
 ) -> Result<()> {
     let instance = store.get(&id)?;
+    // Флажок отмены мог остаться поднятым с прошлого раза.
+    downloader.reset();
     launch::launch(
         &instance,
         &versions,
+        &java,
         |line| {
             if let Err(err) = app.emit(launch::LOG_EVENT, line) {
                 eprintln!("не удалось отправить строку лога в окно: {err}");
@@ -63,6 +69,13 @@ pub async fn launch_instance(
         },
     )
     .await
+}
+
+/// Останавливает идущую подготовку к запуску (скачивание). Сама `launch_instance` после этого
+/// завершается обычным образом, без ошибки.
+#[tauri::command]
+pub fn cancel_launch(downloader: State<'_, Downloader>) {
+    downloader.cancel();
 }
 
 /// Открывает папку инстанса в файловом менеджере системы (то, что делает двойной клик по папке).

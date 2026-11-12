@@ -20,10 +20,12 @@ pub fn run() {
             // команды получают его через `State<InstanceStore>`.
             let store = instances::InstanceStore::new(paths::instances_dir(app.handle())?);
             app.manage(store);
-            app.manage(versions::VersionStore::new(
-                net::client()?,
-                paths::data_dir(app.handle())?,
-            ));
+            // Один HTTP-клиент и один флажок отмены на всё приложение.
+            let downloader = download::Downloader::new(net::client()?);
+            let data_dir = paths::data_dir(app.handle())?;
+            app.manage(versions::VersionStore::new(downloader.clone(), &data_dir));
+            app.manage(java::JavaStore::new(downloader.clone(), &data_dir));
+            app.manage(downloader);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -32,6 +34,7 @@ pub fn run() {
             commands::update_instance,
             commands::delete_instance,
             commands::launch_instance,
+            commands::cancel_launch,
             commands::open_instance_folder,
             commands::list_versions,
         ])

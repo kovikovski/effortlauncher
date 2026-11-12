@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  cancelLaunch,
   createInstance,
   deleteInstance,
   errorText,
@@ -11,6 +12,7 @@ import {
   openInstanceFolder,
   updateInstance,
   type Instance,
+  type InstanceEdit,
   type LaunchProgress,
   type VersionManifest,
 } from "./api";
@@ -99,10 +101,10 @@ function App() {
     }
   }
 
-  async function handleUpdate(name: string, mcVersion: string): Promise<boolean> {
+  async function handleUpdate(edit: InstanceEdit): Promise<boolean> {
     if (!selected) return false;
     try {
-      const updated = await updateInstance(selected.id, name, mcVersion);
+      const updated = await updateInstance(selected.id, edit);
       setInstances((current) => current.map((item) => (item.id === updated.id ? updated : item)));
       setError(null);
       return true;
@@ -136,6 +138,11 @@ function App() {
     } catch (err) {
       setError(errorText(err));
     }
+  }
+
+  function handleCancel() {
+    // Ответа не ждём: скачивание остановится само, и handlePlay дойдёт до своего finally.
+    cancelLaunch().catch((err) => setError(errorText(err)));
   }
 
   async function handlePlay() {
@@ -177,6 +184,7 @@ function App() {
             onRetryVersions={loadVersions}
             launching={launching}
             onPlay={handlePlay}
+            onCancel={handleCancel}
             onOpenFolder={handleOpenFolder}
             onUpdate={handleUpdate}
             onDelete={handleDelete}

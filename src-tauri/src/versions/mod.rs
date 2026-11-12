@@ -18,9 +18,12 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::download::{self, FileDownload};
+use crate::download::{Downloader, FileDownload, PrepareEvent};
 use crate::error::{AppError, Result};
-use meta::{AssetIndex, Os, VersionMeta, safe_relative_path};
+use crate::net;
+use meta::{AssetIndex, Os, VersionMeta};
+
+pub use meta::safe_relative_path;
 
 pub const MANIFEST_URL: &str = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 
@@ -71,26 +74,22 @@ pub struct VersionManifest {
     pub versions: Vec<VersionEntry>,
 }
 
-/// Что происходит во время [`VersionStore::prepare`] — чтобы показать это пользователю.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PrepareEvent {
-    /// Проверка закончилась, начинается скачивание недостающего.
-    Downloading { files: usize, bytes: u64 },
-    /// Скачан ещё один файл.
-    Progress { done: usize, total: usize },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Prepared {
+/// Итог [`VersionStore::prepare`]: что скачано и какая Java нужна этой версии.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreparedVersion {
     /// Сколько файлов нужно версии всего.
     pub total: usize,
     /// Сколько из них пришлось скачать в этот раз.
     pub downloaded: usize,
+    /// Имя сборки Java у Mojang, например `java-runtime-epsilon`.
+    pub java_component: String,
+    /// Номер версии Java, например 25.
+    pub java_major: u32,
 }
 
 /// Знает, откуда брать версии и где они лежат на диске. Лежит в состоянии приложения.
 pub struct VersionStore {
-    client: reqwest::Client,
+    downloader: Downloader,
     manifest_url: String,
     manifest_file: PathBuf,
     /// JSON отдельных версий: `<data>/meta/versions/<id>.json`.
@@ -108,11 +107,11 @@ pub struct VersionStore {
 }
 
 impl VersionStore {
-    pub fn new(client: reqwest::Client, data_dir: impl Into<PathBuf>) -> Self {
+    pub fn new(downloader: Downloader, data_dir: impl Into<PathBuf>) -> Self {
         let data_dir = data_dir.into();
         let meta_dir = data_dir.join("meta");
         Self {
-            client,
+            downloader,
             manifest_url: MANIFEST_URL.to_string(),
             manifest_file: meta_dir.join(MANIFEST_FILE),
             version_meta_dir: meta_dir.join("versions"),
@@ -126,7 +125,12 @@ impl VersionStore {
 
     /// Свежий манифест из сети; если сеть недоступна — последний сохранённый.
     pub async fn manifest(&self) -> Result<VersionManifest> {
-        let fetched = fetch_text(&self.client, &self.manifest_url).await;
+        let fetched = net::fetch_text(
+            self.downloader.client(),
+            &self.manifest_url,
+            MANIFEST_TIMEOUT,
+        )
+        .await;
         resolve_manifest(&self.manifest_file, fetched)
     }
 
@@ -136,7 +140,7 @@ impl VersionStore {
         &self,
         id: &str,
         on_event: impl Fn(PrepareEvent) + Sync,
-    ) -> Result<Prepared> {
+    ) -> Result<PreparedVersion> {
         let _one_at_a_time = self.prepare_lock.lock().await;
 
         let manifest = self.manifest().await?;
@@ -158,7 +162,7 @@ impl VersionStore {
                 .join(safe_relative_path(&format!("{id}.json"))?),
         };
         if !meta_file.is_ready() {
-            download::download(&self.client, &meta_file).await?;
+            self.downloader.download(&meta_file).await?;
         }
         let meta: VersionMeta = serde_json::from_str(&fs::read_to_string(&meta_file.dest)?)?;
 
@@ -187,75 +191,28 @@ impl VersionStore {
                     .join(safe_relative_path(&format!("{}.json", index_ref.id))?),
             };
             if !index_file.is_ready() {
-                download::download(&self.client, &index_file).await?;
+                self.downloader.download(&index_file).await?;
             }
             let index: AssetIndex = serde_json::from_str(&fs::read_to_string(&index_file.dest)?)?;
             assets = index.downloads(&self.assets_url, &self.assets_dir.join("objects"))?;
         }
-        let total = files.len() + assets.len();
 
         // 4. Качаем только то, чего нет или что повреждено. Игру и библиотеки сверяем по SHA1,
         //    ассеты — по размеру (см. `has_expected_size`).
-        let mut missing: Vec<FileDownload> =
-            files.into_iter().filter(|file| !file.is_ready()).collect();
-        missing.extend(assets.into_iter().filter(|file| !file.has_expected_size()));
-        if !missing.is_empty() {
-            on_event(PrepareEvent::Downloading {
-                files: missing.len(),
-                bytes: missing.iter().map(|file| file.size).sum(),
-            });
-            download::download_all(&self.client, &missing, |done, total| {
-                on_event(PrepareEvent::Progress { done, total })
-            })
-            .await?;
-        }
+        let prepared = self.downloader.ensure_all(files, assets, on_event).await?;
 
-        Ok(Prepared {
-            total,
-            downloaded: missing.len(),
+        Ok(PreparedVersion {
+            total: prepared.total,
+            downloaded: prepared.downloaded,
+            java_component: meta.java_version.component,
+            java_major: meta.java_version.major_version,
         })
     }
 }
 
-async fn fetch_text(client: &reqwest::Client, url: &str) -> Result<String> {
-    let response = client
-        .get(url)
-        .timeout(MANIFEST_TIMEOUT)
-        .send()
-        .await?
-        // Без этого ответ «404» или «503» считался бы удачным, а его тело — манифестом.
-        .error_for_status()?;
-    Ok(response.text().await?)
-}
-
-/// Решает, какой манифест отдать: скачанный или из кэша.
-///
-/// Сеть сюда не заходит — результат скачивания приходит параметром, поэтому все варианты
-/// («сеть есть», «сети нет», «пришла ерунда») проверяются обычными тестами.
+/// Скачанный манифест или, если с ним что-то не так, сохранённый с прошлого раза.
 fn resolve_manifest(cache_file: &Path, fetched: Result<String>) -> Result<VersionManifest> {
-    let fresh = fetched.and_then(|text| Ok((parse_manifest(&text)?, text)));
-    match fresh {
-        Ok((manifest, text)) => {
-            // Не смогли сохранить кэш — не повод прятать уже скачанный список.
-            if let Err(err) = write_cache(cache_file, &text) {
-                eprintln!("не удалось сохранить манифест версий: {err}");
-            }
-            Ok(manifest)
-        }
-        Err(err) => {
-            let cached = fs::read_to_string(cache_file)
-                .map_err(AppError::from)
-                .and_then(|text| parse_manifest(&text));
-            match cached {
-                Ok(manifest) => {
-                    eprintln!("манифест версий взят из кэша: {err}");
-                    Ok(manifest)
-                }
-                // Кэша нет или он битый — пользователю важнее исходная причина (например, нет сети).
-                Err(_) => Err(err),
-            }
-        }
-    }
+    net::resolve_cached(cache_file, fetched, parse_manifest)
 }
 
 fn parse_manifest(text: &str) -> Result<VersionManifest> {
@@ -266,18 +223,6 @@ fn parse_manifest(text: &str) -> Result<VersionManifest> {
         ));
     }
     Ok(manifest)
-}
-
-/// Пишем во временный файл и переименовываем: если лаунчер убьют посреди записи,
-/// старый кэш останется целым, а не обрезанным наполовину.
-fn write_cache(cache_file: &Path, text: &str) -> Result<()> {
-    if let Some(dir) = cache_file.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    let tmp = cache_file.with_extension("json.tmp");
-    fs::write(&tmp, text)?;
-    fs::rename(&tmp, cache_file)?;
-    Ok(())
 }
 
 #[cfg(test)]
@@ -348,7 +293,11 @@ mod tests {
 
         assert_eq!(manifest.versions.len(), 4);
         assert_eq!(fs::read_to_string(&cache).unwrap(), SAMPLE);
-        assert!(!cache.with_extension("json.tmp").exists());
+        assert!(
+            !cache
+                .with_file_name(format!("{MANIFEST_FILE}.tmp"))
+                .exists()
+        );
     }
 
     #[test]
@@ -394,7 +343,7 @@ mod tests {
     #[ignore = "нужна сеть"]
     fn real_manifest_is_downloaded_and_parsed() {
         let dir = tempfile::tempdir().unwrap();
-        let store = VersionStore::new(crate::net::client().unwrap(), dir.path());
+        let store = VersionStore::new(Downloader::new(crate::net::client().unwrap()), dir.path());
 
         // В пустой папке кэша нет, так что удачный результат — это именно ответ сети.
         let manifest = tauri::async_runtime::block_on(store.manifest()).unwrap();
@@ -424,7 +373,7 @@ mod tests {
     #[ignore = "нужна сеть, качает несколько сотен МБ"]
     fn real_version_is_downloaded() {
         let dir = tempfile::tempdir().unwrap();
-        let store = VersionStore::new(crate::net::client().unwrap(), dir.path());
+        let store = VersionStore::new(Downloader::new(crate::net::client().unwrap()), dir.path());
         let id = "1.16.5";
 
         let first = run(store.prepare(id, |_| {})).unwrap();
@@ -540,7 +489,7 @@ mod tests {
         )]));
 
         let dir = tempfile::tempdir().unwrap();
-        let mut store = VersionStore::new(crate::net::test_client(), dir.path());
+        let mut store = VersionStore::new(Downloader::new(crate::net::test_client()), dir.path());
         store.manifest_url = format!("{}/manifest.json", manifest.base);
         store.assets_url = format!("{base}/assets");
         let events = Mutex::new(Vec::new());
@@ -555,6 +504,11 @@ mod tests {
         // client.jar + общая библиотека + библиотека для этой ОС + два разных ассета;
         // библиотека для чужой ОС пропущена.
         assert_eq!((first.total, first.downloaded), (5, 5));
+        // В тестовом JSON версии нет `javaVersion` — значит, Java 8.
+        assert_eq!(
+            (first.java_component.as_str(), first.java_major),
+            ("jre-legacy", 8)
+        );
         let jar = dir.path().join("versions").join("1.0").join("1.0.jar");
         assert_eq!(fs::read(jar).unwrap(), client_jar);
         assert_eq!(fs::read(&lib_file).unwrap(), lib);

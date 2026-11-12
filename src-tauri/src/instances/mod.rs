@@ -15,6 +15,10 @@ use crate::error::{AppError, Result};
 
 const INSTANCE_FILE: &str = "instance.json";
 const MAX_FIELD_LEN: usize = 64;
+/// Меньше Minecraft не запустится, больше — почти наверняка опечатка.
+const MEMORY_MB_RANGE: std::ops::RangeInclusive<u32> = 512..=131_072;
+const MAX_JVM_ARGS_LEN: usize = 2000;
+const MAX_PATH_LEN: usize = 4096;
 
 /// `camelCase` — чтобы в TypeScript поля назывались привычно: `mcVersion`, `createdAt`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +30,30 @@ pub struct Instance {
     pub mc_version: String,
     /// Секунды с 1970 года.
     pub created_at: u64,
+    /// Сколько памяти давать игре, в мегабайтах. `None` — решит лаунчер.
+    /// `default` — чтобы читались `instance.json`, созданные до появления настроек.
+    #[serde(default)]
+    pub memory_mb: Option<u32>,
+    /// Дополнительные аргументы для Java, через пробел. Обычно пусто.
+    #[serde(default)]
+    pub jvm_args: String,
+    /// Путь к своей Java. `None` — лаунчер сам скачает подходящую от Mojang.
+    #[serde(default)]
+    pub java_path: Option<String>,
+}
+
+/// Что можно поменять у инстанса из окна. Приходит с фронтенда одним объектом.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstanceEdit {
+    pub name: String,
+    pub mc_version: String,
+    #[serde(default)]
+    pub memory_mb: Option<u32>,
+    #[serde(default)]
+    pub jvm_args: String,
+    #[serde(default)]
+    pub java_path: Option<String>,
 }
 
 pub struct InstanceStore {
@@ -88,13 +116,17 @@ impl InstanceStore {
         read_instance(&self.dir(id)?)
     }
 
-    /// Меняет название и версию игры. Папка (а значит и id) остаётся прежней:
+    /// Меняет название, версию игры и настройки. Папка (а значит и id) остаётся прежней:
     /// в ней лежат миры, и переименовывать её ради красоты — лишний риск.
-    pub fn update(&self, id: &str, name: &str, mc_version: &str) -> Result<Instance> {
+    /// Если хоть одно поле не прошло проверку, на диске не меняется ничего.
+    pub fn update(&self, id: &str, edit: &InstanceEdit) -> Result<Instance> {
         let dir = self.dir(id)?;
         let mut instance = read_instance(&dir)?;
-        instance.name = checked_field(name, "название")?.to_string();
-        instance.mc_version = checked_field(mc_version, "версия игры")?.to_string();
+        instance.name = checked_field(&edit.name, "название")?.to_string();
+        instance.mc_version = checked_field(&edit.mc_version, "версия игры")?.to_string();
+        instance.memory_mb = checked_memory(edit.memory_mb)?;
+        instance.jvm_args = checked_jvm_args(&edit.jvm_args)?;
+        instance.java_path = checked_java_path(edit.java_path.as_deref())?;
         write_instance(&dir, &instance)?;
         Ok(instance)
     }
@@ -136,6 +168,9 @@ impl InstanceStore {
             name: name.to_string(),
             mc_version: mc_version.to_string(),
             created_at: unix_now(),
+            memory_mb: None,
+            jvm_args: String::new(),
+            java_path: None,
         };
         if let Err(err) = write_instance(&dir, &instance) {
             // Не оставляем после себя пустую папку без instance.json.
@@ -177,6 +212,45 @@ fn checked_field<'a>(value: &'a str, what: &str) -> Result<&'a str> {
         )));
     }
     Ok(value)
+}
+
+fn checked_memory(memory_mb: Option<u32>) -> Result<Option<u32>> {
+    match memory_mb {
+        Some(mb) if !MEMORY_MB_RANGE.contains(&mb) => Err(AppError::Invalid(format!(
+            "память должна быть от {} до {} МБ",
+            MEMORY_MB_RANGE.start(),
+            MEMORY_MB_RANGE.end()
+        ))),
+        other => Ok(other),
+    }
+}
+
+fn checked_jvm_args(jvm_args: &str) -> Result<String> {
+    let jvm_args = jvm_args.trim();
+    if jvm_args.chars().count() > MAX_JVM_ARGS_LEN {
+        return Err(AppError::Invalid(format!(
+            "слишком длинные JVM-аргументы (максимум {MAX_JVM_ARGS_LEN} символов)"
+        )));
+    }
+    // Перевод строки или другой управляющий символ в аргументах — почти наверняка случайная вставка.
+    if jvm_args.chars().any(char::is_control) {
+        return Err(AppError::Invalid(
+            "JVM-аргументы должны быть одной строкой".to_string(),
+        ));
+    }
+    Ok(jvm_args.to_string())
+}
+
+/// Пустая строка значит «своей Java нет». Существует ли файл, здесь не проверяется:
+/// это выяснится при запуске, с понятным сообщением в логе.
+fn checked_java_path(java_path: Option<&str>) -> Result<Option<String>> {
+    let Some(path) = java_path.map(str::trim).filter(|path| !path.is_empty()) else {
+        return Ok(None);
+    };
+    if path.chars().count() > MAX_PATH_LEN || path.chars().any(char::is_control) {
+        return Err(AppError::Invalid("недопустимый путь к Java".to_string()));
+    }
+    Ok(Some(path.to_string()))
 }
 
 /// Делает из названия имя папки, безопасное и на Linux, и на Windows:
@@ -339,21 +413,57 @@ mod tests {
         assert_eq!(listed[0].name, "Мир");
     }
 
+    fn edit(name: &str, mc_version: &str) -> InstanceEdit {
+        InstanceEdit {
+            name: name.to_string(),
+            mc_version: mc_version.to_string(),
+            ..InstanceEdit::default()
+        }
+    }
+
     #[test]
-    fn update_changes_name_and_version_but_not_the_folder() {
+    fn update_changes_fields_but_not_the_folder() {
         let tmp = tempfile::tempdir().unwrap();
         let store = InstanceStore::new(tmp.path().join("instances"));
         let created = store.create("Выживание", "1.21.4").unwrap();
+        assert_eq!((created.memory_mb, created.java_path.clone()), (None, None));
 
-        let updated = store.update(&created.id, "  Хардкор ", "26.3").unwrap();
+        let updated = store
+            .update(
+                &created.id,
+                &InstanceEdit {
+                    name: "  Хардкор ".to_string(),
+                    mc_version: "26.3".to_string(),
+                    memory_mb: Some(4096),
+                    jvm_args: "  -XX:+UseZGC -Dfoo=bar ".to_string(),
+                    java_path: Some(" /opt/java/bin/java ".to_string()),
+                },
+            )
+            .unwrap();
 
         assert_eq!(updated.id, created.id);
         assert_eq!(updated.created_at, created.created_at);
         assert_eq!(updated.name, "Хардкор");
         assert_eq!(updated.mc_version, "26.3");
+        assert_eq!(updated.memory_mb, Some(4096));
+        assert_eq!(updated.jvm_args, "-XX:+UseZGC -Dfoo=bar");
+        assert_eq!(updated.java_path.as_deref(), Some("/opt/java/bin/java"));
         // Изменения дошли до диска, а не остались только в ответе.
         assert_eq!(store.get(&created.id).unwrap(), updated);
         assert_eq!(store.list().unwrap(), [updated]);
+
+        // Пустой путь к Java и отсутствие памяти возвращают «авто».
+        let reset = store
+            .update(
+                &created.id,
+                &InstanceEdit {
+                    java_path: Some("   ".to_string()),
+                    ..edit("Хардкор", "26.3")
+                },
+            )
+            .unwrap();
+        assert_eq!((reset.memory_mb, reset.java_path), (None, None));
+        assert_eq!(reset.jvm_args, "");
     }
 
     #[test]
@@ -361,14 +471,79 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let store = InstanceStore::new(tmp.path().join("instances"));
         let created = store.create("Мир", "1.21.4").unwrap();
+        let good = edit("Мир", "26.3");
 
-        assert!(store.update(&created.id, "   ", "26.3").is_err());
-        assert!(store.update(&created.id, "Мир", "").is_err());
+        let bad = [
+            edit("   ", "26.3"),
+            edit("Мир", ""),
+            InstanceEdit {
+                memory_mb: Some(100),
+                ..good.clone()
+            },
+            InstanceEdit {
+                memory_mb: Some(10_000_000),
+                ..good.clone()
+            },
+            InstanceEdit {
+                jvm_args: "-Xmx2G\n-Xms1G".to_string(),
+                ..good.clone()
+            },
+            InstanceEdit {
+                jvm_args: "x".repeat(MAX_JVM_ARGS_LEN + 1),
+                ..good.clone()
+            },
+            InstanceEdit {
+                java_path: Some("/opt/\u{0}java".to_string()),
+                ..good.clone()
+            },
+        ];
+        for edit in &bad {
+            assert!(store.update(&created.id, edit).is_err(), "{edit:?}");
+        }
         assert!(matches!(
-            store.update("нет-такого", "Мир", "26.3"),
+            store.update("нет-такого", &good),
             Err(AppError::InstanceNotFound(_))
         ));
         assert_eq!(store.get(&created.id).unwrap(), created);
+    }
+
+    /// `instance.json`, записанный до появления настроек, должен читаться как раньше.
+    #[test]
+    fn old_instance_file_without_settings_is_still_read() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = InstanceStore::new(tmp.path().join("instances"));
+        let dir = tmp.path().join("instances").join("старый");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join(INSTANCE_FILE),
+            r#"{"id": "старый", "name": "Старый", "mcVersion": "1.21.4", "createdAt": 5}"#,
+        )
+        .unwrap();
+
+        let instance = store.get("старый").unwrap();
+
+        assert_eq!(instance.name, "Старый");
+        assert_eq!((instance.memory_mb, instance.java_path), (None, None));
+        assert_eq!(instance.jvm_args, "");
+    }
+
+    #[test]
+    fn instance_json_matches_the_frontend_types() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = InstanceStore::new(tmp.path().join("instances"));
+        let mut instance = store.create("Мир", "1.21.4").unwrap();
+        instance.created_at = 7;
+
+        assert_eq!(
+            serde_json::to_string(&instance).unwrap(),
+            r#"{"id":"мир","name":"Мир","mcVersion":"1.21.4","createdAt":7,"memoryMb":null,"jvmArgs":"","javaPath":null}"#
+        );
+        let edit: InstanceEdit = serde_json::from_str(
+            r#"{"name":"Мир","mcVersion":"26.3","memoryMb":2048,"jvmArgs":"-Xss2M","javaPath":null}"#,
+        )
+        .unwrap();
+        assert_eq!(edit.memory_mb, Some(2048));
+        assert_eq!(edit.jvm_args, "-Xss2M");
     }
 
     #[test]

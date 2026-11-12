@@ -11,6 +11,21 @@ export interface Instance {
   mcVersion: string;
   /** Секунды с 1970 года. */
   createdAt: number;
+  /** Память для игры в МБ; `null` — решит лаунчер. */
+  memoryMb: number | null;
+  /** Дополнительные аргументы Java, одной строкой. */
+  jvmArgs: string;
+  /** Путь к своей Java; `null` — лаунчер скачает подходящую сам. */
+  javaPath: string | null;
+}
+
+/** То, что можно поменять у инстанса (структура `InstanceEdit` в Rust). */
+export interface InstanceEdit {
+  name: string;
+  mcVersion: string;
+  memoryMb: number | null;
+  jvmArgs: string;
+  javaPath: string | null;
 }
 
 export type LogStream = "launcher" | "stdout" | "stderr";
@@ -55,9 +70,9 @@ export function createInstance(name: string, mcVersion: string): Promise<Instanc
   return invoke("create_instance", { name, mcVersion });
 }
 
-/** Меняет название и версию; id и папка инстанса остаются прежними. */
-export function updateInstance(id: string, name: string, mcVersion: string): Promise<Instance> {
-  return invoke("update_instance", { id, name, mcVersion });
+/** Меняет название, версию и настройки; id и папка инстанса остаются прежними. */
+export function updateInstance(id: string, edit: InstanceEdit): Promise<Instance> {
+  return invoke("update_instance", { id, edit });
 }
 
 /** Удаляет инстанс вместе с мирами и настройками. Необратимо. */
@@ -67,6 +82,11 @@ export function deleteInstance(id: string): Promise<void> {
 
 export function launchInstance(id: string): Promise<void> {
   return invoke("launch_instance", { id });
+}
+
+/** Просит остановить идущую подготовку к запуску; `launchInstance` после этого завершится сама. */
+export function cancelLaunch(): Promise<void> {
+  return invoke("cancel_launch");
 }
 
 /** Открывает папку инстанса в файловом менеджере. */

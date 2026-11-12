@@ -8,7 +8,8 @@
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use futures_util::stream::{self, StreamExt, TryStreamExt};
@@ -27,7 +28,7 @@ const RETRY_PAUSE: Duration = Duration::from_millis(300);
 pub struct FileDownload {
     pub url: String,
     pub sha1: String,
-    /// Размер в байтах — только чтобы показать пользователю, сколько предстоит качать.
+    /// Размер в байтах: для быстрой проверки и чтобы показать, сколько предстоит качать.
     pub size: u64,
     pub dest: PathBuf,
 }
@@ -46,84 +47,179 @@ impl FileDownload {
     }
 }
 
-/// Скачивает все файлы, по несколько одновременно. После каждого готового файла
-/// вызывает `on_progress(сколько_готово, сколько_всего)`. Первая же ошибка останавливает всё.
-pub async fn download_all(
-    client: &reqwest::Client,
-    files: &[FileDownload],
-    on_progress: impl Fn(usize, usize) + Sync,
-) -> Result<()> {
-    let total = files.len();
-    let done = AtomicUsize::new(0);
-    let done = &done;
-    let on_progress = &on_progress;
-
-    // Идём по номерам, а не по ссылкам на файлы: с замыканием, которое принимает ссылку,
-    // компилятор не может доказать, что получившийся future можно передавать между потоками.
-    stream::iter(0..total)
-        .map(|index| async move {
-            download(client, &files[index]).await?;
-            on_progress(done.fetch_add(1, Ordering::Relaxed) + 1, total);
-            Ok::<(), AppError>(())
-        })
-        .buffer_unordered(PARALLEL_DOWNLOADS)
-        .try_collect::<Vec<()>>()
-        .await?;
-    Ok(())
+/// Что происходит во время [`Downloader::ensure_all`] — чтобы показать это пользователю.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrepareEvent {
+    /// Проверка закончилась, начинается скачивание недостающего.
+    Downloading { files: usize, bytes: u64 },
+    /// Скачан ещё один файл.
+    Progress { done: usize, total: usize },
 }
 
-/// Скачивает один файл, при неудаче пробует ещё пару раз.
-pub async fn download(client: &reqwest::Client, file: &FileDownload) -> Result<()> {
-    let mut attempt = 1;
-    loop {
-        match download_once(client, file).await {
-            Ok(()) => return Ok(()),
-            Err(err) if attempt < ATTEMPTS => {
-                eprintln!("попытка {attempt} скачать {} не удалась: {err}", file.url);
-                tokio::time::sleep(RETRY_PAUSE * attempt).await;
-                attempt += 1;
-            }
-            Err(err) => return Err(err),
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Prepared {
+    /// Сколько файлов нужно всего.
+    pub total: usize,
+    /// Сколько из них пришлось скачать в этот раз.
+    pub downloaded: usize,
+}
+
+/// HTTP-клиент плюс общий флажок «отмена». Копии (`clone`) делят один и тот же флажок,
+/// поэтому кнопка «Отмена» останавливает скачивание, кто бы его ни начал.
+#[derive(Clone)]
+pub struct Downloader {
+    client: reqwest::Client,
+    cancelled: Arc<AtomicBool>,
+}
+
+impl Downloader {
+    pub fn new(client: reqwest::Client) -> Self {
+        Self {
+            client,
+            cancelled: Arc::new(AtomicBool::new(false)),
         }
     }
-}
 
-async fn download_once(client: &reqwest::Client, file: &FileDownload) -> Result<()> {
-    if let Some(dir) = file.dest.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    // Качаем во временный файл рядом и переименовываем только после проверки:
-    // на месте назначения никогда не окажется половина файла.
-    let part = part_path(&file.dest);
-    if let Err(err) = fetch_to(client, file, &part).await {
-        let _ = fs::remove_file(&part);
-        return Err(err);
-    }
-    fs::rename(&part, &file.dest)?;
-    Ok(())
-}
-
-/// Пишет ответ сервера в `part` кусками по мере прихода (в памяти весь файл не держим)
-/// и на ходу считает SHA1.
-async fn fetch_to(client: &reqwest::Client, file: &FileDownload, part: &Path) -> Result<()> {
-    let mut response = client.get(&file.url).send().await?.error_for_status()?;
-    let mut out = File::create(part)?;
-    let mut hasher = Sha1::new();
-    while let Some(chunk) = response.chunk().await? {
-        hasher.update(&chunk);
-        out.write_all(&chunk)?;
+    pub fn client(&self) -> &reqwest::Client {
+        &self.client
     }
 
-    let actual = hex(hasher.finalize().as_slice());
-    if !actual.eq_ignore_ascii_case(&file.sha1) {
-        return Err(AppError::Sha1Mismatch {
-            file: file.url.clone(),
-            expected: file.sha1.clone(),
-            actual,
-        });
+    /// Просит остановиться: идущие скачивания прервутся на ближайшем куске файла
+    /// и вернут [`AppError::Cancelled`].
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
     }
-    Ok(())
-    // `out` закрывается здесь, до переименования: Windows не даёт переименовать открытый файл.
+
+    /// Снимает просьбу об отмене — перед тем как начать новое скачивание.
+    pub fn reset(&self) {
+        self.cancelled.store(false, Ordering::SeqCst);
+    }
+
+    fn check_cancelled(&self) -> Result<()> {
+        if self.cancelled.load(Ordering::SeqCst) {
+            Err(AppError::Cancelled)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Доводит набор файлов до готовности: проверяет, что уже есть, и качает остальное.
+    /// `strict` сверяются по SHA1, `quick` — только по размеру (см. `has_expected_size`).
+    pub async fn ensure_all(
+        &self,
+        strict: Vec<FileDownload>,
+        quick: Vec<FileDownload>,
+        on_event: impl Fn(PrepareEvent) + Sync,
+    ) -> Result<Prepared> {
+        let total = strict.len() + quick.len();
+        let mut missing: Vec<FileDownload> =
+            strict.into_iter().filter(|file| !file.is_ready()).collect();
+        missing.extend(quick.into_iter().filter(|file| !file.has_expected_size()));
+
+        if !missing.is_empty() {
+            on_event(PrepareEvent::Downloading {
+                files: missing.len(),
+                bytes: missing.iter().map(|file| file.size).sum(),
+            });
+            self.download_all(&missing, |done, total| {
+                on_event(PrepareEvent::Progress { done, total })
+            })
+            .await?;
+        }
+        Ok(Prepared {
+            total,
+            downloaded: missing.len(),
+        })
+    }
+
+    /// Скачивает все файлы, по несколько одновременно. После каждого готового файла
+    /// вызывает `on_progress(сколько_готово, сколько_всего)`. Первая же ошибка останавливает всё.
+    pub async fn download_all(
+        &self,
+        files: &[FileDownload],
+        on_progress: impl Fn(usize, usize) + Sync,
+    ) -> Result<()> {
+        let total = files.len();
+        let done = AtomicUsize::new(0);
+        let done = &done;
+        let on_progress = &on_progress;
+
+        // Идём по номерам, а не по ссылкам на файлы: с замыканием, которое принимает ссылку,
+        // компилятор не может доказать, что получившийся future можно передавать между потоками.
+        stream::iter(0..total)
+            .map(|index| async move {
+                self.download(&files[index]).await?;
+                on_progress(done.fetch_add(1, Ordering::Relaxed) + 1, total);
+                Ok::<(), AppError>(())
+            })
+            .buffer_unordered(PARALLEL_DOWNLOADS)
+            .try_collect::<Vec<()>>()
+            .await?;
+        Ok(())
+    }
+
+    /// Скачивает один файл, при неудаче пробует ещё пару раз.
+    pub async fn download(&self, file: &FileDownload) -> Result<()> {
+        let mut attempt = 1;
+        loop {
+            self.check_cancelled()?;
+            match self.download_once(file).await {
+                Ok(()) => return Ok(()),
+                // Отмена — не сбой сети, повторять тут нечего.
+                Err(AppError::Cancelled) => return Err(AppError::Cancelled),
+                Err(err) if attempt < ATTEMPTS => {
+                    eprintln!("попытка {attempt} скачать {} не удалась: {err}", file.url);
+                    tokio::time::sleep(RETRY_PAUSE * attempt).await;
+                    attempt += 1;
+                }
+                Err(err) => return Err(err),
+            }
+        }
+    }
+
+    async fn download_once(&self, file: &FileDownload) -> Result<()> {
+        if let Some(dir) = file.dest.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        // Качаем во временный файл рядом и переименовываем только после проверки:
+        // на месте назначения никогда не окажется половина файла.
+        let part = part_path(&file.dest);
+        if let Err(err) = self.fetch_to(file, &part).await {
+            let _ = fs::remove_file(&part);
+            return Err(err);
+        }
+        fs::rename(&part, &file.dest)?;
+        Ok(())
+    }
+
+    /// Пишет ответ сервера в `part` кусками по мере прихода (в памяти весь файл не держим)
+    /// и на ходу считает SHA1.
+    async fn fetch_to(&self, file: &FileDownload, part: &Path) -> Result<()> {
+        let mut response = self
+            .client
+            .get(&file.url)
+            .send()
+            .await?
+            .error_for_status()?;
+        let mut out = File::create(part)?;
+        let mut hasher = Sha1::new();
+        while let Some(chunk) = response.chunk().await? {
+            self.check_cancelled()?;
+            hasher.update(&chunk);
+            out.write_all(&chunk)?;
+        }
+
+        let actual = hex(hasher.finalize().as_slice());
+        if !actual.eq_ignore_ascii_case(&file.sha1) {
+            return Err(AppError::Sha1Mismatch {
+                file: file.url.clone(),
+                expected: file.sha1.clone(),
+                actual,
+            });
+        }
+        Ok(())
+        // `out` закрывается здесь, до переименования: Windows не даёт переименовать открытый файл.
+    }
 }
 
 /// `client.jar` → `client.jar.part`.
@@ -252,12 +348,8 @@ mod tests {
         };
         assert!(!file.is_ready());
 
-        run(download_all(
-            &test_client(),
-            std::slice::from_ref(&file),
-            |_, _| {},
-        ))
-        .unwrap();
+        run(Downloader::new(test_client()).download_all(std::slice::from_ref(&file), |_, _| {}))
+            .unwrap();
 
         assert_eq!(fs::read(&file.dest).unwrap(), body);
         assert!(file.is_ready());
@@ -293,7 +385,7 @@ mod tests {
             dest: dir.path().join("a.jar"),
         };
 
-        let err = run(download(&test_client(), &file)).unwrap_err();
+        let err = run(Downloader::new(test_client()).download(&file)).unwrap_err();
 
         assert!(matches!(err, AppError::Sha1Mismatch { .. }), "{err}");
         assert!(!file.dest.exists());
@@ -312,10 +404,36 @@ mod tests {
             dest: dir.path().join("missing.jar"),
         };
 
-        let err = run(download(&test_client(), &file)).unwrap_err();
+        let err = run(Downloader::new(test_client()).download(&file)).unwrap_err();
 
         assert!(matches!(err, AppError::Http(_)), "{err}");
         assert!(!file.dest.exists());
+    }
+
+    #[test]
+    fn cancel_stops_downloads_until_reset() {
+        let body = b"file".to_vec();
+        let server = serve(HashMap::from([("/a".to_string(), body.clone())]));
+        let dir = tempfile::tempdir().unwrap();
+        let file = FileDownload {
+            url: format!("{}/a", server.base),
+            sha1: sha1_hex(&body),
+            size: body.len() as u64,
+            dest: dir.path().join("a"),
+        };
+        let downloader = Downloader::new(test_client());
+        // Копия делит флажок отмены с оригиналом — так кнопка в окне достаёт до скачивания.
+        downloader.clone().cancel();
+
+        let err = run(downloader.ensure_all(vec![file.clone()], Vec::new(), |_| {})).unwrap_err();
+        assert!(matches!(err, AppError::Cancelled), "{err}");
+        assert!(!file.dest.exists());
+        assert_eq!(server.hits(), 0);
+
+        downloader.reset();
+        let prepared = run(downloader.ensure_all(vec![file.clone()], Vec::new(), |_| {})).unwrap();
+        assert_eq!((prepared.total, prepared.downloaded), (1, 1));
+        assert!(file.is_ready());
     }
 
     #[test]
@@ -341,10 +459,12 @@ mod tests {
             .collect();
         let calls = AtomicUsize::new(0);
 
-        run(download_all(&test_client(), &files, |done, total| {
-            assert!(done >= 1 && done <= total && total == 20);
-            calls.fetch_add(1, Ordering::SeqCst);
-        }))
+        run(
+            Downloader::new(test_client()).download_all(&files, |done, total| {
+                assert!(done >= 1 && done <= total && total == 20);
+                calls.fetch_add(1, Ordering::SeqCst);
+            }),
+        )
         .unwrap();
 
         assert_eq!(calls.load(Ordering::SeqCst), 20);

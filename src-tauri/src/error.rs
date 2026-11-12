@@ -24,6 +24,10 @@ pub enum AppError {
         actual: String,
     },
 
+    /// Пользователь нажал «Отмена». Это не поломка — интерфейс ошибку не показывает.
+    #[error("отменено")]
+    Cancelled,
+
     #[error("версии Minecraft «{0}» нет в списке версий")]
     VersionNotFound(String),
 

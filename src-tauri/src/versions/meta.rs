@@ -25,6 +25,26 @@ pub struct VersionMeta {
     /// Где лежит индекс ассетов этой версии.
     #[serde(rename = "assetIndex")]
     pub asset_index: Option<AssetIndexRef>,
+    /// Какая Java нужна версии. У совсем старых JSON поля могло не быть — тогда Java 8.
+    #[serde(rename = "javaVersion", default)]
+    pub java_version: JavaVersion,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JavaVersion {
+    /// Имя сборки Java у Mojang: `jre-legacy` (Java 8), `java-runtime-gamma` (17) и т.д.
+    pub component: String,
+    pub major_version: u32,
+}
+
+impl Default for JavaVersion {
+    fn default() -> Self {
+        Self {
+            component: "jre-legacy".to_string(),
+            major_version: 8,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -433,6 +453,21 @@ mod tests {
         );
         assert_eq!(files[0].sha1, "a1");
         assert_eq!(files[0].size, 10);
+    }
+
+    #[test]
+    fn java_version_is_read_and_defaults_to_java_8() {
+        let with_java: VersionMeta = serde_json::from_str(
+            r#"{"downloads": {"client": {"sha1": "c0", "size": 1, "url": "u"}}, "libraries": [],
+                "javaVersion": {"component": "java-runtime-epsilon", "majorVersion": 25}}"#,
+        )
+        .unwrap();
+        assert_eq!(with_java.java_version.component, "java-runtime-epsilon");
+        assert_eq!(with_java.java_version.major_version, 25);
+
+        let meta: VersionMeta = serde_json::from_str(META).unwrap();
+        assert_eq!(meta.java_version, JavaVersion::default());
+        assert_eq!(meta.java_version.major_version, 8);
     }
 
     #[test]

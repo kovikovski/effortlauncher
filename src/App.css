@@ -174,12 +174,31 @@ button:focus-visible {
   gap: 8px;
 }
 
+.edit-form {
+  align-items: flex-start;
+}
+
 .edit-fields {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: 8px;
-  max-width: 320px;
+  max-width: 420px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field > span {
+  color: var(--text-dim);
+  font-size: 0.85em;
+}
+
+input[aria-invalid="true"] {
+  border-color: var(--danger);
 }
 
 .progress {
