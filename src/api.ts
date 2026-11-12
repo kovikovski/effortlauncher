@@ -136,6 +136,42 @@ export function createInstance(name: string, mcVersion: string): Promise<Instanc
   return invoke("create_instance", { name, mcVersion });
 }
 
+/** Новое название и версия; папка инстанса не меняется. Запущенный инстанс не изменить. */
+export function updateInstance(id: string, name: string, mcVersion: string): Promise<Instance> {
+  return invoke("update_instance", { id, name, mcVersion });
+}
+
+/** Копия со всеми мирами и модами. */
+export function duplicateInstance(id: string, name: string): Promise<Instance> {
+  return invoke("duplicate_instance", { id, name });
+}
+
+/** Уносит папку инстанса в системную корзину. */
+export function deleteInstance(id: string): Promise<void> {
+  return invoke("delete_instance", { id });
+}
+
+/** Папка игры инстанса в файловом менеджере системы. */
+export function openInstanceFolder(id: string): Promise<void> {
+  return invoke("open_instance_folder", { id });
+}
+
+/** Версия игры, скачанная на диск. */
+export interface InstalledVersion {
+  id: string;
+  sizeBytes: number;
+  /** Названия инстансов на этой версии; пока не пусто — удалить нельзя. */
+  usedBy: string[];
+}
+
+export function listInstalledVersions(): Promise<InstalledVersion[]> {
+  return invoke("list_installed_versions");
+}
+
+export function deleteVersion(id: string): Promise<void> {
+  return invoke("delete_version", { id });
+}
+
 // --- Запуск ---
 
 /** Завершается, когда игра стартовала (первый раз — после скачивания), а не когда закрылась. */

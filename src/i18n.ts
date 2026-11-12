@@ -19,6 +19,7 @@ const ru = {
 
   "nav.instances": "инстансы",
   "nav.settings": "настройки",
+  "nav.versions": "версии",
   "error.dismiss": "Скрыть",
 
   "instances.title": "инстансы",
@@ -29,6 +30,19 @@ const ru = {
   "instances.minecraft": "Minecraft {version}",
   "instances.play": "играть",
   "instances.close": "Закрыть",
+  "instances.menu": "Действия с инстансом",
+  "instances.edit": "изменить",
+  "instances.editTitle": "изменить инстанс",
+  "instances.duplicate": "дублировать",
+  "instances.copyName": "{name} (копия)",
+  "instances.openFolder": "открыть папку",
+  "instances.delete": "удалить",
+  "instances.busyHint": "Инстанс сейчас запущен — сначала закрой игру",
+  "instances.deleteTitle": "удалить инстанс",
+  "instances.deleteText":
+    "«{name}» уйдёт в корзину вместе с мирами, модами и настройками игры. Достать обратно можно оттуда же.",
+  "instances.deleteConfirm": "в корзину",
+  "dialog.cancel": "отмена",
 
   "state.ready": "готов к запуску",
   "state.preparing": "подготовка…",
@@ -102,6 +116,19 @@ const ru = {
   "create.loadingVersions": "Загружаю список версий…",
   "create.versionsFailed": "Список версий не загрузился: {detail}",
   "create.retry": "Повторить",
+  "create.save": "Сохранить",
+  "create.downgradeWarning":
+    "Это более старая версия. Миры, которые открывались в новой, в ней могут не открыться или сломаться — сначала сделай копию инстанса.",
+
+  "versions.title": "версии",
+  "versions.total": "{count} шт. · {size}",
+  "versions.empty": "Скачанных версий пока нет — они появляются после первого запуска инстанса.",
+  "versions.hintUnused":
+    "Версии без инстансов можно удалить, чтобы освободить место. Понадобятся — скачаются заново при запуске.",
+  "versions.hintAllUsed": "Все скачанные версии нужны инстансам. Удалить можно ту, на которой не стоит ни один.",
+  "versions.unused": "не используется",
+  "versions.inUse": "На этой версии стоит инстанс — сначала поменяй ему версию или удали его",
+  "versions.delete": "Удалить {version}",
 
   "version.latestRelease": "{id} — последний релиз",
   "version.latestSnapshot": "{id} — последний снапшот",
@@ -149,6 +176,8 @@ const ru = {
   "error.notAnImage": "Это не картинка: подойдут PNG, JPEG, WebP и GIF",
   "error.imageTooLarge": "Картинка больше {max} МБ — возьми поменьше",
   "error.media": "Плеер: {detail}",
+  "error.versionInUse": "Версия {version} нужна инстансу «{name}» — сначала поменяй ему версию или удали его",
+  "error.trash": "Не получилось убрать в корзину: {detail}",
 };
 
 export type Key = keyof typeof ru;
@@ -160,6 +189,7 @@ const en: Record<Key, string> = {
 
   "nav.instances": "instances",
   "nav.settings": "settings",
+  "nav.versions": "versions",
   "error.dismiss": "Dismiss",
 
   "instances.title": "instances",
@@ -170,6 +200,19 @@ const en: Record<Key, string> = {
   "instances.minecraft": "Minecraft {version}",
   "instances.play": "play",
   "instances.close": "Close",
+  "instances.menu": "Instance actions",
+  "instances.edit": "edit",
+  "instances.editTitle": "edit instance",
+  "instances.duplicate": "duplicate",
+  "instances.copyName": "{name} (copy)",
+  "instances.openFolder": "open folder",
+  "instances.delete": "delete",
+  "instances.busyHint": "The instance is running — close the game first",
+  "instances.deleteTitle": "delete instance",
+  "instances.deleteText":
+    "“{name}” will go to the trash together with its worlds, mods and game settings. You can restore it from there.",
+  "instances.deleteConfirm": "move to trash",
+  "dialog.cancel": "cancel",
 
   "state.ready": "ready",
   "state.preparing": "preparing…",
@@ -243,6 +286,19 @@ const en: Record<Key, string> = {
   "create.loadingVersions": "Loading versions…",
   "create.versionsFailed": "Couldn't load versions: {detail}",
   "create.retry": "Retry",
+  "create.save": "Save",
+  "create.downgradeWarning":
+    "This is an older version. Worlds opened in the newer one may not load or may break in it — duplicate the instance first.",
+
+  "versions.title": "versions",
+  "versions.total": "{count} · {size}",
+  "versions.empty": "No downloaded versions yet — they appear after an instance is launched for the first time.",
+  "versions.hintUnused":
+    "Versions without instances can be deleted to free up space. If needed again, they're downloaded on launch.",
+  "versions.hintAllUsed": "Every downloaded version is used by an instance. Only unused ones can be deleted.",
+  "versions.unused": "unused",
+  "versions.inUse": "An instance uses this version — change its version or delete it first",
+  "versions.delete": "Delete {version}",
 
   "version.latestRelease": "{id} — latest release",
   "version.latestSnapshot": "{id} — latest snapshot",
@@ -290,6 +346,8 @@ const en: Record<Key, string> = {
   "error.notAnImage": "That's not an image: PNG, JPEG, WebP and GIF are supported",
   "error.imageTooLarge": "The image is larger than {max} MB — pick a smaller one",
   "error.media": "Player: {detail}",
+  "error.versionInUse": "Version {version} is used by “{name}” — change its version or delete it first",
+  "error.trash": "Couldn't move to the trash: {detail}",
 };
 
 const dictionaries: Record<Language, Record<Key, string>> = { ru, en };
@@ -337,6 +395,8 @@ const ERROR_KEYS: Partial<Record<string, Key>> = {
   notAnImage: "error.notAnImage",
   imageTooLarge: "error.imageTooLarge",
   media: "error.media",
+  versionInUse: "error.versionInUse",
+  trash: "error.trash",
 };
 
 export function describeError(error: AppError, t: Translate): string {

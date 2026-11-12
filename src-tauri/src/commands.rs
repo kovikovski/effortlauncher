@@ -18,6 +18,7 @@ use crate::media::{self, Control, NowPlaying};
 use crate::net;
 use crate::paths::Dirs;
 use crate::settings::{Settings, SettingsStore, background};
+use crate::versions::installed::{self, InstalledVersion};
 use crate::versions::{self, VersionManifest};
 
 #[tauri::command]
@@ -144,4 +145,74 @@ pub async fn launch_instance(
         }
     });
     launch::launch(&dirs, request, &running, events).await
+}
+
+/// Новое название и версия. Пока инстанс запущен — нельзя: игра держит его файлы.
+#[tauri::command]
+pub fn update_instance(
+    store: State<'_, InstanceStore>,
+    running: State<'_, Running>,
+    id: String,
+    name: String,
+    mc_version: String,
+) -> Result<Instance> {
+    let _busy = running.claim(&store.get(&id)?)?;
+    store.update(&id, &name, &mc_version)
+}
+
+/// `async`: в инстансе могут быть гигабайты миров, копирование не должно вешать окно.
+#[tauri::command]
+pub async fn duplicate_instance(
+    store: State<'_, InstanceStore>,
+    running: State<'_, Running>,
+    id: String,
+    name: String,
+) -> Result<Instance> {
+    // Копировать на ходу нельзя: игра в это время дописывает миры.
+    let _busy = running.claim(&store.get(&id)?)?;
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || store.duplicate(&id, &name)).await?
+}
+
+/// Инстанс уходит в системную корзину целиком — передумал, можно достать обратно.
+#[tauri::command]
+pub async fn delete_instance(
+    store: State<'_, InstanceStore>,
+    running: State<'_, Running>,
+    id: String,
+) -> Result<()> {
+    let instance = store.get(&id)?;
+    let _busy = running.claim(&instance)?;
+    let dir = store.dir(&instance);
+    tauri::async_runtime::spawn_blocking(move || trash::delete(dir))
+        .await?
+        .map_err(|err| AppError::Trash(err.to_string()))
+}
+
+/// Открывает папку игры инстанса (миры, моды, скриншоты) в файловом менеджере системы.
+#[tauri::command]
+pub fn open_instance_folder(store: State<'_, InstanceStore>, id: String) -> Result<()> {
+    let instance = store.get(&id)?;
+    let dir = store.game_dir(&instance);
+    // У ни разу не запущенного инстанса папки игры ещё нет — создаём, чтобы было что открыть.
+    std::fs::create_dir_all(&dir)?;
+    tauri_plugin_opener::open_path(&dir, None::<&str>)
+        .map_err(|err| AppError::Unsupported(err.to_string()))
+}
+
+#[tauri::command]
+pub fn list_installed_versions(
+    store: State<'_, InstanceStore>,
+    dirs: State<'_, Dirs>,
+) -> Result<Vec<InstalledVersion>> {
+    installed::list(&dirs, &store.list()?)
+}
+
+#[tauri::command]
+pub fn delete_version(
+    store: State<'_, InstanceStore>,
+    dirs: State<'_, Dirs>,
+    id: String,
+) -> Result<()> {
+    installed::remove(&dirs, &store.list()?, &id)
 }

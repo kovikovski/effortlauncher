@@ -29,6 +29,7 @@ pub struct Instance {
     pub created_at: u64,
 }
 
+#[derive(Debug, Clone)]
 pub struct InstanceStore {
     root: PathBuf,
 }
@@ -88,30 +89,15 @@ impl InstanceStore {
         self.root.join(&instance.id).join("natives")
     }
 
+    /// Папка инстанса целиком: `instance.json`, игра, natives.
+    pub fn dir(&self, instance: &Instance) -> PathBuf {
+        self.root.join(&instance.id)
+    }
+
     pub fn create(&self, name: &str, mc_version: &str) -> Result<Instance> {
         let name = checked_field(name, "название")?;
         let mc_version = checked_field(mc_version, "версия игры")?;
-
-        fs::create_dir_all(&self.root)?;
-
-        // Подбираем свободное имя папки: `мир`, `мир-2`, `мир-3`…
-        // `create_dir` падает, если папка уже есть, — так имя занимается за один шаг,
-        // без зазора между «проверил» и «создал».
-        let base = slugify(name);
-        let mut attempt = 1;
-        let (id, dir) = loop {
-            let id = if attempt == 1 {
-                base.clone()
-            } else {
-                format!("{base}-{attempt}")
-            };
-            let dir = self.root.join(&id);
-            match fs::create_dir(&dir) {
-                Ok(()) => break (id, dir),
-                Err(err) if err.kind() == ErrorKind::AlreadyExists => attempt += 1,
-                Err(err) => return Err(err.into()),
-            }
-        };
+        let (id, dir) = self.claim_folder(name)?;
 
         let instance = Instance {
             id,
@@ -126,6 +112,84 @@ impl InstanceStore {
         }
         Ok(instance)
     }
+
+    /// Новое название и версия. Папка остаётся прежней: на неё могут ссылаться ярлыки
+    /// и привычки человека, а миры внутри никуда не переезжают.
+    pub fn update(&self, id: &str, name: &str, mc_version: &str) -> Result<Instance> {
+        let mut instance = self.get(id)?;
+        instance.name = checked_field(name, "название")?.to_string();
+        instance.mc_version = checked_field(mc_version, "версия игры")?.to_string();
+        write_instance(&self.dir(&instance), &instance)?;
+        Ok(instance)
+    }
+
+    /// Копия инстанса со всем содержимым: миры, моды, настройки игры.
+    /// Распакованные natives не копируются — они пересоздаются при запуске.
+    pub fn duplicate(&self, id: &str, name: &str) -> Result<Instance> {
+        let source = self.get(id)?;
+        let name = checked_field(name, "название")?;
+        let (new_id, dir) = self.claim_folder(name)?;
+
+        let copy = Instance {
+            id: new_id,
+            name: name.to_string(),
+            mc_version: source.mc_version.clone(),
+            created_at: unix_now(),
+        };
+        let result = copy_dir(&self.game_dir(&source), &self.game_dir(&copy))
+            .and_then(|()| write_instance(&dir, &copy));
+        if let Err(err) = result {
+            // Недокопированный инстанс хуже, чем никакого.
+            let _ = fs::remove_dir_all(&dir);
+            return Err(err);
+        }
+        Ok(copy)
+    }
+
+    /// Занимает свободную папку под новый инстанс: `мир`, `мир-2`, `мир-3`…
+    /// `create_dir` падает, если папка уже есть, — так имя занимается за один шаг,
+    /// без зазора между «проверил» и «создал».
+    fn claim_folder(&self, name: &str) -> Result<(String, PathBuf)> {
+        fs::create_dir_all(&self.root)?;
+        let base = slugify(name);
+        let mut attempt = 1;
+        loop {
+            let id = if attempt == 1 {
+                base.clone()
+            } else {
+                format!("{base}-{attempt}")
+            };
+            let dir = self.root.join(&id);
+            match fs::create_dir(&dir) {
+                Ok(()) => return Ok((id, dir)),
+                Err(err) if err.kind() == ErrorKind::AlreadyExists => attempt += 1,
+                Err(err) => return Err(err.into()),
+            }
+        }
+    }
+}
+
+/// Копирует папку со всем содержимым. Ссылки (symlink) не повторяются и не разыменовываются:
+/// ссылка из инстанса наружу не должна превратиться в копию чужих файлов.
+/// Папки-источника может и не быть — у ни разу не запущенного инстанса её нет.
+fn copy_dir(from: &Path, to: &Path) -> Result<()> {
+    let entries = match fs::read_dir(from) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(err.into()),
+    };
+    fs::create_dir_all(to)?;
+    for entry in entries {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let target = to.join(entry.file_name());
+        if kind.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else if kind.is_file() {
+            fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
 }
 
 fn read_instance(dir: &Path) -> Result<Instance> {
@@ -306,6 +370,63 @@ mod tests {
         fs::create_dir(tmp.path().join("instances").join("empty")).unwrap();
 
         assert_eq!(store.list().unwrap(), vec![good]);
+    }
+
+    #[test]
+    fn update_changes_name_and_version_but_keeps_the_folder() {
+        let (_tmp, store) = store();
+        let created = store.create("Мир", "1.21.4").unwrap();
+
+        let updated = store.update("мир", " Выживание ", "1.20.1").unwrap();
+        assert_eq!(updated.id, "мир");
+        assert_eq!(updated.name, "Выживание");
+        assert_eq!(updated.mc_version, "1.20.1");
+        assert_eq!(updated.created_at, created.created_at);
+        assert_eq!(store.get("мир").unwrap(), updated);
+
+        assert!(matches!(
+            store.update("мир", " ", "1.20.1"),
+            Err(AppError::Invalid(_))
+        ));
+        assert!(matches!(
+            store.update("нет-такого", "x", "1"),
+            Err(AppError::InstanceNotFound(_))
+        ));
+    }
+
+    #[test]
+    fn duplicate_copies_the_game_folder_but_not_natives() {
+        let (_tmp, store) = store();
+        let source = store.create("Мир", "1.21.4").unwrap();
+        let level = store.game_dir(&source).join("saves").join("дом");
+        fs::create_dir_all(&level).unwrap();
+        fs::write(level.join("level.dat"), "мир").unwrap();
+        fs::create_dir_all(store.natives_dir(&source)).unwrap();
+        fs::write(store.natives_dir(&source).join("lwjgl.so"), "x").unwrap();
+
+        let copy = store.duplicate("мир", "Мир (копия)").unwrap();
+        assert_eq!(copy.id, "мир-копия");
+        assert_eq!(copy.mc_version, "1.21.4");
+        assert_eq!(
+            fs::read_to_string(
+                store
+                    .game_dir(&copy)
+                    .join("saves")
+                    .join("дом")
+                    .join("level.dat")
+            )
+            .unwrap(),
+            "мир"
+        );
+        assert!(!store.natives_dir(&copy).exists());
+        // Оригинал на месте.
+        assert!(level.join("level.dat").is_file());
+        assert_eq!(store.list().unwrap().len(), 2);
+
+        // Ни разу не запускавшийся инстанс тоже копируется — просто без папки игры.
+        let fresh = store.create("Новый", "1.21.4").unwrap();
+        let fresh_copy = store.duplicate(&fresh.id, "Новый 2").unwrap();
+        assert!(store.get(&fresh_copy.id).is_ok());
     }
 
     #[test]

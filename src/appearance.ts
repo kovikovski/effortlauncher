@@ -129,3 +129,137 @@ export function useBackgroundUrl(name: string | null): string | null {
 
   return url;
 }
+
+/**
+ * Картинка фона с размытием, посчитанным один раз. CSS-фильтр `blur()` на весь экран
+ * WebKit пересчитывает при каждой перерисовке окна (мигнул курсор, сдвинулся прогресс
+ * плеера), и интерфейс проседал до 30 кадров в секунду. Готовая размытая картинка
+ * рисуется так же дёшево, как обычная.
+ *
+ * Пока новая версия считается, показывается прежняя, чтобы ползунок не мигал.
+ * У GIF размытой остаётся только первая картинка — анимация с размытием слишком дорогая.
+ */
+export function useBlurredUrl(url: string | null, blur: number): string | null {
+  const [blurred, setBlurred] = useState<{ source: string; url: string } | null>(null);
+
+  useEffect(() => {
+    if (!url || blur <= 0) {
+      // Размытая копия больше не нужна — освобождаем память сразу.
+      setBlurred((previous) => {
+        if (previous) URL.revokeObjectURL(previous.url);
+        return null;
+      });
+      return;
+    }
+    let cancelled = false;
+    // Ползунок шлёт значения пачкой — считаем, когда он остановился.
+    const timer = window.setTimeout(() => {
+      blurImage(url, blur)
+        .then((blob) => {
+          if (cancelled) return;
+          const created = URL.createObjectURL(blob);
+          setBlurred((previous) => {
+            if (previous) URL.revokeObjectURL(previous.url);
+            return { source: url, url: created };
+          });
+        })
+        .catch((err) => console.error("не удалось размыть картинку фона", err));
+    }, BLUR_DELAY_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [url, blur]);
+
+  if (!url || blur <= 0) return url;
+  return blurred?.source === url ? blurred.url : url;
+}
+
+const BLUR_DELAY_MS = 120;
+
+export async function blurImage(url: string, blur: number): Promise<Blob> {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+
+  // Считаем под размер экрана (окно может развернуться на весь), а не под исходник:
+  // фото с телефона бывает 4000 px в ширину. Сильно размытой картинке полное разрешение
+  // ни к чему — берём уменьшенную копию, при растягивании она размоется ещё мягче.
+  const cover = Math.max(screen.width / image.naturalWidth, screen.height / image.naturalHeight);
+  const shrink = Math.min(Math.max(blur / 2, 1), 4);
+  const pixelsPerCss = devicePixelRatio / shrink;
+  const width = Math.max(1, Math.round(image.naturalWidth * cover * pixelsPerCss));
+  const height = Math.max(1, Math.round(image.naturalHeight * cover * pixelsPerCss));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("canvas недоступен");
+  context.drawImage(image, 0, 0, width, height);
+  const pixels = context.getImageData(0, 0, width, height);
+  gaussianBlur(pixels.data, width, height, blur * pixelsPerCss);
+  context.putImageData(pixels, 0, 0);
+
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("не удалось сохранить картинку"))),
+      "image/jpeg",
+      0.92,
+    ),
+  );
+}
+
+/**
+ * Размытие по Гауссу тремя проходами «среднего по окну»: на глаз неотличимо, а время
+ * не зависит от силы размытия. Края не становятся прозрачными: за краем картинки
+ * повторяется крайний пиксель.
+ */
+function gaussianBlur(data: Uint8ClampedArray, width: number, height: number, sigma: number) {
+  let source: Uint8ClampedArray = data;
+  let target: Uint8ClampedArray = new Uint8ClampedArray(data.length);
+  for (const radius of boxRadii(sigma)) {
+    if (radius < 1) continue;
+    for (let y = 0; y < height; y++) boxLine(source, target, y * width * 4, 4, width, radius);
+    [source, target] = [target, source];
+    for (let x = 0; x < width; x++) boxLine(source, target, x * 4, width * 4, height, radius);
+    [source, target] = [target, source];
+  }
+  if (source !== data) data.set(source);
+}
+
+/** Радиусы трёх окон, которые вместе дают гауссово размытие с этой сигмой. */
+function boxRadii(sigma: number): number[] {
+  const passes = 3;
+  const ideal = Math.sqrt((12 * sigma * sigma) / passes + 1);
+  let lower = Math.floor(ideal);
+  if (lower % 2 === 0) lower--;
+  const upper = lower + 2;
+  const lowerCount = Math.round(
+    (12 * sigma * sigma - passes * lower * lower - 4 * passes * lower - 3 * passes) /
+      (-4 * lower - 4),
+  );
+  return Array.from({ length: passes }, (_, i) => ((i < lowerCount ? lower : upper) - 1) / 2);
+}
+
+/** Среднее по окну `2 × radius + 1` вдоль одной строки или столбца, по всем четырём каналам. */
+function boxLine(
+  source: Uint8ClampedArray,
+  target: Uint8ClampedArray,
+  start: number,
+  step: number,
+  length: number,
+  radius: number,
+) {
+  const last = length - 1;
+  const scale = 1 / (2 * radius + 1);
+  for (let channel = 0; channel < 4; channel++) {
+    const at = (i: number) => source[start + Math.min(Math.max(i, 0), last) * step + channel];
+    let sum = 0;
+    for (let i = -radius; i <= radius; i++) sum += at(i);
+    for (let i = 0; i < length; i++) {
+      target[start + i * step + channel] = sum * scale;
+      sum += at(i + radius + 1) - at(i - radius);
+    }
+  }
+}

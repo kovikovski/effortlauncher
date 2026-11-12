@@ -5,6 +5,7 @@
 //! указан SHA1, так что оно качается один раз и дальше читается с диска.
 
 pub mod files;
+pub mod installed;
 pub mod meta;
 pub mod rules;
 

@@ -1,16 +1,19 @@
-import { useEffect } from "react";
+import { useEffect, useId, type ReactNode } from "react";
+import type { Instance } from "../api";
 import { useT } from "../i18n";
 import { CreateInstanceForm } from "./CreateInstanceForm";
 import { CloseIcon } from "./icons";
 
-interface Props {
+interface DialogProps {
+  title: string;
   onClose: () => void;
-  onCreate: (name: string, mcVersion: string) => Promise<boolean>;
+  children: ReactNode;
 }
 
-/** Окно поверх лаунчера с формой нового инстанса. Закрывается Esc, кликом мимо и после создания. */
-export function CreateDialog({ onClose, onCreate }: Props) {
+/** Окно поверх лаунчера. Закрывается Esc, крестиком и кликом мимо. */
+export function Dialog({ title, onClose, children }: DialogProps) {
   const t = useT();
+  const titleId = useId();
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -27,10 +30,10 @@ export function CreateDialog({ onClose, onCreate }: Props) {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="create-title">
+      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="dialog-header">
-          <h2 id="create-title" className="prompt">
-            {t("instances.newTitle")}
+          <h2 id={titleId} className="prompt">
+            {title}
           </h2>
           <button
             type="button"
@@ -42,14 +45,68 @@ export function CreateDialog({ onClose, onCreate }: Props) {
             <CloseIcon size={16} />
           </button>
         </header>
-        <CreateInstanceForm
-          onCreate={async (name, mcVersion) => {
-            const created = await onCreate(name, mcVersion);
-            if (created) onClose();
-            return created;
-          }}
-        />
+        {children}
       </div>
     </div>
+  );
+}
+
+interface Props {
+  /** Есть — окно меняет этот инстанс, нет — создаёт новый. */
+  instance?: Instance;
+  onClose: () => void;
+  /** Должна сама показать ошибку; окно закрывается только при успехе. */
+  onSubmit: (name: string, mcVersion: string) => Promise<boolean>;
+}
+
+/** Окно с формой инстанса: новый или изменить существующий. */
+export function CreateDialog({ instance, onClose, onSubmit }: Props) {
+  const t = useT();
+
+  return (
+    <Dialog title={instance ? t("instances.editTitle") : t("instances.newTitle")} onClose={onClose}>
+      <CreateInstanceForm
+        initial={instance}
+        onSubmit={async (name, mcVersion) => {
+          const done = await onSubmit(name, mcVersion);
+          if (done) onClose();
+          return done;
+        }}
+      />
+    </Dialog>
+  );
+}
+
+interface ConfirmProps {
+  title: string;
+  text: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+  onClose: () => void;
+}
+
+/** «Точно?» перед тем, что не отменить кнопкой. Esc и «отмена» ничего не делают. */
+export function ConfirmDialog({ title, text, confirmLabel, onConfirm, onClose }: ConfirmProps) {
+  const t = useT();
+
+  return (
+    <Dialog title={title} onClose={onClose}>
+      <p className="dialog-text">{text}</p>
+      <div className="dialog-actions">
+        <button type="button" className="button" onClick={onClose} autoFocus>
+          {t("dialog.cancel")}
+        </button>
+        <button
+          type="button"
+          className="button danger"
+          onClick={() => {
+            onClose();
+            onConfirm();
+          }}
+        >
+          {confirmLabel}
+        </button>
+      </div>
+    </Dialog>
   );
 }

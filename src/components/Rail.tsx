@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { useT } from "../i18n";
-import { GridIcon, SlidersIcon } from "./icons";
+import { GridIcon, SlidersIcon, StackIcon } from "./icons";
 import { Logo } from "./Logo";
 
-export type Page = "instances" | "settings";
+export type Page = "instances" | "versions" | "settings";
 
 interface Props {
   page: Page;
@@ -23,6 +23,13 @@ export function Rail({ page, onNavigate }: Props) {
         onClick={() => onNavigate("instances")}
       >
         <GridIcon />
+      </RailButton>
+      <RailButton
+        active={page === "versions"}
+        label={t("nav.versions")}
+        onClick={() => onNavigate("versions")}
+      >
+        <StackIcon />
       </RailButton>
       <RailButton
         active={page === "settings"}

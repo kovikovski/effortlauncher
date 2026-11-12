@@ -39,6 +39,12 @@ pub fn run() {
             commands::list_versions,
             commands::create_instance,
             commands::launch_instance,
+            commands::update_instance,
+            commands::duplicate_instance,
+            commands::delete_instance,
+            commands::open_instance_folder,
+            commands::list_installed_versions,
+            commands::delete_version,
         ])
         .run(tauri::generate_context!())
         .expect("не удалось запустить приложение");

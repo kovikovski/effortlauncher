@@ -3,29 +3,42 @@ import {
   asAppError,
   clearBackground,
   createInstance,
+  deleteInstance,
+  duplicateInstance,
   getSettings,
   launchInstance,
   listInstances,
   onLaunchLog,
   onLaunchStatus,
+  openInstanceFolder,
   saveSettings,
   setBackground,
+  updateInstance,
   type AppError,
   type Instance,
   type Settings,
   type Status,
 } from "./api";
-import { DEFAULT_APPEARANCE, applyAppearance, applyScale, useBackgroundUrl } from "./appearance";
+import {
+  DEFAULT_APPEARANCE,
+  applyAppearance,
+  applyScale,
+  useBackgroundUrl,
+  useBlurredUrl,
+} from "./appearance";
 import { CardsLayout } from "./components/CardsLayout";
-import { CreateDialog } from "./components/CreateDialog";
+import { ConfirmDialog, CreateDialog } from "./components/CreateDialog";
 import { CloseIcon } from "./components/icons";
+import { InstanceMenu, type InstanceAction, type MenuAnchor } from "./components/InstanceMenu";
 import { ListLayout } from "./components/ListLayout";
 import { Player } from "./components/Player";
 import { shouldLog, type LogEntry } from "./components/LogPanel";
 import { Rail, type Page } from "./components/Rail";
 import { SettingsPage } from "./components/SettingsPage";
+import { VersionsPage } from "./components/VersionsPage";
 import { Splash } from "./components/Splash";
 import { I18nContext, describeError, resolveLanguage, translator } from "./i18n";
+import { isBusy, runState } from "./runState";
 import "./App.css";
 
 // Игра умеет писать в лог тысячами строк; держим в памяти только хвост.
@@ -63,6 +76,10 @@ function App() {
   const [splashDone, setSplashDone] = useState(false);
   const [page, setPage] = useState<Page>("instances");
   const [creating, setCreating] = useState(false);
+  const [menu, setMenu] = useState<MenuAnchor | null>(null);
+  /** Инстанс, который сейчас меняют или собираются удалить (открыто окно). */
+  const [editing, setEditing] = useState<Instance | null>(null);
+  const [deleting, setDeleting] = useState<Instance | null>(null);
   const [instances, setInstances] = useState<Instance[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [log, setLog] = useState<LogEntry[]>([]);
@@ -75,6 +92,7 @@ function App() {
   const t = useMemo(() => translator(language), [language]);
   const { appearance } = settings;
   const backgroundUrl = useBackgroundUrl(appearance.background);
+  const backdropUrl = useBlurredUrl(backgroundUrl, appearance.backgroundBlur);
   const selected = instances.find((instance) => instance.id === selectedId) ?? null;
   const selectedLog = useMemo(
     () => log.filter((entry) => entry.instanceId === selectedId),
@@ -223,6 +241,70 @@ function App() {
     }
   }
 
+  async function handleEdit(id: string, name: string, mcVersion: string): Promise<boolean> {
+    try {
+      const updated = await updateInstance(id, name, mcVersion);
+      setInstances((current) => current.map((instance) => (instance.id === id ? updated : instance)));
+      setError(null);
+      return true;
+    } catch (err) {
+      setError(asAppError(err));
+      return false;
+    }
+  }
+
+  async function handleDuplicate(instance: Instance) {
+    // Название копии укладываем в 64 символа: длиннее бэкенд не примет.
+    const suffix = t("instances.copyName", { name: "" });
+    const name = t("instances.copyName", { name: instance.name.slice(0, 64 - suffix.length) });
+    try {
+      const copy = await duplicateInstance(instance.id, name);
+      // Копия встаёт сразу за оригиналом — так её видно рядом.
+      setInstances((current) => {
+        const at = current.findIndex((item) => item.id === instance.id);
+        return [...current.slice(0, at + 1), copy, ...current.slice(at + 1)];
+      });
+      setSelectedId(copy.id);
+      setError(null);
+    } catch (err) {
+      setError(asAppError(err));
+    }
+  }
+
+  async function handleDelete(instance: Instance) {
+    try {
+      await deleteInstance(instance.id);
+      const at = instances.findIndex((item) => item.id === instance.id);
+      const rest = instances.filter((item) => item.id !== instance.id);
+      setInstances((current) => current.filter((item) => item.id !== instance.id));
+      // Выбор переходит на соседа, а не пропадает.
+      setSelectedId((selected) =>
+        selected === instance.id ? (rest[Math.min(at, rest.length - 1)]?.id ?? null) : selected,
+      );
+      setStatuses(({ [instance.id]: _deleted, ...rest }) => rest);
+      setLog((current) => current.filter((entry) => entry.instanceId !== instance.id));
+      setError(null);
+    } catch (err) {
+      setError(asAppError(err));
+    }
+  }
+
+  function handleAction(id: string, action: InstanceAction) {
+    const instance = instances.find((item) => item.id === id);
+    if (!instance) return;
+    if (action === "edit") setEditing(instance);
+    else if (action === "delete") setDeleting(instance);
+    else if (action === "duplicate") void handleDuplicate(instance);
+    else openInstanceFolder(id).catch((err) => setError(asAppError(err)));
+  }
+
+  function openMenu(id: string, x: number, y: number, toggle = false) {
+    setMenu((current) => (toggle && current?.id === id ? null : { id, x, y }));
+  }
+
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const showError = useCallback((err: AppError) => setError(err), []);
+
   async function handlePlay(id: string) {
     setSelectedId(id);
     try {
@@ -243,22 +325,15 @@ function App() {
     onSelect: setSelectedId,
     onPlay: handlePlay,
     onNew: () => setCreating(true),
+    onMenu: openMenu,
   };
 
   return (
     <I18nContext.Provider value={t}>
       {backgroundUrl && (
-        // Картинка и затемнение — отдельными слоями под интерфейсом. Размытой картинке
-        // нужен небольшой запас по краям, иначе края становятся полупрозрачными.
+        // Картинка (уже размытая, если надо) и затемнение — отдельными слоями под интерфейсом.
         <>
-          <div
-            className="backdrop"
-            style={{
-              backgroundImage: `url(${backgroundUrl})`,
-              filter: appearance.backgroundBlur ? `blur(${appearance.backgroundBlur}px)` : undefined,
-              transform: appearance.backgroundBlur ? "scale(1.06)" : undefined,
-            }}
-          />
+          <div className="backdrop" style={{ backgroundImage: `url(${backdropUrl})` }} />
           <div className="backdrop-dim" style={{ opacity: appearance.backgroundDim / 100 }} />
         </>
       )}
@@ -287,7 +362,12 @@ function App() {
 
           {appearance.player === "top" && <Player place="top" />}
 
-          {page === "settings" ? (
+          {page === "versions" ? (
+            <VersionsPage
+              instancesKey={instances.map((item) => `${item.id}:${item.mcVersion}`).join()}
+              onError={showError}
+            />
+          ) : page === "settings" ? (
             <SettingsPage
               settings={settings}
               onChange={handleSettings}
@@ -313,7 +393,31 @@ function App() {
 
         {appearance.player === "right" && <Player place="right" />}
 
-        {creating && <CreateDialog onClose={() => setCreating(false)} onCreate={handleCreate} />}
+        {creating && <CreateDialog onClose={() => setCreating(false)} onSubmit={handleCreate} />}
+        {editing && (
+          <CreateDialog
+            instance={editing}
+            onClose={() => setEditing(null)}
+            onSubmit={(name, mcVersion) => handleEdit(editing.id, name, mcVersion)}
+          />
+        )}
+        {deleting && (
+          <ConfirmDialog
+            title={t("instances.deleteTitle")}
+            text={t("instances.deleteText", { name: deleting.name })}
+            confirmLabel={t("instances.deleteConfirm")}
+            onConfirm={() => handleDelete(deleting)}
+            onClose={() => setDeleting(null)}
+          />
+        )}
+        {menu && (
+          <InstanceMenu
+            anchor={menu}
+            busy={isBusy(runState(statuses[menu.id]))}
+            onAction={(action) => handleAction(menu.id, action)}
+            onClose={closeMenu}
+          />
+        )}
         {showSplash && <Splash ready={ready} lines={bootLines} onDone={finishSplash} />}
       </div>
     </I18nContext.Provider>

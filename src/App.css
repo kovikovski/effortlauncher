@@ -778,6 +778,170 @@ select {
   color: var(--danger);
 }
 
+.form-warning {
+  font-size: 12.5px;
+  color: var(--warning);
+}
+
+/* Подтверждение: текст и кнопки «отмена / сделать» справа. */
+.dialog-text {
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.button.danger:hover:not(:disabled),
+.button.danger:focus-visible {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.icon-button.danger:hover:not(:disabled) {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.icon-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* --- Меню действий с инстансом (правый клик или «⋯») --- */
+
+.card-more {
+  width: 22px;
+  height: 22px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.menu {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 4px;
+  background: var(--bg-solid);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+  animation: fade-in 0.1s ease;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  text-align: left;
+  background: none;
+  border: none;
+  border-left: 2px solid transparent;
+}
+
+.menu-item:hover:not(:disabled),
+.menu-item:focus-visible {
+  color: var(--accent);
+  background: var(--surface-hover);
+  border-left-color: var(--accent);
+  outline: none;
+}
+
+.menu-item.danger:hover:not(:disabled),
+.menu-item.danger:focus-visible {
+  color: var(--danger);
+  border-left-color: var(--danger);
+}
+
+.menu-item:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.menu-separator {
+  margin: 4px 6px;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+
+/* --- Скачанные версии --- */
+
+.versions-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.versions-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 0 22px 22px;
+  overflow-y: auto;
+}
+
+.versions-page .empty {
+  padding: 0;
+}
+
+.versions-hint {
+  margin-bottom: 12px;
+  font-size: 12.5px;
+  color: var(--text-faint);
+}
+
+.versions-hint::before {
+  content: "# ";
+}
+
+.version-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.version-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 160px) 80px 1fr 28px;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 6px 6px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.version-id {
+  font-weight: 700;
+}
+
+.version-size {
+  font-size: 12.5px;
+  color: var(--text-dim);
+  text-align: right;
+}
+
+.version-users {
+  overflow: hidden;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* --- Настройки --- */
 
 .settings {
@@ -1107,7 +1271,9 @@ select,
 .dialog,
 .choice-option,
 .swatch,
-.background-preview {
+.background-preview,
+.menu,
+.version-row {
   border-radius: var(--radius);
 }
 

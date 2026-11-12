@@ -44,6 +44,12 @@ pub enum AppError {
     #[error("{text}", text = crate::auth::NOT_SIGNED_IN)]
     NotSignedIn,
 
+    #[error("версия {version} нужна инстансу «{name}» — сначала поменяй ему версию или удали его")]
+    VersionInUse { version: String, name: String },
+
+    #[error("не получилось убрать в корзину: {0}")]
+    Trash(String),
+
     #[error("инстанс «{0}» уже запущен")]
     AlreadyRunning(String),
 
@@ -78,6 +84,8 @@ impl AppError {
             AppError::Unsupported(_) => "unsupported",
             AppError::NotSignedIn => "notSignedIn",
             AppError::AlreadyRunning(_) => "alreadyRunning",
+            AppError::VersionInUse { .. } => "versionInUse",
+            AppError::Trash(_) => "trash",
             AppError::Launch(_) => "launch",
             AppError::NotAnImage => "notAnImage",
             AppError::ImageTooLarge { .. } => "imageTooLarge",
@@ -111,6 +119,10 @@ impl Serialize for AppError {
                 map.serialize_entry("name", name)?
             }
             AppError::VersionNotFound(version) => map.serialize_entry("version", version)?,
+            AppError::VersionInUse { version, name } => {
+                map.serialize_entry("version", version)?;
+                map.serialize_entry("name", name)?;
+            }
             AppError::Download { url, reason } => {
                 map.serialize_entry("url", url)?;
                 map.serialize_entry("detail", reason)?;
@@ -119,6 +131,7 @@ impl Serialize for AppError {
             | AppError::Network(text)
             | AppError::Unsupported(text)
             | AppError::Launch(text)
+            | AppError::Trash(text)
             | AppError::Media(text) => map.serialize_entry("detail", text)?,
             AppError::Io(err) => map.serialize_entry("detail", &err.to_string())?,
             AppError::Json(err) => map.serialize_entry("detail", &err.to_string())?,

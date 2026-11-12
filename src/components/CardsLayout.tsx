@@ -15,10 +15,21 @@ interface Props {
   onSelect: (id: string) => void;
   onPlay: (id: string) => void;
   onNew: () => void;
+  /** Меню действий с инстансом в точке окна; `toggle` — открыто кнопкой «⋯». */
+  onMenu: (id: string, x: number, y: number, toggle?: boolean) => void;
 }
 
 /** Раскладка «карточки»: сетка инстансов, лог выбранного — выдвижной снизу. */
-export function CardsLayout({ instances, statuses, selected, log, onSelect, onPlay, onNew }: Props) {
+export function CardsLayout({
+  instances,
+  statuses,
+  selected,
+  log,
+  onSelect,
+  onPlay,
+  onNew,
+  onMenu,
+}: Props) {
   const t = useT();
   const [logOpen, setLogOpen] = useState(false);
 
@@ -38,7 +49,9 @@ export function CardsLayout({ instances, statuses, selected, log, onSelect, onPl
       </header>
 
       <div className="cards-scroll">
-        {instances.length === 0 && <p className="empty">{t("instances.empty")}</p>}
+        {instances.length === 0 && (
+          <p className="empty">{t("instances.empty")}</p>
+        )}
         <div className="cards">
           {instances.map((instance) => (
             <InstanceCard
@@ -48,6 +61,7 @@ export function CardsLayout({ instances, statuses, selected, log, onSelect, onPl
               selected={instance.id === selected?.id}
               onSelect={() => onSelect(instance.id)}
               onPlay={() => play(instance.id)}
+              onMenu={(x, y, toggle) => onMenu(instance.id, x, y, toggle)}
             />
           ))}
           <button type="button" className="card card-new" onClick={onNew}>

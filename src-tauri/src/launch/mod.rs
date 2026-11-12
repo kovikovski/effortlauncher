@@ -131,7 +131,7 @@ pub type EventSink = Arc<dyn Fn(Event) + Send + Sync>;
 pub struct Running(Arc<Mutex<HashSet<String>>>);
 
 impl Running {
-    fn claim(&self, instance: &Instance) -> Result<RunningGuard> {
+    pub fn claim(&self, instance: &Instance) -> Result<RunningGuard> {
         let mut ids = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if !ids.insert(instance.id.clone()) {
             return Err(AppError::AlreadyRunning(instance.name.clone()));
@@ -145,7 +145,7 @@ impl Running {
 
 /// Пока жив — инстанс считается запущенным. Сам убирает отметку, когда игра закрылась
 /// или подготовка сорвалась с ошибкой.
-struct RunningGuard {
+pub struct RunningGuard {
     running: Running,
     id: String,
 }

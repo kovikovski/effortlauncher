@@ -1,8 +1,9 @@
 import type { Instance } from "../api";
 import { useT } from "../i18n";
 import { isBusy, type RunState } from "../runState";
-import { PlayIcon } from "./icons";
+import { MoreIcon, PlayIcon } from "./icons";
 import { InstanceState } from "./InstanceState";
+import { MenuButton, type OpenMenu } from "./InstanceMenu";
 
 interface Props {
   instance: Instance;
@@ -10,19 +11,25 @@ interface Props {
   selected: boolean;
   onSelect: () => void;
   onPlay: () => void;
+  onMenu: OpenMenu;
 }
 
 /** Карточка инстанса в виде маленького окна терминала. */
-export function InstanceCard({ instance, state, selected, onSelect, onPlay }: Props) {
+export function InstanceCard({ instance, state, selected, onSelect, onPlay, onMenu }: Props) {
   const t = useT();
 
   return (
     // Клик по карточке выбирает её (и её лог). С клавиатуры выбор срабатывает,
-    // когда фокус попадает на кнопку «играть» внутри.
+    // когда фокус попадает на кнопку «играть» внутри. Правый клик — меню действий.
     <article
       className={selected ? "card selected" : "card"}
       onClick={onSelect}
       onFocusCapture={onSelect}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onSelect();
+        onMenu(event.clientX, event.clientY);
+      }}
     >
       <header className="card-titlebar">
         <span className="card-dots" aria-hidden="true">
@@ -33,6 +40,9 @@ export function InstanceCard({ instance, state, selected, onSelect, onPlay }: Pr
         <span className="card-name" title={instance.name}>
           {instance.name}
         </span>
+        <MenuButton className="card-more" onMenu={onMenu} label={t("instances.menu")}>
+          <MoreIcon size={16} />
+        </MenuButton>
       </header>
       <div className="card-body">
         <code className="card-command">

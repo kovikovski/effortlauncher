@@ -105,6 +105,56 @@ export function CloseIcon(props: Props) {
   );
 }
 
+export function MoreIcon(props: Props) {
+  return (
+    <Icon {...props}>
+      <path d="M5.5 12h1M11.5 12h1M17.5 12h1" strokeWidth="2.5" />
+    </Icon>
+  );
+}
+
+export function EditIcon(props: Props) {
+  return (
+    <Icon {...props}>
+      <path d="M15 5l4 4L9 19H5v-4L15 5zM12.5 7.5l4 4" />
+    </Icon>
+  );
+}
+
+export function CopyIcon(props: Props) {
+  return (
+    <Icon {...props}>
+      <rect x="8.5" y="8.5" width="11" height="11" />
+      <path d="M15.5 5.5V4.5h-11v11h1" />
+    </Icon>
+  );
+}
+
+export function FolderIcon(props: Props) {
+  return (
+    <Icon {...props}>
+      <path d="M3.5 6.5h6l2 2h9v10h-17v-12z" />
+    </Icon>
+  );
+}
+
+export function TrashIcon(props: Props) {
+  return (
+    <Icon {...props}>
+      <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.5 10.5v6M13.5 10.5v6" />
+    </Icon>
+  );
+}
+
+/** Стопка версий — для страницы скачанных версий. */
+export function StackIcon(props: Props) {
+  return (
+    <Icon {...props}>
+      <path d="M12 4l8.5 4-8.5 4-8.5-4L12 4zM3.5 12l8.5 4 8.5-4M3.5 16l8.5 4 8.5-4" />
+    </Icon>
+  );
+}
+
 export function ChevronIcon({ up, ...props }: Props & { up: boolean }) {
   return (
     <Icon {...props}>

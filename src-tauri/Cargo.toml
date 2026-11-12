@@ -30,6 +30,10 @@ sha1 = "0.11"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 regex-lite = "0.1"
 os_info = { version = "3", default-features = false }
+# «Открыть папку инстанса» — в файловом менеджере системы (xdg-open / Проводник).
+tauri-plugin-opener = "2"
+# Удалённый инстанс уходит в системную корзину, а не стирается: в нём миры игрока.
+trash = "5"
 
 # Что играет в системе (плеер в лаунчере). Linux — MPRIS через D-Bus: zbus написан на чистом
 # Rust, без системной libdbus, и работает поверх того же tokio.
