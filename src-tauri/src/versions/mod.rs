@@ -252,6 +252,32 @@ mod tests {
         }
     }
 
+    /// Ходит в настоящую сеть, поэтому обычный `cargo test` его пропускает.
+    /// Запуск: `cargo test -- --ignored`.
+    #[test]
+    #[ignore = "нужна сеть"]
+    fn real_manifest_is_downloaded_and_parsed() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = VersionStore::new(crate::net::client().unwrap(), dir.path());
+
+        // В пустой папке кэша нет, так что удачный результат — это именно ответ сети.
+        let manifest = tauri::async_runtime::block_on(store.manifest()).unwrap();
+
+        let latest = &manifest.latest.release;
+        assert!(manifest.versions.iter().any(|v| &v.id == latest));
+        assert!(
+            manifest
+                .versions
+                .iter()
+                .all(|v| v.url.starts_with("https://"))
+        );
+        assert!(dir.path().join(MANIFEST_FILE).is_file());
+        println!(
+            "версий: {}, последний релиз: {latest}",
+            manifest.versions.len()
+        );
+    }
+
     #[test]
     fn version_json_matches_the_frontend_types() {
         let manifest = parse_manifest(SAMPLE).unwrap();
