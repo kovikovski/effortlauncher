@@ -10,6 +10,7 @@ use tauri::{AppHandle, Emitter, State};
 use crate::error::Result;
 use crate::instances::{Instance, InstanceStore};
 use crate::launch;
+use crate::versions::{VersionManifest, VersionStore};
 
 #[tauri::command]
 pub fn list_instances(store: State<'_, InstanceStore>) -> Result<Vec<Instance>> {
@@ -33,4 +34,10 @@ pub fn launch_instance(app: AppHandle, store: State<'_, InstanceStore>, id: Stri
             eprintln!("не удалось отправить строку лога в окно: {err}");
         }
     })
+}
+
+/// `async` — потому что внутри поход в сеть: пока ждём ответ, окно не должно замирать.
+#[tauri::command]
+pub async fn list_versions(versions: State<'_, VersionStore>) -> Result<VersionManifest> {
+    versions.manifest().await
 }

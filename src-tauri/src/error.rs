@@ -14,6 +14,9 @@ pub enum AppError {
     #[error("битый JSON: {0}")]
     Json(#[from] serde_json::Error),
 
+    #[error("ошибка сети: {0}")]
+    Http(#[from] reqwest::Error),
+
     #[error("{0}")]
     Invalid(String),
 

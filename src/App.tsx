@@ -4,8 +4,10 @@ import {
   errorText,
   launchInstance,
   listInstances,
+  listVersions,
   onLaunchLog,
   type Instance,
+  type VersionManifest,
 } from "./api";
 import { CreateInstanceForm } from "./components/CreateInstanceForm";
 import { InstanceList } from "./components/InstanceList";
@@ -18,6 +20,8 @@ const MAX_LOG_LINES = 2000;
 function App() {
   const [instances, setInstances] = useState<Instance[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [versions, setVersions] = useState<VersionManifest | null>(null);
+  const [versionsError, setVersionsError] = useState<string | null>(null);
   const [log, setLog] = useState<LogEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   const nextSeq = useRef(0);
@@ -32,6 +36,15 @@ function App() {
       })
       .catch((err) => setError(errorText(err)));
   }, []);
+
+  function loadVersions() {
+    setVersionsError(null);
+    listVersions()
+      .then(setVersions)
+      .catch((err) => setVersionsError(errorText(err)));
+  }
+
+  useEffect(loadVersions, []);
 
   useEffect(() => {
     // Подписка асинхронная, а эффект могут снять раньше, чем она оформится
@@ -83,7 +96,12 @@ function App() {
       <aside className="sidebar">
         <h1>effortlauncher</h1>
         <InstanceList instances={instances} selectedId={selectedId} onSelect={setSelectedId} />
-        <CreateInstanceForm onCreate={handleCreate} />
+        <CreateInstanceForm
+          versions={versions}
+          versionsError={versionsError}
+          onRetryVersions={loadVersions}
+          onCreate={handleCreate}
+        />
       </aside>
 
       <main className="main">

@@ -5,6 +5,7 @@ mod error;
 mod instances;
 mod java;
 mod launch;
+mod net;
 mod paths;
 mod versions;
 
@@ -18,12 +19,17 @@ pub fn run() {
             // команды получают его через `State<InstanceStore>`.
             let store = instances::InstanceStore::new(paths::instances_dir(app.handle())?);
             app.manage(store);
+            app.manage(versions::VersionStore::new(
+                net::client()?,
+                paths::meta_dir(app.handle())?,
+            ));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::list_instances,
             commands::create_instance,
             commands::launch_instance,
+            commands::list_versions,
         ])
         .run(tauri::generate_context!())
         .expect("не удалось запустить приложение");

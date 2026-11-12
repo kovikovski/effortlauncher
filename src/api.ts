@@ -1,5 +1,6 @@
 // Единственное место, где фронтенд разговаривает с бэкендом на Rust.
-// Типы здесь повторяют структуры из src-tauri/src (Instance, LogLine) — менять их надо парой.
+// Типы здесь повторяют структуры из src-tauri/src (Instance, LogLine, VersionManifest) —
+// менять их надо парой.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -20,6 +21,25 @@ export interface LogLine {
   line: string;
 }
 
+/** `unknown` — тип, которого лаунчер ещё не знает (Mojang завёл новый). */
+export type VersionKind = "release" | "snapshot" | "old_beta" | "old_alpha" | "unknown";
+
+export interface VersionEntry {
+  id: string;
+  type: VersionKind;
+  /** Ссылка на JSON версии и его SHA1 — нужны бэкенду, интерфейс их не трогает. */
+  url: string;
+  sha1: string;
+  /** Дата выхода, ISO 8601. */
+  releaseTime: string;
+}
+
+export interface VersionManifest {
+  latest: { release: string; snapshot: string };
+  /** От новых к старым. */
+  versions: VersionEntry[];
+}
+
 export function listInstances(): Promise<Instance[]> {
   return invoke("list_instances");
 }
@@ -30,6 +50,11 @@ export function createInstance(name: string, mcVersion: string): Promise<Instanc
 
 export function launchInstance(id: string): Promise<void> {
   return invoke("launch_instance", { id });
+}
+
+/** Список версий Minecraft: из сети, а без сети — последний сохранённый. */
+export function listVersions(): Promise<VersionManifest> {
+  return invoke("list_versions");
 }
 
 /** Подписка на строки лога запуска. Возвращает функцию, которая отписывает. */
