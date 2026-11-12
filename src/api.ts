@@ -1,5 +1,6 @@
 // Единственное место, где фронтенд разговаривает с бэкендом на Rust.
-// Типы здесь повторяют структуры из src-tauri/src (Instance, LogLine) — менять их надо парой.
+// Типы здесь повторяют структуры из src-tauri/src (Instance, VersionManifest, LogLine) —
+// менять их надо парой.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -10,6 +11,22 @@ export interface Instance {
   mcVersion: string;
   /** Секунды с 1970 года. */
   createdAt: number;
+}
+
+export type VersionType = "release" | "snapshot" | "old_beta" | "old_alpha";
+
+export interface VersionEntry {
+  id: string;
+  type: VersionType;
+  url: string;
+  sha1: string;
+  releaseTime: string;
+}
+
+/** Список версий от Mojang, от новых к старым. */
+export interface VersionManifest {
+  latest: { release: string; snapshot: string };
+  versions: VersionEntry[];
 }
 
 export type LogStream = "launcher" | "stdout" | "stderr";
@@ -27,6 +44,11 @@ export interface LogLine {
 
 export function listInstances(): Promise<Instance[]> {
   return invoke("list_instances");
+}
+
+/** Без интернета приходит последняя скачанная копия; если её нет — ошибка. */
+export function listVersions(): Promise<VersionManifest> {
+  return invoke("list_versions");
 }
 
 export function createInstance(name: string, mcVersion: string): Promise<Instance> {

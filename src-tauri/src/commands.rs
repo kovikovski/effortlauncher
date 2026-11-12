@@ -13,11 +13,19 @@ use crate::auth;
 use crate::error::Result;
 use crate::instances::{Instance, InstanceStore};
 use crate::launch::{self, Running};
+use crate::net;
 use crate::paths::Dirs;
+use crate::versions::{self, VersionManifest};
 
 #[tauri::command]
 pub fn list_instances(store: State<'_, InstanceStore>) -> Result<Vec<Instance>> {
     store.list()
+}
+
+/// Все версии игры от Mojang. Без интернета — последняя скачанная копия списка.
+#[tauri::command]
+pub async fn list_versions(dirs: State<'_, Dirs>) -> Result<VersionManifest> {
+    versions::manifest(&net::http_client()?, &dirs).await
 }
 
 #[tauri::command]

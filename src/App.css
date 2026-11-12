@@ -36,7 +36,8 @@ p {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
   color: inherit;
 }
@@ -119,7 +120,8 @@ input {
   gap: 8px;
 }
 
-input {
+input:not([type="checkbox"]),
+select {
   width: 100%;
   padding: 7px 10px;
   background: var(--bg);
@@ -129,9 +131,37 @@ input {
 }
 
 input:focus-visible,
+select:focus-visible,
 button:focus-visible {
   border-color: var(--accent);
   outline: none;
+}
+
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.checkbox input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.versions-loading {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.versions-error {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--danger);
 }
 
 .create-form button {
