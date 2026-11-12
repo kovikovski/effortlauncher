@@ -7,15 +7,20 @@ import {
   listInstances,
   onLaunchLog,
   onLaunchStatus,
+  saveSettings,
   type AppError,
   type Instance,
   type Settings,
   type Status,
 } from "./api";
-import { CreateInstanceForm } from "./components/CreateInstanceForm";
-import { InstanceList } from "./components/InstanceList";
-import { LogPanel, shouldLog, type LogEntry } from "./components/LogPanel";
-import { I18nContext, describeError, describeStatus, resolveLanguage, translator } from "./i18n";
+import { CardsLayout } from "./components/CardsLayout";
+import { CreateDialog } from "./components/CreateDialog";
+import { CloseIcon } from "./components/icons";
+import { ListLayout } from "./components/ListLayout";
+import { shouldLog, type LogEntry } from "./components/LogPanel";
+import { Rail, type Page } from "./components/Rail";
+import { SettingsPage } from "./components/SettingsPage";
+import { I18nContext, describeError, resolveLanguage, translator } from "./i18n";
 import "./App.css";
 
 // Игра умеет писать в лог тысячами строк; держим в памяти только хвост.
@@ -26,10 +31,12 @@ const DEFAULT_SETTINGS: Settings = { language: "auto", layout: "cards", startupA
 
 function App() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [page, setPage] = useState<Page>("instances");
+  const [creating, setCreating] = useState(false);
   const [instances, setInstances] = useState<Instance[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [log, setLog] = useState<LogEntry[]>([]);
-  /** Последний статус запуска каждого инстанса — отсюда текущий процент загрузки. */
+  /** Последний статус запуска каждого инстанса — из него видно, готовится он, играет или упал. */
   const [statuses, setStatuses] = useState<Record<string, Status>>({});
   const [error, setError] = useState<AppError | null>(null);
   const nextSeq = useRef(0);
@@ -37,7 +44,10 @@ function App() {
   const language = resolveLanguage(settings.language);
   const t = useMemo(() => translator(language), [language]);
   const selected = instances.find((instance) => instance.id === selectedId) ?? null;
-  const selectedStatus = selected ? statuses[selected.id] : undefined;
+  const selectedLog = useMemo(
+    () => log.filter((entry) => entry.instanceId === selectedId),
+    [log, selectedId],
+  );
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -84,6 +94,17 @@ function App() {
     };
   }, []);
 
+  async function handleSettings(next: Settings) {
+    const previous = settings;
+    setSettings(next); // сразу показываем выбранное, не дожидаясь записи на диск
+    try {
+      setSettings(await saveSettings(next));
+    } catch (err) {
+      setSettings(previous);
+      setError(asAppError(err));
+    }
+  }
+
   async function handleCreate(name: string, mcVersion: string): Promise<boolean> {
     try {
       const created = await createInstance(name, mcVersion);
@@ -97,50 +118,62 @@ function App() {
     }
   }
 
-  async function handlePlay() {
-    if (!selected) return;
+  async function handlePlay(id: string) {
+    setSelectedId(id);
     try {
-      await launchInstance(selected.id);
+      await launchInstance(id);
       setError(null);
     } catch (err) {
+      // Подготовка сорвалась: последний статус («качаю…») больше не правда.
+      setStatuses(({ [id]: _failed, ...rest }) => rest);
       setError(asAppError(err));
     }
   }
 
+  const layoutProps = {
+    instances,
+    statuses,
+    selected,
+    log: selectedLog,
+    onSelect: setSelectedId,
+    onPlay: handlePlay,
+    onNew: () => setCreating(true),
+  };
+
   return (
     <I18nContext.Provider value={t}>
       <div className="app">
-        <aside className="sidebar">
-          <h1>effortlauncher</h1>
-          <InstanceList instances={instances} selectedId={selectedId} onSelect={setSelectedId} />
-          <CreateInstanceForm onCreate={handleCreate} />
-        </aside>
+        <Rail page={page} onNavigate={setPage} />
 
         <main className="main">
-          <header className="main-header">
-            <div>
-              <h2>{selected ? selected.name : t("instances.noneSelected")}</h2>
-              {selected && (
-                <p className="subtitle">
-                  {t("instances.minecraft", { version: selected.mcVersion })}
-                  {selectedStatus?.kind === "downloading" &&
-                    ` · ${describeStatus(selectedStatus, t)}`}
-                </p>
-              )}
-            </div>
-            <button type="button" className="play" disabled={!selected} onClick={handlePlay}>
-              {t("instances.play")}
-            </button>
-          </header>
-
           {error && (
-            <p className="error" role="alert">
-              {describeError(error, t)}
-            </p>
+            <div className="toast" role="alert">
+              <span className="toast-sign" aria-hidden="true">
+                ✗
+              </span>
+              <span className="toast-text">{describeError(error, t)}</span>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setError(null)}
+                aria-label={t("error.dismiss")}
+                title={t("error.dismiss")}
+              >
+                <CloseIcon size={14} />
+              </button>
+            </div>
           )}
 
-          <LogPanel entries={log} />
+          {page === "settings" ? (
+            <SettingsPage settings={settings} onChange={handleSettings} />
+          ) : settings.layout === "list" ? (
+            <ListLayout {...layoutProps} />
+          ) : (
+            <CardsLayout {...layoutProps} />
+          )}
         </main>
+
+        {creating && <CreateDialog onClose={() => setCreating(false)} onCreate={handleCreate} />}
       </div>
     </I18nContext.Provider>
   );

@@ -13,12 +13,36 @@ import type { AppError, LanguageSetting, Status, VersionEntry, VersionManifest }
 export type Language = "ru" | "en";
 
 const ru = {
-  "app.loadFailed": "Не удалось загрузить данные: {detail}",
+  "nav.instances": "инстансы",
+  "nav.settings": "настройки",
+  "error.dismiss": "Скрыть",
 
-  "instances.empty": "Инстансов пока нет. Создай первый ниже.",
+  "instances.title": "инстансы",
+  "instances.new": "новый",
+  "instances.newTitle": "новый инстанс",
+  "instances.empty": "Инстансов пока нет — создай первый кнопкой «+ новый».",
   "instances.noneSelected": "Инстанс не выбран",
   "instances.minecraft": "Minecraft {version}",
-  "instances.play": "Играть",
+  "instances.play": "играть",
+  "instances.close": "Закрыть",
+
+  "state.ready": "готов к запуску",
+  "state.preparing": "подготовка…",
+  "state.running": "игра запущена",
+  "state.exitedCode": "упала с кодом {code}",
+
+  "log.title": "лог",
+  "log.of": "лог · {name}",
+  "log.toggle": "Показать или скрыть лог",
+
+  "settings.title": "настройки",
+  "settings.language": "язык",
+  "settings.languageAuto": "как в системе",
+  "settings.layout": "раскладка",
+  "settings.layoutCards": "карточки",
+  "settings.layoutList": "список",
+  "settings.startup": "запуск",
+  "settings.startupAnimation": "анимация логотипа при запуске",
 
   "create.namePlaceholder": "Название (необязательно)",
   "create.nameLabel": "Название инстанса",
@@ -35,7 +59,7 @@ const ru = {
   "version.oldBeta": "{id} (бета)",
   "version.oldAlpha": "{id} (альфа)",
 
-  "log.empty": "Лог пуст. Нажми «Играть».",
+  "log.empty": "Лог пуст. Нажми «играть».",
 
   "status.preparing": "Готовлю Minecraft {version}",
   "status.preparingDemo": "Готовлю Minecraft {version} в демо-режиме",
@@ -77,12 +101,36 @@ const ru = {
 export type Key = keyof typeof ru;
 
 const en: Record<Key, string> = {
-  "app.loadFailed": "Couldn't load data: {detail}",
+  "nav.instances": "instances",
+  "nav.settings": "settings",
+  "error.dismiss": "Dismiss",
 
-  "instances.empty": "No instances yet. Create the first one below.",
+  "instances.title": "instances",
+  "instances.new": "new",
+  "instances.newTitle": "new instance",
+  "instances.empty": "No instances yet — create one with “+ new”.",
   "instances.noneSelected": "No instance selected",
   "instances.minecraft": "Minecraft {version}",
-  "instances.play": "Play",
+  "instances.play": "play",
+  "instances.close": "Close",
+
+  "state.ready": "ready",
+  "state.preparing": "preparing…",
+  "state.running": "running",
+  "state.exitedCode": "crashed with code {code}",
+
+  "log.title": "log",
+  "log.of": "log · {name}",
+  "log.toggle": "Show or hide the log",
+
+  "settings.title": "settings",
+  "settings.language": "language",
+  "settings.languageAuto": "system",
+  "settings.layout": "layout",
+  "settings.layoutCards": "cards",
+  "settings.layoutList": "list",
+  "settings.startup": "startup",
+  "settings.startupAnimation": "logo animation on startup",
 
   "create.namePlaceholder": "Name (optional)",
   "create.nameLabel": "Instance name",
@@ -99,7 +147,7 @@ const en: Record<Key, string> = {
   "version.oldBeta": "{id} (beta)",
   "version.oldAlpha": "{id} (alpha)",
 
-  "log.empty": "The log is empty. Press “Play”.",
+  "log.empty": "The log is empty. Press “play”.",
 
   "status.preparing": "Preparing Minecraft {version}",
   "status.preparingDemo": "Preparing Minecraft {version} in demo mode",

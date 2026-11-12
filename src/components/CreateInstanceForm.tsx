@@ -63,6 +63,7 @@ export function CreateInstanceForm({ onCreate }: Props) {
         onChange={(event) => setName(event.currentTarget.value)}
         placeholder={t("create.namePlaceholder")}
         maxLength={64}
+        autoFocus
         aria-label={t("create.nameLabel")}
       />
 
