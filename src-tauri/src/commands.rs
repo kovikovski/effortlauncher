@@ -12,10 +12,22 @@ use tauri::{AppHandle, Emitter, State};
 use crate::auth;
 use crate::error::Result;
 use crate::instances::{Instance, InstanceStore};
-use crate::launch::{self, Running};
+use crate::launch::{self, Event, Running};
 use crate::net;
 use crate::paths::Dirs;
+use crate::settings::{Settings, SettingsStore};
 use crate::versions::{self, VersionManifest};
+
+#[tauri::command]
+pub fn get_settings(settings: State<'_, SettingsStore>) -> Settings {
+    settings.get()
+}
+
+/// Сохраняет настройки целиком и возвращает то, что записалось.
+#[tauri::command]
+pub fn save_settings(store: State<'_, SettingsStore>, settings: Settings) -> Result<Settings> {
+    store.save(settings)
+}
 
 #[tauri::command]
 pub fn list_instances(store: State<'_, InstanceStore>) -> Result<Vec<Instance>> {
@@ -54,10 +66,14 @@ pub async fn launch_instance(
         account: auth::current_account()?,
         instance,
     };
-    let log: launch::LogSink = Arc::new(move |line| {
-        if let Err(err) = app.emit(launch::LOG_EVENT, line) {
-            eprintln!("не удалось отправить строку лога в окно: {err}");
+    let events: launch::EventSink = Arc::new(move |event| {
+        let sent = match event {
+            Event::Status(status) => app.emit(launch::STATUS_EVENT, status),
+            Event::Output(line) => app.emit(launch::LOG_EVENT, line),
+        };
+        if let Err(err) = sent {
+            eprintln!("не удалось отправить событие запуска в окно: {err}");
         }
     });
-    launch::launch(&dirs, request, &running, log).await
+    launch::launch(&dirs, request, &running, events).await
 }

@@ -9,7 +9,9 @@
 //! 4. распаковка нативных библиотек и ассетов для старых версий;
 //! 5. командная строка (`args`) и сам процесс; его вывод разбирает `log4j`.
 //!
-//! Куда писать лог, решает вызывающий (параметр `log`), поэтому модуль не зависит от Tauri.
+//! О ходе запуска модуль сообщает событиями (`Event`): статусы с данными, а не готовые фразы —
+//! текст на нужном языке собирает интерфейс. Куда отправлять события, решает вызывающий
+//! (параметр `events`), поэтому модуль не зависит от Tauri.
 
 pub mod args;
 pub mod log4j;
@@ -33,23 +35,16 @@ use crate::versions::{self, files, rules::Env};
 use args::LaunchPaths;
 use log4j::{Level, LogParser, Parsed};
 
-/// Имя события, под которым строки лога уходят во фронтенд.
+/// Имена событий, под которыми всё это уходит во фронтенд.
 pub const LOG_EVENT: &str = "launch-log";
+pub const STATUS_EVENT: &str = "launch-status";
 
 /// Память для игры, пока её нельзя настроить (настройки инстанса — этап 4).
 /// Столько же по умолчанию даёт официальный лаунчер.
 const DEFAULT_MEMORY_MB: u32 = 2048;
 const PARALLEL_DOWNLOADS: usize = 16;
 
-/// Откуда пришла строка: от самого лаунчера или из вывода игры.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum LogStream {
-    Launcher,
-    Stdout,
-    Stderr,
-}
-
+/// Строка из вывода игры.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LogLine {
@@ -60,9 +55,74 @@ pub struct LogLine {
     pub line: String,
 }
 
-/// Куда отправлять строки лога. `Arc` — потому что вывод игры читает фоновая задача,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LogStream {
+    Stdout,
+    Stderr,
+}
+
+/// Что сейчас происходит с запуском инстанса.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatusEvent {
+    pub instance_id: String,
+    pub status: Status,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Status {
+    /// Начали готовиться к запуску.
+    Preparing {
+        version: String,
+        demo: bool,
+    },
+    /// Идёт загрузка; приходит на каждый новый процент. `total_files == 0` — всё уже скачано.
+    Downloading {
+        stage: Stage,
+        done_files: usize,
+        total_files: usize,
+        done_bytes: u64,
+        total_bytes: u64,
+    },
+    JavaReady {
+        major: u32,
+        path: String,
+    },
+    Started {
+        memory_mb: u32,
+        game_dir: String,
+    },
+    /// Игра закрылась. `code: None` — процесс остановили извне (на Linux — сигналом).
+    Exited {
+        code: Option<i32>,
+    },
+    /// Не удалось дождаться завершения процесса.
+    Lost {
+        detail: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Stage {
+    Java,
+    Game,
+}
+
+pub enum Event {
+    Status(StatusEvent),
+    Output(LogLine),
+}
+
+/// Куда отправлять события. `Arc` — потому что вывод игры читает фоновая задача,
 /// которая живёт дольше, чем вызов `launch`.
-pub type LogSink = Arc<dyn Fn(LogLine) + Send + Sync>;
+pub type EventSink = Arc<dyn Fn(Event) + Send + Sync>;
 
 /// Инстансы, которые сейчас готовятся к запуску или играют. Один и тот же инстанс
 /// дважды не запускается: две игры в одной папке мешают друг другу (общие настройки,
@@ -110,9 +170,13 @@ pub struct Request {
 }
 
 /// Готовит всё нужное и запускает игру. Возвращается, как только процесс стартовал:
-/// дальше его вывод идёт в `log` из фоновой задачи, а в конце — строка о том, как игра
-/// завершилась.
-pub async fn launch(dirs: &Dirs, request: Request, running: &Running, log: LogSink) -> Result<()> {
+/// дальше его вывод идёт в `events` из фоновой задачи, а в конце — `Status::Exited`.
+pub async fn launch(
+    dirs: &Dirs,
+    request: Request,
+    running: &Running,
+    events: EventSink,
+) -> Result<()> {
     let guard = running.claim(&request.instance)?;
     let Request {
         instance,
@@ -120,25 +184,17 @@ pub async fn launch(dirs: &Dirs, request: Request, running: &Running, log: LogSi
         natives_dir,
         account,
     } = request;
-    let say = |line: String| {
-        log(LogLine {
+    let report = |status: Status| {
+        events(Event::Status(StatusEvent {
             instance_id: instance.id.clone(),
-            stream: LogStream::Launcher,
-            level: None,
-            line,
-        })
+            status,
+        }))
     };
 
-    say(format!(
-        "Готовлю Minecraft {} для «{}»{}",
-        instance.mc_version,
-        instance.name,
-        if account.demo {
-            ", демо-режим"
-        } else {
-            ""
-        }
-    ));
+    report(Status::Preparing {
+        version: instance.mc_version.clone(),
+        demo: account.demo,
+    });
     let client = net::http_client()?;
     let env = Env::current();
     let meta = versions::meta(&client, dirs, &instance.mc_version).await?;
@@ -150,8 +206,18 @@ pub async fn launch(dirs: &Dirs, request: Request, running: &Running, log: LogSi
         .map_or((java::LEGACY_COMPONENT, 8), |java| {
             (java.component.as_str(), java.major_version)
         });
-    let java = java::ensure(&client, dirs, &env, component, reporter("Java", &say)).await?;
-    say(format!("Java {major}: {}", java.display()));
+    let java = java::ensure(
+        &client,
+        dirs,
+        &env,
+        component,
+        progress(Stage::Java, &report),
+    )
+    .await?;
+    report(Status::JavaReady {
+        major,
+        path: java.display().to_string(),
+    });
 
     let game_files = files::game_files(&meta, &env, dirs)?;
     let asset_index = files::asset_index(&client, dirs, &meta).await?;
@@ -161,7 +227,7 @@ pub async fn launch(dirs: &Dirs, request: Request, running: &Running, log: LogSi
         &client,
         downloads,
         PARALLEL_DOWNLOADS,
-        reporter("Файлы игры", &say),
+        progress(Stage::Game, &report),
     )
     .await?;
 
@@ -193,7 +259,7 @@ pub async fn launch(dirs: &Dirs, request: Request, running: &Running, log: LogSi
     };
     let arguments = args::build(&meta, &env, &account, &paths, DEFAULT_MEMORY_MB);
 
-    // Командную строку целиком в лог не пишем: в ней токен входа.
+    // Командную строку целиком никуда не отправляем: в ней токен входа.
     let mut child = tokio::process::Command::new(&java)
         .args(&arguments)
         .current_dir(&paths.game_dir)
@@ -202,10 +268,10 @@ pub async fn launch(dirs: &Dirs, request: Request, running: &Running, log: LogSi
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|err| AppError::Launch(format!("{}: {err}", java.display())))?;
-    say(format!(
-        "Игра запущена: память до {DEFAULT_MEMORY_MB} МБ, папка {}",
-        paths.game_dir.display()
-    ));
+    report(Status::Started {
+        memory_mb: DEFAULT_MEMORY_MB,
+        game_dir: paths.game_dir.display().to_string(),
+    });
 
     let stdout = child.stdout.take().expect("stdout перехвачен выше");
     let stderr = child.stderr.take().expect("stderr перехвачен выше");
@@ -213,26 +279,21 @@ pub async fn launch(dirs: &Dirs, request: Request, running: &Running, log: LogSi
     tokio::spawn(async move {
         // Инстанс считается запущенным, пока жива эта задача.
         let _guard = guard;
-        let (_, _, status) = tokio::join!(
-            forward(stdout, LogStream::Stdout, &id, &log),
-            forward(stderr, LogStream::Stderr, &id, &log),
+        let (_, _, exit) = tokio::join!(
+            forward(stdout, LogStream::Stdout, &id, &events),
+            forward(stderr, LogStream::Stderr, &id, &events),
             child.wait(),
         );
-        let line = match status {
-            Ok(status) if status.success() => "Игра закрылась".to_string(),
-            Ok(status) => match status.code() {
-                Some(code) => format!("Игра завершилась с ошибкой, код {code}"),
-                // На Linux так бывает, если процесс убили сигналом.
-                None => "Игру остановили извне".to_string(),
+        let status = match exit {
+            Ok(exit) => Status::Exited { code: exit.code() },
+            Err(err) => Status::Lost {
+                detail: err.to_string(),
             },
-            Err(err) => format!("Не удалось дождаться завершения игры: {err}"),
         };
-        log(LogLine {
+        events(Event::Status(StatusEvent {
             instance_id: id,
-            stream: LogStream::Launcher,
-            level: None,
-            line,
-        });
+            status,
+        }));
     });
     Ok(())
 }
@@ -243,15 +304,15 @@ async fn forward(
     output: impl AsyncRead + Unpin,
     stream: LogStream,
     instance_id: &str,
-    log: &LogSink,
+    events: &EventSink,
 ) {
     let send = |parsed: Parsed| {
-        log(LogLine {
+        events(Event::Output(LogLine {
             instance_id: instance_id.to_string(),
             stream,
             level: parsed.level,
             line: parsed.text,
-        })
+        }))
     };
     let mut reader = BufReader::new(output);
     let mut parser = LogParser::default();
@@ -272,30 +333,27 @@ async fn forward(
     }
 }
 
-/// Сообщает о ходе загрузки не на каждый файл (их тысячи), а раз в 10%.
-fn reporter<'a>(label: &'a str, say: &'a impl Fn(String)) -> impl FnMut(Progress) + 'a {
-    let mut last_step = None;
+/// Сообщает о ходе загрузки не на каждый файл (их тысячи), а на каждый новый процент:
+/// не больше сотни событий на загрузку — интерфейсу хватает, чтобы двигать полоску.
+fn progress<'a>(stage: Stage, report: &'a impl Fn(Status)) -> impl FnMut(Progress) + 'a {
+    let mut last_percent = None;
     move |progress: Progress| {
-        if progress.total_files == 0 {
-            say(format!("{label}: всё уже скачано"));
-            return;
-        }
-        let step = progress.done_files * 10 / progress.total_files;
-        if last_step != Some(step) {
-            last_step = Some(step);
-            say(format!(
-                "{label}: {} из {} файлов, {} из {} МБ",
-                progress.done_files,
-                progress.total_files,
-                megabytes(progress.done_bytes),
-                megabytes(progress.total_bytes)
-            ));
+        let percent = progress
+            .done_files
+            .saturating_mul(100)
+            .checked_div(progress.total_files)
+            .unwrap_or(100);
+        if last_percent != Some(percent) {
+            last_percent = Some(percent);
+            report(Status::Downloading {
+                stage,
+                done_files: progress.done_files,
+                total_files: progress.total_files,
+                done_bytes: progress.done_bytes,
+                total_bytes: progress.total_bytes,
+            });
         }
     }
-}
-
-fn megabytes(bytes: u64) -> u64 {
-    (bytes + 512 * 1024) / (1024 * 1024)
 }
 
 #[cfg(test)]
@@ -344,9 +402,12 @@ mod tests {
 broken \xff bytes\n\
 last line without newline";
         let lines = Arc::new(Mutex::new(Vec::new()));
-        let sink: LogSink = {
+        let sink: EventSink = {
             let lines = Arc::clone(&lines);
-            Arc::new(move |line| lines.lock().unwrap().push(line))
+            Arc::new(move |event| match event {
+                Event::Output(line) => lines.lock().unwrap().push(line),
+                Event::Status(status) => panic!("лишнее событие: {status:?}"),
+            })
         };
 
         forward(output, LogStream::Stdout, "мир", &sink).await;
@@ -368,30 +429,44 @@ last line without newline";
     }
 
     #[test]
-    fn download_progress_is_reported_every_ten_percent() {
-        let said = RefCell::new(Vec::new());
-        let say = |line: String| said.borrow_mut().push(line);
-        let mut report = reporter("Файлы", &say);
+    fn download_progress_is_reported_once_per_percent() {
+        let reported = RefCell::new(Vec::new());
+        let report = |status: Status| reported.borrow_mut().push(status);
+        let mut on_progress = progress(Stage::Game, &report);
 
         for done in 0..=200 {
-            report(Progress {
+            on_progress(Progress {
                 done_files: done,
                 total_files: 200,
-                done_bytes: done as u64 * 1024 * 1024,
-                total_bytes: 200 * 1024 * 1024,
+                done_bytes: done as u64,
+                total_bytes: 200,
             });
         }
-        let said_now = said.borrow().clone();
-        assert_eq!(said_now.len(), 11, "0%, 10%, …, 100%: {said_now:?}");
-        assert_eq!(said_now[0], "Файлы: 0 из 200 файлов, 0 из 200 МБ");
-        assert_eq!(said_now[10], "Файлы: 200 из 200 файлов, 200 из 200 МБ");
+        let reported_now = reported.borrow().clone();
+        assert_eq!(reported_now.len(), 101, "0%, 1%, …, 100%");
+        assert_eq!(
+            reported_now[100],
+            Status::Downloading {
+                stage: Stage::Game,
+                done_files: 200,
+                total_files: 200,
+                done_bytes: 200,
+                total_bytes: 200,
+            }
+        );
 
-        report(Progress::default());
-        assert_eq!(said.borrow().last().unwrap(), "Файлы: всё уже скачано");
+        // Всё уже скачано: одно событие с нулями, интерфейс напишет «всё на месте».
+        let reported = RefCell::new(Vec::new());
+        let report = |status: Status| reported.borrow_mut().push(status);
+        progress(Stage::Java, &report)(Progress::default());
+        assert!(matches!(
+            reported.borrow()[..],
+            [Status::Downloading { total_files: 0, .. }]
+        ));
     }
 
     #[test]
-    fn log_line_json_matches_the_frontend_types() {
+    fn events_json_matches_the_frontend_types() {
         let line = LogLine {
             instance_id: "мир".to_string(),
             stream: LogStream::Stderr,
@@ -402,14 +477,22 @@ last line without newline";
             serde_json::to_string(&line).unwrap(),
             r#"{"instanceId":"мир","stream":"stderr","level":"error","line":"boom"}"#
         );
-        let plain = LogLine {
-            level: None,
-            ..line
+
+        let status = StatusEvent {
+            instance_id: "мир".to_string(),
+            status: Status::Downloading {
+                stage: Stage::Java,
+                done_files: 1,
+                total_files: 2,
+                done_bytes: 3,
+                total_bytes: 4,
+            },
         };
-        assert!(
-            serde_json::to_string(&plain)
-                .unwrap()
-                .contains(r#""level":null"#)
+        assert_eq!(
+            serde_json::to_string(&status).unwrap(),
+            r#"{"instanceId":"мир","status":{"kind":"downloading","stage":"java","doneFiles":1,"totalFiles":2,"doneBytes":3,"totalBytes":4}}"#
         );
+        let exited = serde_json::to_value(Status::Exited { code: None }).unwrap();
+        assert_eq!(exited, serde_json::json!({"kind": "exited", "code": null}));
     }
 }

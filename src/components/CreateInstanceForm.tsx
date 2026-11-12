@@ -1,20 +1,16 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { errorText, listVersions, type VersionEntry, type VersionManifest } from "../api";
+import { asAppError, listVersions, type AppError, type VersionManifest } from "../api";
+import { describeError, useT, versionLabel } from "../i18n";
 
 interface Props {
   /** Должна сама показать ошибку; форма очищается только при успехе. */
   onCreate: (name: string, mcVersion: string) => Promise<boolean>;
 }
 
-const KIND_LABELS: Partial<Record<string, string>> = {
-  snapshot: "снапшот",
-  old_beta: "бета",
-  old_alpha: "альфа",
-};
-
 export function CreateInstanceForm({ onCreate }: Props) {
+  const t = useT();
   const [manifest, setManifest] = useState<VersionManifest | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<AppError | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [name, setName] = useState("");
   const [mcVersion, setMcVersion] = useState("");
@@ -28,7 +24,7 @@ export function CreateInstanceForm({ onCreate }: Props) {
         // По умолчанию — последний релиз; уже выбранное не сбрасываем.
         setMcVersion((current) => current || loaded.latest.release);
       })
-      .catch((err) => setLoadError(errorText(err)));
+      .catch((err) => setLoadError(asAppError(err)));
   }
 
   useEffect(loadVersions, []);
@@ -65,9 +61,9 @@ export function CreateInstanceForm({ onCreate }: Props) {
       <input
         value={name}
         onChange={(event) => setName(event.currentTarget.value)}
-        placeholder="Название (необязательно)"
+        placeholder={t("create.namePlaceholder")}
         maxLength={64}
-        aria-label="Название инстанса"
+        aria-label={t("create.nameLabel")}
       />
 
       {manifest ? (
@@ -75,11 +71,11 @@ export function CreateInstanceForm({ onCreate }: Props) {
           <select
             value={mcVersion}
             onChange={(event) => setMcVersion(event.currentTarget.value)}
-            aria-label="Версия Minecraft"
+            aria-label={t("create.versionLabel")}
           >
             {visible.map((version) => (
               <option key={version.id} value={version.id}>
-                {versionLabel(version, manifest)}
+                {versionLabel(version, manifest, t)}
               </option>
             ))}
           </select>
@@ -89,30 +85,23 @@ export function CreateInstanceForm({ onCreate }: Props) {
               checked={showAll}
               onChange={(event) => toggleShowAll(event.currentTarget.checked)}
             />
-            Снапшоты и старые версии
+            {t("create.showAll")}
           </label>
         </>
       ) : loadError ? (
         <div className="versions-error" role="alert">
-          <span>Список версий не загрузился: {loadError}</span>
+          <span>{t("create.versionsFailed", { detail: describeError(loadError, t) })}</span>
           <button type="button" onClick={loadVersions}>
-            Повторить
+            {t("create.retry")}
           </button>
         </div>
       ) : (
-        <span className="versions-loading">Загружаю список версий…</span>
+        <span className="versions-loading">{t("create.loadingVersions")}</span>
       )}
 
       <button type="submit" disabled={!canSubmit}>
-        Создать инстанс
+        {t("create.submit")}
       </button>
     </form>
   );
-}
-
-function versionLabel(version: VersionEntry, manifest: VersionManifest): string {
-  if (version.id === manifest.latest.release) return `${version.id} — последний релиз`;
-  if (version.id === manifest.latest.snapshot) return `${version.id} — последний снапшот`;
-  const kind = KIND_LABELS[version.type];
-  return kind ? `${version.id} (${kind})` : version.id;
 }

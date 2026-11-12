@@ -1,9 +1,32 @@
 // Единственное место, где фронтенд разговаривает с бэкендом на Rust.
-// Типы здесь повторяют структуры из src-tauri/src (Instance, VersionManifest, LogLine) —
-// менять их надо парой.
+// Типы здесь повторяют структуры из src-tauri/src (Settings, Instance, VersionManifest,
+// StatusEvent, LogLine, AppError) — менять их надо парой.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+
+// --- Настройки лаунчера ---
+
+/** `auto` — как в системе. */
+export type LanguageSetting = "auto" | "ru" | "en";
+export type Layout = "cards" | "list";
+
+export interface Settings {
+  language: LanguageSetting;
+  layout: Layout;
+  startupAnimation: boolean;
+}
+
+export function getSettings(): Promise<Settings> {
+  return invoke("get_settings");
+}
+
+/** Сохраняет настройки целиком, возвращает записанное. */
+export function saveSettings(settings: Settings): Promise<Settings> {
+  return invoke("save_settings", { settings });
+}
+
+// --- Инстансы и версии ---
 
 export interface Instance {
   id: string;
@@ -29,19 +52,6 @@ export interface VersionManifest {
   versions: VersionEntry[];
 }
 
-export type LogStream = "launcher" | "stdout" | "stderr";
-
-export type LogLevel = "trace" | "debug" | "info" | "warn" | "error" | "fatal";
-
-export interface LogLine {
-  instanceId: string;
-  stream: LogStream;
-  /** Уровень из лога игры; null — у строк лаунчера и у тех, где уровень не виден. */
-  level: LogLevel | null;
-  /** Может быть многострочной: сообщение со стеком исключения приходит одним куском. */
-  line: string;
-}
-
 export function listInstances(): Promise<Instance[]> {
   return invoke("list_instances");
 }
@@ -55,19 +65,81 @@ export function createInstance(name: string, mcVersion: string): Promise<Instanc
   return invoke("create_instance", { name, mcVersion });
 }
 
+// --- Запуск ---
+
 /** Завершается, когда игра стартовала (первый раз — после скачивания), а не когда закрылась. */
 export function launchInstance(id: string): Promise<void> {
   return invoke("launch_instance", { id });
 }
 
-/** Подписка на строки лога запуска. Возвращает функцию, которая отписывает. */
+export type Stage = "java" | "game";
+
+/** Что происходит с запуском. Текста тут нет — его собирает интерфейс на нужном языке. */
+export type Status =
+  | { kind: "preparing"; version: string; demo: boolean }
+  | {
+      kind: "downloading";
+      stage: Stage;
+      doneFiles: number;
+      /** 0 — качать нечего, всё уже на месте. */
+      totalFiles: number;
+      doneBytes: number;
+      totalBytes: number;
+    }
+  | { kind: "javaReady"; major: number; path: string }
+  | { kind: "started"; memoryMb: number; gameDir: string }
+  /** `code: null` — игру остановили извне. */
+  | { kind: "exited"; code: number | null }
+  | { kind: "lost"; detail: string };
+
+export interface StatusEvent {
+  instanceId: string;
+  status: Status;
+}
+
+export type LogStream = "stdout" | "stderr";
+
+export type LogLevel = "trace" | "debug" | "info" | "warn" | "error" | "fatal";
+
+/** Строка из вывода игры. */
+export interface LogLine {
+  instanceId: string;
+  stream: LogStream;
+  /** Уровень из лога игры; null — если его не видно. */
+  level: LogLevel | null;
+  /** Может быть многострочной: сообщение со стеком исключения приходит одним куском. */
+  line: string;
+}
+
+/** Подписки возвращают функцию, которая отписывает. */
+export function onLaunchStatus(handler: (event: StatusEvent) => void): Promise<UnlistenFn> {
+  return listen<StatusEvent>("launch-status", (event) => handler(event.payload));
+}
+
 export function onLaunchLog(handler: (line: LogLine) => void): Promise<UnlistenFn> {
   return listen<LogLine>("launch-log", (event) => handler(event.payload));
 }
 
-/** Ошибки команд прилетают из Rust строкой; остальное приводим к тексту как получится. */
-export function errorText(error: unknown): string {
-  if (typeof error === "string") return error;
-  if (error instanceof Error) return error.message;
-  return String(error);
+// --- Ошибки ---
+
+/**
+ * Ошибка команды: код + данные для перевода + готовый русский текст на крайний случай.
+ * `kind: "unknown"` — ошибка не из Rust (например, упал сам JS).
+ */
+export interface AppError {
+  kind: string;
+  message: string;
+  name?: string;
+  version?: string;
+  url?: string;
+  detail?: string;
+  devBuild?: boolean;
+}
+
+export function asAppError(error: unknown): AppError {
+  if (typeof error === "object" && error !== null && "kind" in error && "message" in error) {
+    return error as AppError;
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  return { kind: "unknown", message, detail: message };
 }

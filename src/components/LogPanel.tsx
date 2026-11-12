@@ -1,9 +1,22 @@
 import { useEffect, useRef } from "react";
-import type { LogLine } from "../api";
+import type { LogLevel, LogStream, Status } from "../api";
+import { describeStatus, useT } from "../i18n";
 
-export interface LogEntry extends LogLine {
-  /** Порядковый номер строки — нужен React как стабильный key. */
-  seq: number;
+/** Строка лога: статус лаунчера (текст собирается на текущем языке) или вывод игры. */
+export type LogEntry = { seq: number; instanceId: string } & (
+  | { source: "status"; status: Status }
+  | { source: "output"; stream: LogStream; level: LogLevel | null; line: string }
+);
+
+/**
+ * Попадает ли статус в лог. Загрузка шлёт статус на каждый процент — в лог идут только
+ * начало и конец, а текущий процент показывается отдельно.
+ */
+export function shouldLog(status: Status): boolean {
+  if (status.kind !== "downloading") return true;
+  return (
+    status.totalFiles === 0 || status.doneFiles === 0 || status.doneFiles === status.totalFiles
+  );
 }
 
 interface Props {
@@ -11,6 +24,7 @@ interface Props {
 }
 
 export function LogPanel({ entries }: Props) {
+  const t = useT();
   const box = useRef<HTMLDivElement>(null);
 
   // Новая строка — прокручиваем лог вниз.
@@ -22,17 +36,23 @@ export function LogPanel({ entries }: Props) {
   return (
     <div className="log" ref={box} role="log">
       {entries.length === 0 ? (
-        <span className="log-empty">Лог пуст. Нажми «Играть».</span>
+        <span className="log-empty">{t("log.empty")}</span>
       ) : (
-        entries.map((entry) => (
-          // Префикс `level-`: голое `error` уже занято плашкой ошибки в App.css.
-          <div
-            key={entry.seq}
-            className={`log-line ${entry.stream} ${entry.level ? `level-${entry.level}` : ""}`}
-          >
-            {entry.line}
-          </div>
-        ))
+        entries.map((entry) =>
+          entry.source === "status" ? (
+            <div key={entry.seq} className="log-line launcher">
+              {describeStatus(entry.status, t)}
+            </div>
+          ) : (
+            // Префикс `level-`: голое `error` уже занято плашкой ошибки в App.css.
+            <div
+              key={entry.seq}
+              className={`log-line ${entry.stream} ${entry.level ? `level-${entry.level}` : ""}`}
+            >
+              {entry.line}
+            </div>
+          ),
+        )
       )}
     </div>
   );

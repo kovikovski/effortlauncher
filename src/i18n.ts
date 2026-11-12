@@ -1,0 +1,251 @@
+// Переводы интерфейса. Все тексты, которые видит пользователь, живут здесь.
+//
+// Как устроено: у каждого текста есть ключ, `ru` — основной словарь, `en` обязан содержать
+// те же ключи (иначе TypeScript не соберёт проект). В тексте можно оставить `{имя}` —
+// туда подставится значение из params.
+//
+// Бэкенд готовых фраз не шлёт: ошибки и статусы запуска приходят кодами с данными
+// (см. src/api.ts), а здесь из них собирается текст на выбранном языке.
+
+import { createContext, useContext } from "react";
+import type { AppError, LanguageSetting, Status, VersionEntry, VersionManifest } from "./api";
+
+export type Language = "ru" | "en";
+
+const ru = {
+  "app.loadFailed": "Не удалось загрузить данные: {detail}",
+
+  "instances.empty": "Инстансов пока нет. Создай первый ниже.",
+  "instances.noneSelected": "Инстанс не выбран",
+  "instances.minecraft": "Minecraft {version}",
+  "instances.play": "Играть",
+
+  "create.namePlaceholder": "Название (необязательно)",
+  "create.nameLabel": "Название инстанса",
+  "create.versionLabel": "Версия Minecraft",
+  "create.showAll": "Снапшоты и старые версии",
+  "create.submit": "Создать инстанс",
+  "create.loadingVersions": "Загружаю список версий…",
+  "create.versionsFailed": "Список версий не загрузился: {detail}",
+  "create.retry": "Повторить",
+
+  "version.latestRelease": "{id} — последний релиз",
+  "version.latestSnapshot": "{id} — последний снапшот",
+  "version.snapshot": "{id} (снапшот)",
+  "version.oldBeta": "{id} (бета)",
+  "version.oldAlpha": "{id} (альфа)",
+
+  "log.empty": "Лог пуст. Нажми «Играть».",
+
+  "status.preparing": "Готовлю Minecraft {version}",
+  "status.preparingDemo": "Готовлю Minecraft {version} в демо-режиме",
+  "status.downloadStart.java": "Качаю Java: {files} шт. · {size}",
+  "status.downloadStart.game": "Качаю файлы игры: {files} шт. · {size}",
+  "status.downloadDone.java": "Java скачана",
+  "status.downloadDone.game": "Файлы игры скачаны",
+  "status.upToDate.java": "Java уже на месте",
+  "status.upToDate.game": "Файлы игры уже на месте",
+  "status.progress.java": "Java: {percent}%",
+  "status.progress.game": "Файлы игры: {percent}%",
+  "status.javaReady": "Java {major}: {path}",
+  "status.started": "Игра запущена · память до {memory} МБ · {dir}",
+  "status.exitedOk": "Игра закрылась",
+  "status.exitedCode": "Игра завершилась с ошибкой, код {code}",
+  "status.exitedKilled": "Игру остановили извне",
+  "status.lost": "Не удалось дождаться завершения игры: {detail}",
+
+  "size.mb": "{value} МБ",
+
+  "error.io": "Ошибка файловой системы: {detail}",
+  "error.json": "Битый JSON: {detail}",
+  "error.invalid": "Некорректные данные: {detail}",
+  "error.instanceNotFound": "Инстанс «{name}» не найден",
+  "error.versionNotFound": "Версия «{version}» не найдена в списке Mojang",
+  "error.network": "Нет связи с сервером: {detail}",
+  "error.download": "Не удалось скачать {url}: {detail}",
+  "error.zip": "Битый архив: {detail}",
+  "error.unsupported": "Не поддерживается: {detail}",
+  "error.notSignedIn": "Вход через Microsoft ещё не готов — запустить игру пока нельзя",
+  "error.notSignedInDev":
+    "Вход через Microsoft ещё не готов. Для разработки запусти лаунчер с переменной EFFORTLAUNCHER_DEV_OFFLINE=<ник>",
+  "error.alreadyRunning": "Инстанс «{name}» уже запущен",
+  "error.launch": "Не удалось запустить игру: {detail}",
+  "error.tauri": "Внутренняя ошибка: {detail}",
+  "error.unknown": "Что-то пошло не так: {detail}",
+};
+
+export type Key = keyof typeof ru;
+
+const en: Record<Key, string> = {
+  "app.loadFailed": "Couldn't load data: {detail}",
+
+  "instances.empty": "No instances yet. Create the first one below.",
+  "instances.noneSelected": "No instance selected",
+  "instances.minecraft": "Minecraft {version}",
+  "instances.play": "Play",
+
+  "create.namePlaceholder": "Name (optional)",
+  "create.nameLabel": "Instance name",
+  "create.versionLabel": "Minecraft version",
+  "create.showAll": "Snapshots and old versions",
+  "create.submit": "Create instance",
+  "create.loadingVersions": "Loading versions…",
+  "create.versionsFailed": "Couldn't load versions: {detail}",
+  "create.retry": "Retry",
+
+  "version.latestRelease": "{id} — latest release",
+  "version.latestSnapshot": "{id} — latest snapshot",
+  "version.snapshot": "{id} (snapshot)",
+  "version.oldBeta": "{id} (beta)",
+  "version.oldAlpha": "{id} (alpha)",
+
+  "log.empty": "The log is empty. Press “Play”.",
+
+  "status.preparing": "Preparing Minecraft {version}",
+  "status.preparingDemo": "Preparing Minecraft {version} in demo mode",
+  "status.downloadStart.java": "Downloading Java: {files} files · {size}",
+  "status.downloadStart.game": "Downloading game files: {files} files · {size}",
+  "status.downloadDone.java": "Java downloaded",
+  "status.downloadDone.game": "Game files downloaded",
+  "status.upToDate.java": "Java is already in place",
+  "status.upToDate.game": "Game files are already in place",
+  "status.progress.java": "Java: {percent}%",
+  "status.progress.game": "Game files: {percent}%",
+  "status.javaReady": "Java {major}: {path}",
+  "status.started": "Game started · up to {memory} MB of memory · {dir}",
+  "status.exitedOk": "The game was closed",
+  "status.exitedCode": "The game exited with an error, code {code}",
+  "status.exitedKilled": "The game was stopped from outside",
+  "status.lost": "Lost track of the game process: {detail}",
+
+  "size.mb": "{value} MB",
+
+  "error.io": "File system error: {detail}",
+  "error.json": "Broken JSON: {detail}",
+  "error.invalid": "Invalid data: {detail}",
+  "error.instanceNotFound": "Instance “{name}” not found",
+  "error.versionNotFound": "Version “{version}” isn't in Mojang's version list",
+  "error.network": "Can't reach the server: {detail}",
+  "error.download": "Couldn't download {url}: {detail}",
+  "error.zip": "Broken archive: {detail}",
+  "error.unsupported": "Not supported: {detail}",
+  "error.notSignedIn": "Microsoft sign-in isn't ready yet, so the game can't be started",
+  "error.notSignedInDev":
+    "Microsoft sign-in isn't ready yet. For development, start the launcher with EFFORTLAUNCHER_DEV_OFFLINE=<nickname>",
+  "error.alreadyRunning": "Instance “{name}” is already running",
+  "error.launch": "Couldn't start the game: {detail}",
+  "error.tauri": "Internal error: {detail}",
+  "error.unknown": "Something went wrong: {detail}",
+};
+
+const dictionaries: Record<Language, Record<Key, string>> = { ru, en };
+
+export type Params = Record<string, string | number>;
+export type Translate = (key: Key, params?: Params) => string;
+
+export function translator(language: Language): Translate {
+  const dictionary = dictionaries[language];
+  return (key, params) =>
+    dictionary[key].replace(/\{(\w+)\}/g, (match, name: string) =>
+      params && name in params ? String(params[name]) : match,
+    );
+}
+
+/** `auto` → язык системы: русский, если WebView говорит по-русски, иначе английский. */
+export function resolveLanguage(setting: LanguageSetting): Language {
+  if (setting !== "auto") return setting;
+  return navigator.language.toLowerCase().startsWith("ru") ? "ru" : "en";
+}
+
+export const I18nContext = createContext<Translate>(translator("ru"));
+
+/** Функция перевода для текущего языка: `const t = useT(); t("instances.play")`. */
+export function useT(): Translate {
+  return useContext(I18nContext);
+}
+
+// --- Тексты из кодов бэкенда ---
+
+const ERROR_KEYS: Partial<Record<string, Key>> = {
+  io: "error.io",
+  json: "error.json",
+  invalid: "error.invalid",
+  instanceNotFound: "error.instanceNotFound",
+  versionNotFound: "error.versionNotFound",
+  network: "error.network",
+  download: "error.download",
+  zip: "error.zip",
+  unsupported: "error.unsupported",
+  alreadyRunning: "error.alreadyRunning",
+  launch: "error.launch",
+  tauri: "error.tauri",
+  unknown: "error.unknown",
+};
+
+export function describeError(error: AppError, t: Translate): string {
+  if (error.kind === "notSignedIn") {
+    return t(error.devBuild ? "error.notSignedInDev" : "error.notSignedIn");
+  }
+  const key = ERROR_KEYS[error.kind];
+  if (!key) return error.message; // код из новой версии бэкенда, перевода ещё нет
+  return t(key, {
+    name: error.name ?? "",
+    version: error.version ?? "",
+    url: error.url ?? "",
+    detail: error.detail ?? error.message,
+  });
+}
+
+export function megabytes(bytes: number, t: Translate): string {
+  return t("size.mb", { value: Math.round(bytes / (1024 * 1024)) });
+}
+
+/** Процент загрузки: 0…100. */
+export function percentOf(status: Extract<Status, { kind: "downloading" }>): number {
+  return status.totalFiles === 0 ? 100 : Math.floor((status.doneFiles * 100) / status.totalFiles);
+}
+
+/** Текст статуса запуска на текущем языке. */
+export function describeStatus(status: Status, t: Translate): string {
+  switch (status.kind) {
+    case "preparing":
+      return t(status.demo ? "status.preparingDemo" : "status.preparing", {
+        version: status.version,
+      });
+    case "downloading":
+      if (status.totalFiles === 0) return t(`status.upToDate.${status.stage}`);
+      if (status.doneFiles === 0) {
+        return t(`status.downloadStart.${status.stage}`, {
+          files: status.totalFiles,
+          size: megabytes(status.totalBytes, t),
+        });
+      }
+      if (status.doneFiles === status.totalFiles) return t(`status.downloadDone.${status.stage}`);
+      return t(`status.progress.${status.stage}`, { percent: percentOf(status) });
+    case "javaReady":
+      return t("status.javaReady", { major: status.major, path: status.path });
+    case "started":
+      return t("status.started", { memory: status.memoryMb, dir: status.gameDir });
+    case "exited":
+      if (status.code === 0) return t("status.exitedOk");
+      if (status.code === null) return t("status.exitedKilled");
+      return t("status.exitedCode", { code: status.code });
+    case "lost":
+      return t("status.lost", { detail: status.detail });
+  }
+}
+
+const KIND_KEYS: Partial<Record<string, Key>> = {
+  snapshot: "version.snapshot",
+  old_beta: "version.oldBeta",
+  old_alpha: "version.oldAlpha",
+};
+
+export function versionLabel(version: VersionEntry, manifest: VersionManifest, t: Translate) {
+  if (version.id === manifest.latest.release) return t("version.latestRelease", { id: version.id });
+  if (version.id === manifest.latest.snapshot) {
+    return t("version.latestSnapshot", { id: version.id });
+  }
+  const key = KIND_KEYS[version.type];
+  return key ? t(key, { id: version.id }) : version.id;
+}

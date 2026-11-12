@@ -1,57 +1,86 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  asAppError,
   createInstance,
-  errorText,
+  getSettings,
   launchInstance,
   listInstances,
   onLaunchLog,
+  onLaunchStatus,
+  type AppError,
   type Instance,
+  type Settings,
+  type Status,
 } from "./api";
 import { CreateInstanceForm } from "./components/CreateInstanceForm";
 import { InstanceList } from "./components/InstanceList";
-import { LogPanel, type LogEntry } from "./components/LogPanel";
+import { LogPanel, shouldLog, type LogEntry } from "./components/LogPanel";
+import { I18nContext, describeError, describeStatus, resolveLanguage, translator } from "./i18n";
 import "./App.css";
 
 // Игра умеет писать в лог тысячами строк; держим в памяти только хвост.
 const MAX_LOG_LINES = 2000;
 
+/** Пока настройки не прочитаны (или не читаются) — работаем со значениями по умолчанию. */
+const DEFAULT_SETTINGS: Settings = { language: "auto", layout: "cards", startupAnimation: true };
+
 function App() {
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [instances, setInstances] = useState<Instance[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [log, setLog] = useState<LogEntry[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  /** Последний статус запуска каждого инстанса — отсюда текущий процент загрузки. */
+  const [statuses, setStatuses] = useState<Record<string, Status>>({});
+  const [error, setError] = useState<AppError | null>(null);
   const nextSeq = useRef(0);
 
+  const language = resolveLanguage(settings.language);
+  const t = useMemo(() => translator(language), [language]);
   const selected = instances.find((instance) => instance.id === selectedId) ?? null;
+  const selectedStatus = selected ? statuses[selected.id] : undefined;
 
   useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
+  useEffect(() => {
+    getSettings()
+      .then(setSettings)
+      .catch((err) => setError(asAppError(err)));
     listInstances()
       .then((loaded) => {
         setInstances(loaded);
         setSelectedId((current) => current ?? loaded[0]?.id ?? null);
       })
-      .catch((err) => setError(errorText(err)));
+      .catch((err) => setError(asAppError(err)));
   }, []);
 
   useEffect(() => {
     // Подписка асинхронная, а эффект могут снять раньше, чем она оформится
     // (в dev-режиме React нарочно запускает эффекты дважды) — отсюда флаг cancelled.
     let cancelled = false;
-    let unlisten: (() => void) | undefined;
-
-    onLaunchLog((line) => {
-      const entry = { ...line, seq: nextSeq.current++ };
+    const unlisten: (() => void)[] = [];
+    const append = (entry: LogEntry) =>
       setLog((current) => [...current, entry].slice(-MAX_LOG_LINES));
-    })
-      .then((stop) => {
-        if (cancelled) stop();
-        else unlisten = stop;
+
+    Promise.all([
+      onLaunchStatus(({ instanceId, status }) => {
+        setStatuses((current) => ({ ...current, [instanceId]: status }));
+        if (shouldLog(status)) {
+          append({ seq: nextSeq.current++, instanceId, source: "status", status });
+        }
+      }),
+      onLaunchLog((line) => append({ seq: nextSeq.current++, source: "output", ...line })),
+    ])
+      .then((stops) => {
+        if (cancelled) stops.forEach((stop) => stop());
+        else unlisten.push(...stops);
       })
-      .catch((err) => setError(errorText(err)));
+      .catch((err) => setError(asAppError(err)));
 
     return () => {
       cancelled = true;
-      unlisten?.();
+      unlisten.forEach((stop) => stop());
     };
   }, []);
 
@@ -63,7 +92,7 @@ function App() {
       setError(null);
       return true;
     } catch (err) {
-      setError(errorText(err));
+      setError(asAppError(err));
       return false;
     }
   }
@@ -74,38 +103,46 @@ function App() {
       await launchInstance(selected.id);
       setError(null);
     } catch (err) {
-      setError(errorText(err));
+      setError(asAppError(err));
     }
   }
 
   return (
-    <div className="app">
-      <aside className="sidebar">
-        <h1>effortlauncher</h1>
-        <InstanceList instances={instances} selectedId={selectedId} onSelect={setSelectedId} />
-        <CreateInstanceForm onCreate={handleCreate} />
-      </aside>
+    <I18nContext.Provider value={t}>
+      <div className="app">
+        <aside className="sidebar">
+          <h1>effortlauncher</h1>
+          <InstanceList instances={instances} selectedId={selectedId} onSelect={setSelectedId} />
+          <CreateInstanceForm onCreate={handleCreate} />
+        </aside>
 
-      <main className="main">
-        <header className="main-header">
-          <div>
-            <h2>{selected ? selected.name : "Инстанс не выбран"}</h2>
-            {selected && <p className="subtitle">Minecraft {selected.mcVersion}</p>}
-          </div>
-          <button type="button" className="play" disabled={!selected} onClick={handlePlay}>
-            Играть
-          </button>
-        </header>
+        <main className="main">
+          <header className="main-header">
+            <div>
+              <h2>{selected ? selected.name : t("instances.noneSelected")}</h2>
+              {selected && (
+                <p className="subtitle">
+                  {t("instances.minecraft", { version: selected.mcVersion })}
+                  {selectedStatus?.kind === "downloading" &&
+                    ` · ${describeStatus(selectedStatus, t)}`}
+                </p>
+              )}
+            </div>
+            <button type="button" className="play" disabled={!selected} onClick={handlePlay}>
+              {t("instances.play")}
+            </button>
+          </header>
 
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
+          {error && (
+            <p className="error" role="alert">
+              {describeError(error, t)}
+            </p>
+          )}
 
-        <LogPanel entries={log} />
-      </main>
-    </div>
+          <LogPanel entries={log} />
+        </main>
+      </div>
+    </I18nContext.Provider>
   );
 }
 

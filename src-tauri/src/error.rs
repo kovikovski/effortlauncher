@@ -1,9 +1,15 @@
 //! Единый тип ошибки для всего бэкенда.
 //!
-//! Команды Tauri возвращают `Result<T, AppError>`. Чтобы ошибка доехала до фронтенда,
-//! она должна уметь превращаться в JSON — поэтому `Serialize` написан руками и отдаёт
-//! просто текст ошибки. В JS она прилетает как отклонённый Promise со строкой.
+//! Команды Tauri возвращают `Result<T, AppError>`. В JS ошибка прилетает как отклонённый
+//! Promise с объектом `{ kind, message, ...данные }`:
+//! - `kind` — код ошибки, по нему интерфейс берёт перевод на выбранный язык;
+//! - данные (`name`, `version`, `url`, `detail`) подставляются в перевод;
+//! - `message` — готовый русский текст на случай, если перевода для кода нет.
+//!
+//! `detail` — техническая подробность (текст ошибки ОС, сети, архива). Её не переводим:
+//! она нужна, чтобы понять, что сломалось, а не чтобы красиво читаться.
 
+use serde::ser::SerializeMap;
 use serde::{Serialize, Serializer};
 
 #[derive(Debug, thiserror::Error)]
@@ -35,8 +41,8 @@ pub enum AppError {
     #[error("не поддерживается: {0}")]
     Unsupported(String),
 
-    #[error("{0}")]
-    NotSignedIn(String),
+    #[error("{text}", text = crate::auth::NOT_SIGNED_IN)]
+    NotSignedIn,
 
     #[error("инстанс «{0}» уже запущен")]
     AlreadyRunning(String),
@@ -46,6 +52,27 @@ pub enum AppError {
 
     #[error(transparent)]
     Tauri(#[from] tauri::Error),
+}
+
+impl AppError {
+    /// Код ошибки для интерфейса. Те же строки — ключи переводов в `src/i18n.ts`.
+    fn kind(&self) -> &'static str {
+        match self {
+            AppError::Io(_) => "io",
+            AppError::Json(_) => "json",
+            AppError::Invalid(_) => "invalid",
+            AppError::InstanceNotFound(_) => "instanceNotFound",
+            AppError::VersionNotFound(_) => "versionNotFound",
+            AppError::Network(_) => "network",
+            AppError::Download { .. } => "download",
+            AppError::Zip(_) => "zip",
+            AppError::Unsupported(_) => "unsupported",
+            AppError::NotSignedIn => "notSignedIn",
+            AppError::AlreadyRunning(_) => "alreadyRunning",
+            AppError::Launch(_) => "launch",
+            AppError::Tauri(_) => "tauri",
+        }
+    }
 }
 
 impl From<reqwest::Error> for AppError {
@@ -65,8 +92,63 @@ impl From<reqwest::Error> for AppError {
 
 impl Serialize for AppError {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.to_string())
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("kind", self.kind())?;
+        match self {
+            AppError::InstanceNotFound(name) | AppError::AlreadyRunning(name) => {
+                map.serialize_entry("name", name)?
+            }
+            AppError::VersionNotFound(version) => map.serialize_entry("version", version)?,
+            AppError::Download { url, reason } => {
+                map.serialize_entry("url", url)?;
+                map.serialize_entry("detail", reason)?;
+            }
+            AppError::Invalid(text)
+            | AppError::Network(text)
+            | AppError::Unsupported(text)
+            | AppError::Launch(text) => map.serialize_entry("detail", text)?,
+            AppError::Io(err) => map.serialize_entry("detail", &err.to_string())?,
+            AppError::Json(err) => map.serialize_entry("detail", &err.to_string())?,
+            AppError::Zip(err) => map.serialize_entry("detail", &err.to_string())?,
+            AppError::Tauri(err) => map.serialize_entry("detail", &err.to_string())?,
+            // В отладочной сборке интерфейс подскажет, как запустить игру без входа.
+            AppError::NotSignedIn => map.serialize_entry("devBuild", &cfg!(debug_assertions))?,
+        }
+        map.serialize_entry("message", &self.to_string())?;
+        map.end()
     }
 }
 
 pub type Result<T> = std::result::Result<T, AppError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn json(err: AppError) -> serde_json::Value {
+        serde_json::to_value(err).unwrap()
+    }
+
+    #[test]
+    fn errors_reach_the_frontend_as_code_and_data() {
+        let running = json(AppError::AlreadyRunning("Мир".to_string()));
+        assert_eq!(running["kind"], "alreadyRunning");
+        assert_eq!(running["name"], "Мир");
+        assert_eq!(running["message"], "инстанс «Мир» уже запущен");
+
+        let download = json(AppError::Download {
+            url: "https://example.invalid/a.jar".to_string(),
+            reason: "404".to_string(),
+        });
+        assert_eq!(download["kind"], "download");
+        assert_eq!(download["url"], "https://example.invalid/a.jar");
+        assert_eq!(download["detail"], "404");
+
+        let io = json(std::io::Error::other("диск сгорел").into());
+        assert_eq!(io["kind"], "io");
+        assert_eq!(io["detail"], "диск сгорел");
+
+        let signed_out = json(AppError::NotSignedIn);
+        assert_eq!(signed_out["devBuild"], cfg!(debug_assertions));
+    }
+}

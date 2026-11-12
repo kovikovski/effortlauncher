@@ -27,14 +27,16 @@ pub fn current_account() -> Result<Account> {
     if let Some(account) = dev::offline_account()? {
         return Ok(account);
     }
-    Err(AppError::NotSignedIn(NOT_SIGNED_IN.to_string()))
+    Err(AppError::NotSignedIn)
 }
 
+/// Текст ошибки `NotSignedIn` по-русски. Интерфейс показывает свой перевод, а этот текст
+/// идёт в поле `message` и в логи.
 #[cfg(not(debug_assertions))]
-const NOT_SIGNED_IN: &str = "вход через Microsoft ещё не готов, запустить игру пока нельзя";
+pub const NOT_SIGNED_IN: &str = "вход через Microsoft ещё не готов, запустить игру пока нельзя";
 
 #[cfg(debug_assertions)]
-const NOT_SIGNED_IN: &str = "вход через Microsoft ещё не готов. Для разработки запусти лаунчер \
+pub const NOT_SIGNED_IN: &str = "вход через Microsoft ещё не готов. Для разработки запусти лаунчер \
      с переменной EFFORTLAUNCHER_DEV_OFFLINE=<ник>";
 
 /// Запуск без входа — только для разработки, пока нет одобренного приложения в Azure.

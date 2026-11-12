@@ -7,6 +7,7 @@ mod java;
 mod launch;
 mod net;
 mod paths;
+mod settings;
 mod versions;
 
 use tauri::Manager;
@@ -18,12 +19,15 @@ pub fn run() {
             // Всё это создаётся один раз и лежит в состоянии приложения;
             // команды получают его через `State<...>`.
             let dirs = paths::Dirs::new(app.path().app_data_dir()?);
+            app.manage(settings::SettingsStore::load(dirs.settings_file()));
             app.manage(instances::InstanceStore::new(dirs.instances()));
             app.manage(dirs);
             app.manage(launch::Running::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::get_settings,
+            commands::save_settings,
             commands::list_instances,
             commands::list_versions,
             commands::create_instance,
