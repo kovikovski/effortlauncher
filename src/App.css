@@ -1505,6 +1505,8 @@ select,
 
 .island-dock {
   --island-height: 34px;
+  /* Полоски визуализатора длиннее островка — свисают ниже него. */
+  --bars-height: 56px;
   --island-width: 330px;
   --island-full-width: 540px;
   --island-full-height: 156px;
@@ -1529,8 +1531,13 @@ select,
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  gap: 18px;
+  gap: 4px;
   pointer-events: none;
+}
+
+/* В скруглённой теме у островка «ушки» — полоски не должны на них налезать. */
+:root[data-corners="rounded"] .island-row {
+  gap: 15px;
 }
 
 .island-dock.bottom .island-row {
@@ -1544,7 +1551,7 @@ select,
 .island-bars {
   flex: 0 1 109px;
   min-width: 0;
-  height: var(--island-height);
+  height: var(--bars-height);
   color: var(--accent);
 }
 
@@ -1647,9 +1654,10 @@ select,
   left: 0;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   height: calc(var(--island-height) - 1px);
-  padding: 0 6px 0 8px;
+  padding: 0 14px;
   transition: opacity 0.12s;
 }
 
@@ -1717,7 +1725,6 @@ select,
 }
 
 .island-title {
-  flex: 1;
   min-width: 0;
   overflow: hidden;
   font-size: 12.5px;

@@ -199,12 +199,11 @@ export function Player({ place, visualizer }: Props) {
           title={now?.player}
         >
           <div className="island-body">
-            {/* Свёрнутый: всё в одну строку. */}
+            {/* Свёрнутый: только обложка и название по центру. Кнопки и громкость — в
+                раскрытом; колесо мыши над островком крутит громкость и так. */}
             <div className="island-compact" aria-hidden={expanded || undefined}>
               <Art url={artUrl} className="island-art" iconSize={12} />
               <span className="island-title">{now ? now.title || "—" : t("player.nothing")}</span>
-              {now && buttons(14)}
-              {mute}
             </div>
 
             {/* Раскрытый: проявляется чуть позже начала раскрытия, исчезает сразу. */}
