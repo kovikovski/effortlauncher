@@ -1,6 +1,7 @@
 mod auth;
 mod commands;
 mod crash;
+mod download;
 mod error;
 mod instances;
 mod java;
@@ -21,7 +22,7 @@ pub fn run() {
             app.manage(store);
             app.manage(versions::VersionStore::new(
                 net::client()?,
-                paths::meta_dir(app.handle())?,
+                paths::data_dir(app.handle())?,
             ));
             Ok(())
         })

@@ -9,11 +9,12 @@ use tauri::{AppHandle, Manager};
 
 use crate::error::Result;
 
-/// Метаданные игры: манифест версий, позже — JSON отдельных версий.
-pub fn meta_dir(app: &AppHandle) -> Result<PathBuf> {
-    Ok(app.path().app_data_dir()?.join("meta"))
+/// Корень данных лаунчера. Внутри: `meta` (манифест и JSON версий), `libraries`,
+/// `versions` (client.jar) — общие для всех инстансов — и `instances`.
+pub fn data_dir(app: &AppHandle) -> Result<PathBuf> {
+    Ok(app.path().app_data_dir()?)
 }
 
 pub fn instances_dir(app: &AppHandle) -> Result<PathBuf> {
-    Ok(app.path().app_data_dir()?.join("instances"))
+    Ok(data_dir(app)?.join("instances"))
 }

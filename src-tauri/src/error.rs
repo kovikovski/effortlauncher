@@ -17,6 +17,16 @@ pub enum AppError {
     #[error("ошибка сети: {0}")]
     Http(#[from] reqwest::Error),
 
+    #[error("файл {file} скачался повреждённым: SHA1 {actual}, а должен быть {expected}")]
+    Sha1Mismatch {
+        file: String,
+        expected: String,
+        actual: String,
+    },
+
+    #[error("версии Minecraft «{0}» нет в списке версий")]
+    VersionNotFound(String),
+
     #[error("{0}")]
     Invalid(String),
 

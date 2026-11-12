@@ -26,14 +26,21 @@ pub fn create_instance(
     store.create(&name, &mc_version)
 }
 
+/// `async`: внутри скачивание файлов игры — пока оно идёт, окно не должно замирать.
 #[tauri::command]
-pub fn launch_instance(app: AppHandle, store: State<'_, InstanceStore>, id: String) -> Result<()> {
+pub async fn launch_instance(
+    app: AppHandle,
+    store: State<'_, InstanceStore>,
+    versions: State<'_, VersionStore>,
+    id: String,
+) -> Result<()> {
     let instance = store.get(&id)?;
-    launch::launch(&instance, |line| {
+    launch::launch(&instance, &versions, |line| {
         if let Err(err) = app.emit(launch::LOG_EVENT, line) {
             eprintln!("не удалось отправить строку лога в окно: {err}");
         }
     })
+    .await
 }
 
 /// `async` — потому что внутри поход в сеть: пока ждём ответ, окно не должно замирать.

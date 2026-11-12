@@ -1,15 +1,17 @@
 //! Запуск игры: сборка командной строки, старт процесса, захват stdout/stderr.
 //!
-//! Этап 1: настоящего запуска ещё нет. `launch` только отдаёт несколько строк лога —
-//! так проверяется весь путь «бэкенд → событие → панель лога в окне», по которому
-//! на этапе 2 пойдёт вывод самой игры.
+//! Пока `launch` только готовит файлы версии (скачивает недостающее) и рассказывает об этом
+//! в лог. Сам процесс игры появится, когда будут ассеты, Java и сборка аргументов.
 //!
 //! Куда писать лог, решает вызывающий (параметр `log`), поэтому модуль не зависит от Tauri.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde::Serialize;
 
 use crate::error::Result;
 use crate::instances::Instance;
+use crate::versions::{PrepareEvent, VersionStore};
 
 /// Имя события, под которым строки лога уходят во фронтенд.
 pub const LOG_EVENT: &str = "launch-log";
@@ -19,7 +21,7 @@ pub const LOG_EVENT: &str = "launch-log";
 #[serde(rename_all = "lowercase")]
 pub enum LogStream {
     Launcher,
-    // Понадобятся на этапе 2, когда появится процесс игры.
+    // Понадобятся, когда появится процесс игры.
     #[allow(dead_code)]
     Stdout,
     #[allow(dead_code)]
@@ -34,7 +36,11 @@ pub struct LogLine {
     pub line: String,
 }
 
-pub fn launch(instance: &Instance, log: impl Fn(LogLine)) -> Result<()> {
+pub async fn launch(
+    instance: &Instance,
+    versions: &VersionStore,
+    log: impl Fn(LogLine) + Sync,
+) -> Result<()> {
     let say = |line: String| {
         log(LogLine {
             instance_id: instance.id.clone(),
@@ -47,32 +53,48 @@ pub fn launch(instance: &Instance, log: impl Fn(LogLine)) -> Result<()> {
         "Инстанс «{}», Minecraft {}",
         instance.name, instance.mc_version
     ));
-    say("Запуск игры появится на этапе 2 — пока проверяем, что лог доходит до окна.".to_string());
+    say("Проверяю файлы игры…".to_string());
+
+    // Файлов бывает больше сотни, поэтому прогресс пишем не на каждый, а на каждые 10%.
+    let last_tenth = AtomicUsize::new(0);
+    let prepared = versions
+        .prepare(&instance.mc_version, |event| match event {
+            PrepareEvent::Downloading { files, bytes } => {
+                say(format!("Нужно скачать: {files} шт., {}", megabytes(bytes)));
+            }
+            PrepareEvent::Progress { done, total } => {
+                let tenth = done * 10 / total;
+                if last_tenth.fetch_max(tenth, Ordering::Relaxed) < tenth {
+                    say(format!("Скачано {done} из {total}"));
+                }
+            }
+        })
+        .await?;
+
+    say(if prepared.downloaded == 0 {
+        format!("Все файлы на месте ({} шт.)", prepared.total)
+    } else {
+        format!(
+            "Файлы готовы: скачано {}, всего {}",
+            prepared.downloaded, prepared.total
+        )
+    });
+    say("Сам запуск игры ещё впереди: осталось скачать ассеты и подобрать Java.".to_string());
     Ok(())
+}
+
+fn megabytes(bytes: u64) -> String {
+    format!("{:.1} МБ", bytes as f64 / 1_048_576.0)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
-
     use super::*;
 
     #[test]
-    fn launch_reports_to_the_log() {
-        let instance = Instance {
-            id: "мир".to_string(),
-            name: "Мир".to_string(),
-            mc_version: "1.21.4".to_string(),
-            created_at: 0,
-        };
-        let lines = RefCell::new(Vec::new());
-
-        launch(&instance, |line| lines.borrow_mut().push(line)).unwrap();
-
-        let lines = lines.into_inner();
-        assert!(!lines.is_empty());
-        assert!(lines.iter().all(|line| line.instance_id == "мир"));
-        assert!(lines[0].line.contains("1.21.4"));
+    fn megabytes_are_rounded_to_one_digit() {
+        assert_eq!(megabytes(0), "0.0 МБ");
+        assert_eq!(megabytes(41_483_720), "39.6 МБ");
     }
 
     #[test]

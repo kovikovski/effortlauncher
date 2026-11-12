@@ -24,6 +24,8 @@ function App() {
   const [versionsError, setVersionsError] = useState<string | null>(null);
   const [log, setLog] = useState<LogEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // Пока идёт подготовка к запуску (скачивание файлов), кнопка «Играть» выключена.
+  const [launching, setLaunching] = useState(false);
   const nextSeq = useRef(0);
 
   const selected = instances.find((instance) => instance.id === selectedId) ?? null;
@@ -82,12 +84,15 @@ function App() {
   }
 
   async function handlePlay() {
-    if (!selected) return;
+    if (!selected || launching) return;
+    setLaunching(true);
     try {
       await launchInstance(selected.id);
       setError(null);
     } catch (err) {
       setError(errorText(err));
+    } finally {
+      setLaunching(false);
     }
   }
 
@@ -110,8 +115,8 @@ function App() {
             <h2>{selected ? selected.name : "Инстанс не выбран"}</h2>
             {selected && <p className="subtitle">Minecraft {selected.mcVersion}</p>}
           </div>
-          <button type="button" className="play" disabled={!selected} onClick={handlePlay}>
-            Играть
+          <button type="button" className="play" disabled={!selected || launching} onClick={handlePlay}>
+            {launching ? "Подготовка…" : "Играть"}
           </button>
         </header>
 
