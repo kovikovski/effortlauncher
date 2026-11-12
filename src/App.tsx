@@ -8,6 +8,7 @@ import {
   getSettings,
   launchInstance,
   listInstances,
+  stopInstance,
   onLaunchLog,
   onLaunchStatus,
   openInstanceFolder,
@@ -369,6 +370,10 @@ function App() {
     }
   }
 
+  function handleStop(id: string) {
+    stopInstance(id).catch((err) => setError(asAppError(err)));
+  }
+
   const layoutProps = {
     instances,
     statuses,
@@ -376,6 +381,7 @@ function App() {
     log: selectedLog,
     onSelect: setSelectedId,
     onPlay: handlePlay,
+    onStop: handleStop,
     onNew: () => setCreating(true),
     onMenu: openMenu,
   };

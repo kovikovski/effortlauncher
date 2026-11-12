@@ -474,6 +474,18 @@ button:disabled {
   padding: 9px 26px;
 }
 
+/* Пока игра идёт, та же кнопка останавливает её — красная, чтобы не нажать случайно. */
+.play.stop {
+  color: var(--bg-solid);
+  background: var(--danger);
+  border-color: var(--danger);
+}
+
+.play.stop:hover:not(:disabled) {
+  background: #f48a8a;
+  box-shadow: 0 0 16px rgba(240, 108, 108, 0.25);
+}
+
 input:not([type="checkbox"]),
 select {
   width: 100%;
@@ -638,6 +650,18 @@ select {
 .card .play:hover:not(:disabled) {
   color: var(--on-accent);
   background: var(--accent);
+}
+
+/* «Остановить» на карточке — так же, только красным. */
+.card .play.stop {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.card.selected .play.stop,
+.card .play.stop:hover:not(:disabled) {
+  color: var(--bg-solid);
+  background: var(--danger);
 }
 
 .card-new {

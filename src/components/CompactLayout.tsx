@@ -2,11 +2,12 @@ import { useState } from "react";
 import type { Instance, Status } from "../api";
 import { useT } from "../i18n";
 import { isBusy, runState } from "../runState";
-import { MoreIcon, PlayIcon, PlusIcon } from "./icons";
+import { MoreIcon, PlusIcon } from "./icons";
 import { MenuButton } from "./InstanceMenu";
 import { InstanceState } from "./InstanceState";
 import { LogDrawer } from "./LogDrawer";
 import type { LogEntry } from "./LogPanel";
+import { PlayButton } from "./PlayButton";
 
 interface Props {
   instances: Instance[];
@@ -15,6 +16,8 @@ interface Props {
   log: LogEntry[];
   onSelect: (id: string) => void;
   onPlay: (id: string) => void;
+  /** Остановить игру инстанса (кнопка «играть», пока игра идёт). */
+  onStop: (id: string) => void;
   onNew: () => void;
   /** Меню действий с инстансом в точке окна; `toggle` — открыто кнопкой «⋯». */
   onMenu: (id: string, x: number, y: number, toggle?: boolean) => void;
@@ -31,6 +34,7 @@ export function CompactLayout({
   log,
   onSelect,
   onPlay,
+  onStop,
   onNew,
   onMenu,
 }: Props) {
@@ -93,19 +97,14 @@ export function CompactLayout({
                     <InstanceState state={state} />
                   </span>
                   <span className="compact-actions">
-                    <button
-                      type="button"
-                      className="play"
-                      disabled={isBusy(state)}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        play(instance.id);
-                      }}
-                      aria-label={`${t("instances.play")} ${instance.name}`}
-                      title={t("instances.play")}
-                    >
-                      <PlayIcon size={13} />
-                    </button>
+                    <PlayButton
+                      state={state}
+                      onPlay={() => play(instance.id)}
+                      onStop={() => onStop(instance.id)}
+                      iconSize={13}
+                      iconOnly
+                      name={instance.name}
+                    />
                     <MenuButton
                       label={t("instances.menu")}
                       onMenu={(x, y, toggle) => onMenu(instance.id, x, y, toggle)}

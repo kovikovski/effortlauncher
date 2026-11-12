@@ -14,6 +14,8 @@ interface Props {
   log: LogEntry[];
   onSelect: (id: string) => void;
   onPlay: (id: string) => void;
+  /** Остановить игру инстанса (кнопка «играть», пока игра идёт). */
+  onStop: (id: string) => void;
   onNew: () => void;
   /** Меню действий с инстансом в точке окна; `toggle` — открыто кнопкой «⋯». */
   onMenu: (id: string, x: number, y: number, toggle?: boolean) => void;
@@ -27,6 +29,7 @@ export function CardsLayout({
   log,
   onSelect,
   onPlay,
+  onStop,
   onNew,
   onMenu,
 }: Props) {
@@ -41,11 +44,9 @@ export function CardsLayout({
 
   return (
     <section className="page cards-page">
+      {/* «Новый» — плиткой среди сборок, второй кнопки наверху не нужно. */}
       <header className="page-header">
         <h1 className="prompt">{t("instances.title")}</h1>
-        <button type="button" className="button" onClick={onNew}>
-          <PlusIcon size={16} /> {t("instances.new")}
-        </button>
       </header>
 
       <div className="cards-scroll">
@@ -61,6 +62,7 @@ export function CardsLayout({
               selected={instance.id === selected?.id}
               onSelect={() => onSelect(instance.id)}
               onPlay={() => play(instance.id)}
+              onStop={() => onStop(instance.id)}
               onMenu={(x, y, toggle) => onMenu(instance.id, x, y, toggle)}
             />
           ))}

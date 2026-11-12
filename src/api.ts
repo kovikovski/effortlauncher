@@ -224,6 +224,11 @@ export function launchInstance(id: string): Promise<void> {
   return invoke("launch_instance", { id });
 }
 
+/** Просит игру закрыться (мир сохранится); не закрылась за 15 с — процесс завершается. */
+export function stopInstance(id: string): Promise<void> {
+  return invoke("stop_instance", { id });
+}
+
 export type Stage = "java" | "game";
 
 /** Что происходит с запуском. Текста тут нет — его собирает интерфейс на нужном языке. */
@@ -240,6 +245,8 @@ export type Status =
     }
   | { kind: "javaReady"; major: number; path: string }
   | { kind: "started"; memoryMb: number; gameDir: string }
+  /** Игру попросили остановить: сохраняет мир и закрывается. */
+  | { kind: "stopping" }
   /** `code: null` — игру остановили извне. */
   | { kind: "exited"; code: number | null }
   | { kind: "lost"; detail: string };

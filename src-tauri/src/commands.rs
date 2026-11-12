@@ -138,6 +138,13 @@ pub fn stop_visualizer(visualizer: State<'_, Visualizer>, session: u64) {
     visualizer.stop(session);
 }
 
+/// Останавливает игру инстанса: просит её закрыться (мир сохранится), а если не
+/// закрылась — завершает процесс. Не запущен — ничего не делает.
+#[tauri::command]
+pub fn stop_instance(running: State<'_, Running>, id: String) {
+    running.stop(&id);
+}
+
 #[tauri::command]
 pub fn list_instances(store: State<'_, InstanceStore>) -> Result<Vec<Instance>> {
     store.list()

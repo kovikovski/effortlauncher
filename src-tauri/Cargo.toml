@@ -35,6 +35,10 @@ tauri-plugin-opener = "2"
 # Удалённый инстанс уходит в системную корзину, а не стирается: в нём миры игрока.
 trash = "5"
 
+# «Остановить игру» на Linux и macOS: сигнал SIGTERM процессу игры (она сохраняет мир).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 # Что играет в системе (плеер в лаунчере). Linux — MPRIS через D-Bus: zbus написан на чистом
 # Rust, без системной libdbus, и работает поверх того же tokio.
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -43,7 +47,8 @@ zbus = { version = "6", default-features = false, features = ["tokio", "proxy"] 
 # Windows — системные медиасессии (SMTC). Та же версия `windows`, что уже тянет Tauri:
 # второй раз она не собирается. Win32_System_WinRT — чтобы включить WinRT в рабочем потоке.
 # Win32_Media_Audio* и Com — громкость системы и звук для визуализатора (WASAPI loopback);
-# StructuredStorage и Variant нужны для IMMDevice::Activate.
+# StructuredStorage и Variant нужны для IMMDevice::Activate. WindowsAndMessaging и Foundation —
+# «остановить игру»: окнам игры шлётся WM_CLOSE, как от крестика.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
   "Media_Control",
@@ -55,6 +60,8 @@ windows = { version = "0.62", features = [
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
   "Win32_System_Variant",
+  "Win32_Foundation",
+  "Win32_UI_WindowsAndMessaging",
 ] }
 
 [dev-dependencies]

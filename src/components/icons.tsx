@@ -68,6 +68,15 @@ export function PauseIcon(props: Props) {
   );
 }
 
+/** Квадрат — «остановить игру». */
+export function StopIcon(props: Props) {
+  return (
+    <Icon {...props}>
+      <path d="M7 7h10v10H7z" fill="currentColor" stroke="none" />
+    </Icon>
+  );
+}
+
 export function PreviousIcon(props: Props) {
   return (
     <Icon {...props}>

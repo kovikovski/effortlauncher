@@ -20,6 +20,8 @@ export function InstanceState({ state }: { state: RunState }) {
       );
     case "running":
       return <span className="state running">{t("state.running")}</span>;
+    case "stopping":
+      return <span className="state preparing">{t("state.stopping")}</span>;
     case "crashed":
       return <span className="state crashed">{t("state.exitedCode", { code: state.code })}</span>;
   }

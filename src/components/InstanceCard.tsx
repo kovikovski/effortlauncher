@@ -1,9 +1,10 @@
 import type { Instance } from "../api";
 import { useT } from "../i18n";
-import { isBusy, type RunState } from "../runState";
-import { MoreIcon, PlayIcon } from "./icons";
+import type { RunState } from "../runState";
+import { MoreIcon } from "./icons";
 import { InstanceState } from "./InstanceState";
 import { MenuButton, type OpenMenu } from "./InstanceMenu";
+import { PlayButton } from "./PlayButton";
 
 interface Props {
   instance: Instance;
@@ -11,11 +12,20 @@ interface Props {
   selected: boolean;
   onSelect: () => void;
   onPlay: () => void;
+  onStop: () => void;
   onMenu: OpenMenu;
 }
 
 /** Карточка инстанса в виде маленького окна терминала. */
-export function InstanceCard({ instance, state, selected, onSelect, onPlay, onMenu }: Props) {
+export function InstanceCard({
+  instance,
+  state,
+  selected,
+  onSelect,
+  onPlay,
+  onStop,
+  onMenu,
+}: Props) {
   const t = useT();
 
   return (
@@ -50,17 +60,7 @@ export function InstanceCard({ instance, state, selected, onSelect, onPlay, onMe
         </code>
         <InstanceState state={state} />
       </div>
-      <button
-        type="button"
-        className="play"
-        disabled={isBusy(state)}
-        onClick={(event) => {
-          event.stopPropagation();
-          onPlay();
-        }}
-      >
-        <PlayIcon size={14} /> {t("instances.play")}
-      </button>
+      <PlayButton state={state} onPlay={onPlay} onStop={onStop} iconSize={14} />
     </article>
   );
 }

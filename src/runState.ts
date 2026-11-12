@@ -10,6 +10,8 @@ export type RunState =
   /** `download` — текущая загрузка, если она идёт прямо сейчас. */
   | { kind: "preparing"; download: Download | null }
   | { kind: "running" }
+  /** Нажали «остановить»: игра сохраняет мир и закрывается. */
+  | { kind: "stopping" }
   | { kind: "crashed"; code: number };
 
 export function runState(status: Status | undefined): RunState {
@@ -24,6 +26,8 @@ export function runState(status: Status | undefined): RunState {
       return { kind: "preparing", download: status };
     case "started":
       return { kind: "running" };
+    case "stopping":
+      return { kind: "stopping" };
     case "exited":
       // Код 0 — закрыли сами; null — остановили извне: это не падение игры.
       return status.code === null || status.code === 0
@@ -32,9 +36,9 @@ export function runState(status: Status | undefined): RunState {
   }
 }
 
-/** Пока игра готовится или идёт, второй раз её не запустить. */
+/** Пока игра готовится, идёт или закрывается, второй раз её не запустить. */
 export function isBusy(state: RunState): boolean {
-  return state.kind === "preparing" || state.kind === "running";
+  return state.kind === "preparing" || state.kind === "running" || state.kind === "stopping";
 }
 
 /** Полоска в духе терминала: `██████░░░░░░`. */

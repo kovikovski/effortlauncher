@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import type { Instance, Status } from "../api";
 import { useT } from "../i18n";
 import { isBusy, runState } from "../runState";
-import { MoreIcon, PlayIcon, PlusIcon } from "./icons";
+import { MoreIcon, PlusIcon } from "./icons";
 import { MenuButton } from "./InstanceMenu";
 import { InstanceState } from "./InstanceState";
 import { LogDrawer } from "./LogDrawer";
 import type { LogEntry } from "./LogPanel";
+import { PlayButton } from "./PlayButton";
 
 interface Props {
   instances: Instance[];
@@ -15,6 +16,8 @@ interface Props {
   log: LogEntry[];
   onSelect: (id: string) => void;
   onPlay: (id: string) => void;
+  /** Остановить игру инстанса (кнопка «играть», пока игра идёт). */
+  onStop: (id: string) => void;
   onNew: () => void;
   /** Меню действий с инстансом в точке окна; `toggle` — открыто кнопкой «⋯». */
   onMenu: (id: string, x: number, y: number, toggle?: boolean) => void;
@@ -31,6 +34,7 @@ export function FocusLayout({
   log,
   onSelect,
   onPlay,
+  onStop,
   onNew,
   onMenu,
 }: Props) {
@@ -68,11 +72,9 @@ export function FocusLayout({
 
   return (
     <section className="page focus-page">
+      {/* «Новый» — плиткой среди сборок, второй кнопки наверху не нужно. */}
       <header className="page-header">
         <h1 className="prompt">{t("instances.title")}</h1>
-        <button type="button" className="button" onClick={onNew}>
-          <PlusIcon size={16} /> {t("instances.new")}
-        </button>
       </header>
 
       <div className="focus-stage">
@@ -97,14 +99,13 @@ export function FocusLayout({
             </code>
             <InstanceState state={state} />
             <div className="focus-actions">
-              <button
-                type="button"
-                className="play big focus-play"
-                disabled={isBusy(state)}
-                onClick={() => play(selected.id)}
-              >
-                <PlayIcon size={18} /> {t("instances.play")}
-              </button>
+              <PlayButton
+                state={state}
+                onPlay={() => play(selected.id)}
+                onStop={() => onStop(selected.id)}
+                className="big focus-play"
+                iconSize={18}
+              />
               <MenuButton
                 label={t("instances.menu")}
                 onMenu={(x, y, toggle) => onMenu(selected.id, x, y, toggle)}
@@ -118,43 +119,42 @@ export function FocusLayout({
         )}
       </div>
 
-      {instances.length > 0 && (
-        <div className="focus-strip" role="list">
-          {instances.map((instance) => {
-            const tileState = runState(statuses[instance.id]);
-            return (
-              <button
-                key={instance.id}
-                type="button"
-                role="listitem"
-                className={instance.id === selected?.id ? "focus-tile selected" : "focus-tile"}
-                onClick={() => onSelect(instance.id)}
-                onDoubleClick={() => !isBusy(tileState) && play(instance.id)}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  onSelect(instance.id);
-                  onMenu(instance.id, event.clientX, event.clientY);
-                }}
-                title={instance.name}
-              >
-                {/* Точка: играет, готовится, упала (в покое её не видно). */}
-                <span className={`focus-dot ${tileState.kind}`} aria-hidden="true" />
-                <span className="focus-tile-name">{instance.name}</span>
-                <code className="focus-tile-version">{instance.mcVersion}</code>
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            className="focus-tile new"
-            onClick={onNew}
-            aria-label={t("instances.newTitle")}
-            title={t("instances.newTitle")}
-          >
-            <PlusIcon size={18} />
-          </button>
-        </div>
-      )}
+      {/* Лента есть всегда: даже без сборок в ней «+» — создать первую. */}
+      <div className="focus-strip" role="list">
+        {instances.map((instance) => {
+          const tileState = runState(statuses[instance.id]);
+          return (
+            <button
+              key={instance.id}
+              type="button"
+              role="listitem"
+              className={instance.id === selected?.id ? "focus-tile selected" : "focus-tile"}
+              onClick={() => onSelect(instance.id)}
+              onDoubleClick={() => !isBusy(tileState) && play(instance.id)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                onSelect(instance.id);
+                onMenu(instance.id, event.clientX, event.clientY);
+              }}
+              title={instance.name}
+            >
+              {/* Точка: играет, готовится, упала (в покое её не видно). */}
+              <span className={`focus-dot ${tileState.kind}`} aria-hidden="true" />
+              <span className="focus-tile-name">{instance.name}</span>
+              <code className="focus-tile-version">{instance.mcVersion}</code>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          className="focus-tile new"
+          onClick={onNew}
+          aria-label={t("instances.newTitle")}
+          title={t("instances.newTitle")}
+        >
+          <PlusIcon size={18} />
+        </button>
+      </div>
 
       <LogDrawer
         title={selected ? t("log.of", { name: selected.name }) : t("log.title")}

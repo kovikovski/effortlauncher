@@ -16,13 +16,17 @@
 pub mod args;
 pub mod log4j;
 
-use std::collections::HashSet;
+use std::collections::HashMap;
+use std::io;
 use std::path::PathBuf;
 use std::process::Stdio;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use serde::Serialize;
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
+use tokio::process::Child;
+use tokio::sync::Notify;
 
 use crate::auth::Account;
 use crate::error::{AppError, Result};
@@ -43,6 +47,9 @@ pub const STATUS_EVENT: &str = "launch-status";
 /// Столько же по умолчанию даёт официальный лаунчер.
 const DEFAULT_MEMORY_MB: u32 = 2048;
 const PARALLEL_DOWNLOADS: usize = 16;
+/// Сколько ждать, пока игра закроется сама после просьбы «остановить», прежде чем
+/// завершить процесс силой. Сохранение большого мира занимает секунды, не больше.
+const STOP_GRACE: Duration = Duration::from_secs(15);
 
 /// Строка из вывода игры.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -98,7 +105,10 @@ pub enum Status {
         memory_mb: u32,
         game_dir: String,
     },
-    /// Игра закрылась. `code: None` — процесс остановили извне (на Linux — сигналом).
+    /// Игру попросили остановить: она сохраняет мир и закрывается.
+    Stopping,
+    /// Игра закрылась. `code: None` — её остановили: кнопкой в лаунчере или извне
+    /// (на Linux — сигналом).
     Exited {
         code: Option<i32>,
     },
@@ -124,22 +134,41 @@ pub enum Event {
 /// которая живёт дольше, чем вызов `launch`.
 pub type EventSink = Arc<dyn Fn(Event) + Send + Sync>;
 
-/// Инстансы, которые сейчас готовятся к запуску или играют. Один и тот же инстанс
-/// дважды не запускается: две игры в одной папке мешают друг другу (общие настройки,
-/// занятые миры). Клоны смотрят на один и тот же список.
+/// Инстансы, которые сейчас готовятся к запуску или играют, — у каждого свой сигнал
+/// «остановить». Один и тот же инстанс дважды не запускается: две игры в одной папке
+/// мешают друг другу (общие настройки, занятые миры). Клоны смотрят на один и тот же список.
 #[derive(Debug, Clone, Default)]
-pub struct Running(Arc<Mutex<HashSet<String>>>);
+pub struct Running(Arc<Mutex<HashMap<String, Arc<Notify>>>>);
 
 impl Running {
     pub fn claim(&self, instance: &Instance) -> Result<RunningGuard> {
-        let mut ids = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if !ids.insert(instance.id.clone()) {
+        let mut ids = self.lock();
+        if ids.contains_key(&instance.id) {
             return Err(AppError::AlreadyRunning(instance.name.clone()));
         }
+        let stop = Arc::new(Notify::new());
+        ids.insert(instance.id.clone(), Arc::clone(&stop));
         Ok(RunningGuard {
             running: self.clone(),
             id: instance.id.clone(),
+            stop,
         })
+    }
+
+    /// Просит остановить игру инстанса. `false` — он и не запущен. Если игра ещё
+    /// готовится, она остановится сразу, как только запустится.
+    pub fn stop(&self, id: &str) -> bool {
+        match self.lock().get(id) {
+            Some(stop) => {
+                stop.notify_one();
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, Arc<Notify>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -148,15 +177,12 @@ impl Running {
 pub struct RunningGuard {
     running: Running,
     id: String,
+    stop: Arc<Notify>,
 }
 
 impl Drop for RunningGuard {
     fn drop(&mut self) {
-        self.running
-            .0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&self.id);
+        self.running.lock().remove(&self.id);
     }
 }
 
@@ -278,14 +304,21 @@ pub async fn launch(
     let id = instance.id;
     tokio::spawn(async move {
         // Инстанс считается запущенным, пока жива эта задача.
+        let stop = Arc::clone(&guard.stop);
         let _guard = guard;
+        let stopping = || {
+            events(Event::Status(StatusEvent {
+                instance_id: id.clone(),
+                status: Status::Stopping,
+            }))
+        };
         let (_, _, exit) = tokio::join!(
             forward(stdout, LogStream::Stdout, &id, &events),
             forward(stderr, LogStream::Stderr, &id, &events),
-            child.wait(),
+            wait_or_stop(&mut child, &stop, STOP_GRACE, stopping),
         );
         let status = match exit {
-            Ok(exit) => Status::Exited { code: exit.code() },
+            Ok(code) => Status::Exited { code },
             Err(err) => Status::Lost {
                 detail: err.to_string(),
             },
@@ -296,6 +329,64 @@ pub async fn launch(
         }));
     });
     Ok(())
+}
+
+/// Ждёт, пока игра закроется, и возвращает её код выхода. Попросили остановить —
+/// сначала просим игру закрыться по-хорошему (она сохранит мир), а если она не закрылась
+/// за `grace` — завершаем процесс силой. Остановленная нами игра — код `None`.
+async fn wait_or_stop(
+    child: &mut Child,
+    stop: &Notify,
+    grace: Duration,
+    on_stopping: impl Fn(),
+) -> io::Result<Option<i32>> {
+    tokio::select! {
+        exit = child.wait() => return exit.map(|status| status.code()),
+        () = stop.notified() => {}
+    }
+    on_stopping();
+    if let Some(pid) = child.id() {
+        ask_to_close(pid);
+    }
+    if tokio::time::timeout(grace, child.wait()).await.is_err() {
+        child.kill().await?;
+    }
+    Ok(None)
+}
+
+/// Просит игру закрыться, как если бы человек закрыл её окно.
+///
+/// Linux и macOS: сигнал SIGTERM. Java на него выполняет «крюки» завершения, и Minecraft
+/// останавливает встроенный сервер одиночной игры — мир сохраняется.
+#[cfg(unix)]
+fn ask_to_close(pid: u32) {
+    if let Ok(pid) = libc::pid_t::try_from(pid) {
+        // SAFETY: kill только отправляет сигнал процессу по номеру, память не трогает.
+        unsafe { libc::kill(pid, libc::SIGTERM) };
+    }
+}
+
+/// Windows: SIGTERM нет — шлём окнам игры WM_CLOSE, то же, что нажатие на крестик.
+#[cfg(windows)]
+fn ask_to_close(pid: u32) {
+    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_CLOSE,
+    };
+    use windows::core::BOOL;
+
+    /// Вызывается для каждого окна верхнего уровня; `pid` — процесс игры.
+    unsafe extern "system" fn close_if_ours(window: HWND, pid: LPARAM) -> BOOL {
+        let mut owner = 0u32;
+        unsafe { GetWindowThreadProcessId(window, Some(&raw mut owner)) };
+        if owner as isize == pid.0 && unsafe { IsWindowVisible(window) }.as_bool() {
+            let _ = unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+        }
+        // Продолжаем перебор: окон у игры может быть несколько.
+        BOOL::from(true)
+    }
+
+    let _ = unsafe { EnumWindows(Some(close_if_ours), LPARAM(pid as isize)) };
 }
 
 /// Читает вывод игры построчно и отправляет в лог. Строки читаются как байты: на Windows
@@ -494,5 +585,83 @@ last line without newline";
         );
         let exited = serde_json::to_value(Status::Exited { code: None }).unwrap();
         assert_eq!(exited, serde_json::json!({"kind": "exited", "code": null}));
+    }
+
+    #[test]
+    fn stop_reaches_only_a_running_instance() {
+        let running = Running::default();
+        assert!(!running.stop("никто"), "не запущен — останавливать нечего");
+        let guard = running.claim(&instance()).unwrap();
+        assert!(running.stop(&instance().id));
+        drop(guard);
+        assert!(
+            !running.stop(&instance().id),
+            "игра закрылась — отметки нет"
+        );
+    }
+
+    /// Запускает «игру»-скрипт, ждёт, пока она скажет `ready` (иначе сигнал прилетел бы
+    /// раньше, чем скрипт успел его настроить), и останавливает.
+    #[cfg(unix)]
+    async fn stopped(script: &str, grace: Duration) -> (Option<i32>, bool, Duration) {
+        let mut child = tokio::process::Command::new("sh")
+            .args(["-c", &format!("{script}; echo ready; exec sleep 30")])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut ready = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut ready)
+            .await
+            .unwrap();
+        assert_eq!(ready.trim(), "ready");
+        let stop = Notify::new();
+        stop.notify_one();
+        let reported = std::cell::Cell::new(false);
+        let started = std::time::Instant::now();
+        let code = wait_or_stop(&mut child, &stop, grace, || reported.set(true))
+            .await
+            .unwrap();
+        (code, reported.get(), started.elapsed())
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn stopped_game_is_asked_to_close_first() {
+        // Послушная «игра» закрывается от SIGTERM сразу, ждать до конца отсрочки не нужно.
+        let (code, reported, took) = stopped("true", Duration::from_secs(10)).await;
+        assert_eq!(code, None);
+        assert!(reported, "интерфейсу сообщили, что игра закрывается");
+        assert!(took < Duration::from_secs(5), "{took:?}");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn stubborn_game_is_killed_after_the_grace_period() {
+        // Эта «игра» SIGTERM не слушает — после отсрочки процесс завершается силой.
+        let (code, _, took) = stopped("trap '' TERM", Duration::from_millis(300)).await;
+        assert_eq!(code, None);
+        assert!(
+            took >= Duration::from_millis(300) && took < Duration::from_secs(5),
+            "{took:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn game_that_closes_by_itself_keeps_its_code() {
+        #[cfg(unix)]
+        let mut child = tokio::process::Command::new("sh")
+            .args(["-c", "exit 3"])
+            .spawn()
+            .unwrap();
+        #[cfg(windows)]
+        let mut child = tokio::process::Command::new("cmd")
+            .args(["/C", "exit 3"])
+            .spawn()
+            .unwrap();
+        let code = wait_or_stop(&mut child, &Notify::new(), Duration::from_secs(1), || {})
+            .await
+            .unwrap();
+        assert_eq!(code, Some(3));
     }
 }

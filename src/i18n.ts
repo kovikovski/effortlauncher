@@ -34,6 +34,7 @@ const ru = {
   "instances.colVersion": "версия",
   "instances.colState": "состояние",
   "instances.play": "играть",
+  "instances.stop": "остановить",
   "instances.close": "Закрыть",
   "instances.menu": "Действия с инстансом",
   "instances.edit": "изменить",
@@ -52,6 +53,7 @@ const ru = {
   "state.ready": "готов к запуску",
   "state.preparing": "подготовка…",
   "state.running": "игра запущена",
+  "state.stopping": "закрываю игру…",
   "state.exitedCode": "упала с кодом {code}",
 
   "log.title": "лог",
@@ -196,7 +198,8 @@ const ru = {
   "status.started": "Игра запущена · память до {memory} МБ · {dir}",
   "status.exitedOk": "Игра закрылась",
   "status.exitedCode": "Игра завершилась с ошибкой, код {code}",
-  "status.exitedKilled": "Игру остановили извне",
+  "status.stopping": "Закрываю игру — она сохраняет мир",
+  "status.exitedKilled": "Игру остановили",
   "status.lost": "Не удалось дождаться завершения игры: {detail}",
 
   "size.mb": "{value} МБ",
@@ -248,6 +251,7 @@ const en: Record<Key, string> = {
   "instances.colVersion": "version",
   "instances.colState": "state",
   "instances.play": "play",
+  "instances.stop": "stop",
   "instances.close": "Close",
   "instances.menu": "Instance actions",
   "instances.edit": "edit",
@@ -266,6 +270,7 @@ const en: Record<Key, string> = {
   "state.ready": "ready",
   "state.preparing": "preparing…",
   "state.running": "running",
+  "state.stopping": "closing the game…",
   "state.exitedCode": "crashed with code {code}",
 
   "log.title": "log",
@@ -409,7 +414,8 @@ const en: Record<Key, string> = {
   "status.started": "Game started · up to {memory} MB of memory · {dir}",
   "status.exitedOk": "The game was closed",
   "status.exitedCode": "The game exited with an error, code {code}",
-  "status.exitedKilled": "The game was stopped from outside",
+  "status.stopping": "Closing the game — it is saving the world",
+  "status.exitedKilled": "The game was stopped",
   "status.lost": "Lost track of the game process: {detail}",
 
   "size.mb": "{value} MB",
@@ -531,6 +537,8 @@ export function describeStatus(status: Status, t: Translate): string {
       return t("status.javaReady", { major: status.major, path: status.path });
     case "started":
       return t("status.started", { memory: status.memoryMb, dir: status.gameDir });
+    case "stopping":
+      return t("status.stopping");
     case "exited":
       if (status.code === 0) return t("status.exitedOk");
       if (status.code === null) return t("status.exitedKilled");
