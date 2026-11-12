@@ -408,7 +408,7 @@ function App() {
             </div>
           )}
 
-          {appearance.player === "top" && <Player place="top" />}
+          {appearance.showPlayer && appearance.playerPlace === "top" && <Player place="top" />}
 
           <PageStack
             page={page}
@@ -416,10 +416,11 @@ function App() {
             render={renderPage}
           />
 
-          {appearance.player === "bottom" && <Player place="bottom" />}
+          {appearance.showPlayer && appearance.playerPlace === "bottom" && (
+            <Player place="bottom" />
+          )}
         </main>
 
-        {appearance.player === "right" && <Player place="right" />}
 
         {creating && <CreateDialog onClose={() => setCreating(false)} onSubmit={handleCreate} />}
         {editing && (

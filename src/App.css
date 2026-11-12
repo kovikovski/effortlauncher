@@ -1496,8 +1496,8 @@ select,
 }
 
 /* --- Плеер-«остров» ---
-   Сверху и снизу — полоса по центру, справа — колонка с большой обложкой. Форма следует
-   настройке углов: в «острой» теме и остров острый. */
+   Сверху или снизу — полоса по центру. Форма следует настройке углов: в «острой» теме
+   и остров острый. */
 
 .player-dock {
   display: flex;
@@ -1614,46 +1614,4 @@ select,
 
 .player-controls button.main {
   color: var(--accent);
-}
-
-/* Справа — колонкой. Порядок в сетке: страница, плеер, а панель иконок (если она справа) —
-   последней. */
-:root[data-player="right"] .app {
-  grid-template-columns: var(--rail-width) 1fr 260px;
-}
-
-:root[data-player="right"][data-rail="right"] .app {
-  grid-template-columns: 1fr 260px var(--rail-width);
-}
-
-.player-dock.right {
-  order: 1;
-  align-items: flex-start;
-  padding: 18px 14px;
-  background: var(--surface);
-  border-left: 1px solid var(--border);
-}
-
-.player-dock.right .player {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 10px;
-  width: 100%;
-  padding: 10px;
-  background: var(--bg);
-}
-
-.player-dock.right .player.idle {
-  flex-direction: row;
-  align-items: center;
-}
-
-.player-dock.right .player-art {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1;
-}
-
-.player-dock.right .player-controls {
-  justify-content: center;
 }

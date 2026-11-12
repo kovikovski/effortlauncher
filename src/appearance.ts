@@ -20,7 +20,9 @@ export const DEFAULT_APPEARANCE: Appearance = {
   animations: true,
   glow: true,
   cursorBlink: true,
-  player: "bottom",
+  showPlayer: true,
+  playerPlace: "top",
+  visualizer: true,
 };
 
 /** Варианты масштаба. Ползунком неудобно: интерфейс растёт прямо под курсором. */
@@ -43,7 +45,6 @@ export function applyAppearance(appearance: Appearance) {
   root.dataset.animations = appearance.animations ? "on" : "off";
   root.dataset.glow = appearance.glow ? "on" : "off";
   root.dataset.cursorBlink = appearance.cursorBlink ? "on" : "off";
-  root.dataset.player = appearance.player;
 }
 
 export function applyScale(scale: number) {

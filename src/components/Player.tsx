@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { mediaArt, mediaControl, nowPlaying, type MediaControl, type NowPlaying } from "../api";
+import {
+  mediaArt,
+  mediaControl,
+  nowPlaying,
+  type MediaControl,
+  type NowPlaying,
+  type PlayerPlace,
+} from "../api";
 import { useT } from "../i18n";
 import { NextIcon, NoteIcon, PauseIcon, PlayIcon, PreviousIcon } from "./icons";
 
@@ -8,7 +15,6 @@ const POLL_MS = 1000;
 /** Как часто сдвигать полоску прогресса между опросами. */
 const TICK_MS = 500;
 
-export type PlayerPlace = "top" | "bottom" | "right";
 
 /** Последний ответ системы и момент, когда он пришёл: между опросами позиция досчитывается. */
 interface Snapshot {

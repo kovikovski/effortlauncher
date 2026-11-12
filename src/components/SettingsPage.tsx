@@ -6,7 +6,7 @@ import type {
   Font,
   LanguageSetting,
   Layout,
-  PlayerPosition,
+  PlayerPlace,
   RailSide,
   Settings,
 } from "../api";
@@ -304,18 +304,25 @@ export function SettingsPage({
         {tab === "player" && (
           <Card>
             <Row label={t("settings.player")} hint={t("settings.playerHint")}>
-              <Choice<PlayerPosition>
-                label={t("settings.player")}
-                value={appearance.player}
-                options={[
-                  ["off", t("settings.playerOff")],
-                  ["top", t("settings.playerTop")],
-                  ["bottom", t("settings.playerBottom")],
-                  ["right", t("settings.playerRight")],
-                ]}
-                onChange={(player) => setAppearance({ player })}
+              <Check
+                label={t("settings.playerShow")}
+                checked={appearance.showPlayer}
+                onChange={(showPlayer) => setAppearance({ showPlayer })}
               />
             </Row>
+            {appearance.showPlayer && (
+              <Row label={t("settings.playerPlace")} hint={t("settings.playerPlaceHint")}>
+                <Choice<PlayerPlace>
+                  label={t("settings.playerPlace")}
+                  value={appearance.playerPlace}
+                  options={[
+                    ["top", t("settings.playerTop")],
+                    ["bottom", t("settings.playerBottom")],
+                  ]}
+                  onChange={(playerPlace) => setAppearance({ playerPlace })}
+                />
+              </Row>
+            )}
           </Card>
         )}
 

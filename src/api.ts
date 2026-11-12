@@ -37,13 +37,17 @@ export interface Appearance {
   animations: boolean;
   glow: boolean;
   cursorBlink: boolean;
-  player: PlayerPosition;
+  /** Плеер-островок: что играет в системе. */
+  showPlayer: boolean;
+  playerPlace: PlayerPlace;
+  /** Полоски спектра по бокам островка. */
+  visualizer: boolean;
 }
 
 export type Font = "jetbrains" | "iosevka" | "system";
 export type Corners = "sharp" | "rounded";
 export type RailSide = "left" | "right";
-export type PlayerPosition = "off" | "top" | "bottom" | "right";
+export type PlayerPlace = "top" | "bottom";
 
 export function getSettings(): Promise<Settings> {
   return invoke("get_settings");

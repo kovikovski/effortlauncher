@@ -91,8 +91,12 @@ pub struct Appearance {
     pub glow: bool,
     /// Мигающий курсор после заголовков. Выключено — курсор просто стоит.
     pub cursor_blink: bool,
-    /// Где плеер-«остров»: показывает, что играет в системе.
-    pub player: PlayerPosition,
+    /// Плеер-«островок»: что играет в системе, кнопки, громкость.
+    pub show_player: bool,
+    /// С какого края окна растёт островок.
+    pub player_place: PlayerPlace,
+    /// Полоски спектра по бокам островка — «как cava».
+    pub visualizer: bool,
 }
 
 impl Default for Appearance {
@@ -111,7 +115,9 @@ impl Default for Appearance {
             animations: true,
             glow: true,
             cursor_blink: true,
-            player: PlayerPosition::Bottom,
+            show_player: true,
+            player_place: PlayerPlace::Top,
+            visualizer: true,
         }
     }
 }
@@ -137,14 +143,11 @@ pub enum Corners {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum PlayerPosition {
-    /// Плеера нет.
-    Off,
-    Top,
+pub enum PlayerPlace {
+    /// Сверху по центру, как островок в панели.
     #[default]
+    Top,
     Bottom,
-    /// Колонкой справа.
-    Right,
 }
 
 /// С какой стороны окна панель иконок.
@@ -252,10 +255,40 @@ impl SettingsStore {
 
 fn read(path: &Path) -> Result<Settings> {
     match fs::read_to_string(path) {
-        Ok(text) => Ok(serde_json::from_str(&text)?),
+        Ok(text) => {
+            let mut value: serde_json::Value = serde_json::from_str(&text)?;
+            migrate(&mut value);
+            Ok(serde_json::from_value(value)?)
+        }
         // Первый запуск: файла ещё нет.
         Err(err) if err.kind() == ErrorKind::NotFound => Ok(Settings::default()),
         Err(err) => Err(err.into()),
+    }
+}
+
+/// Переводит то, что записали старые версии лаунчера, на нынешние поля — чтобы обновление
+/// не сбрасывало выбор человека.
+///
+/// Плеер раньше был одним полем `player`: `"off"`, `"top"`, `"bottom"` или `"right"` (колонка
+/// справа — её больше нет, такой плеер встаёт на место по умолчанию).
+fn migrate(value: &mut serde_json::Value) {
+    let Some(appearance) = value
+        .get_mut("appearance")
+        .and_then(serde_json::Value::as_object_mut)
+    else {
+        return;
+    };
+    let Some(old) = appearance.remove("player") else {
+        return;
+    };
+    match old.as_str() {
+        Some("off") => {
+            appearance.entry("showPlayer").or_insert(false.into());
+        }
+        Some(place @ ("top" | "bottom")) => {
+            appearance.entry("playerPlace").or_insert(place.into());
+        }
+        _ => {}
     }
 }
 
@@ -328,6 +361,36 @@ mod tests {
     }
 
     #[test]
+    fn old_player_setting_is_carried_over() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("settings.json");
+        let file = |player: &str| {
+            format!(
+                r##"{{"language":"en","appearance":{{"accent":"#f28cb1","backgroundDim":90,"player":"{player}"}}}}"##
+            )
+        };
+        let load = |player: &str| {
+            fs::write(&path, file(player)).unwrap();
+            SettingsStore::load(&path).get()
+        };
+
+        let hidden = load("off");
+        assert!(!hidden.appearance.show_player);
+        // Остальной выбор человека на месте.
+        assert_eq!(hidden.language, Language::En);
+        assert_eq!(hidden.appearance.accent, "#f28cb1");
+        assert_eq!(hidden.appearance.background_dim, 90);
+
+        let bottom = load("bottom");
+        assert!(bottom.appearance.show_player);
+        assert_eq!(bottom.appearance.player_place, PlayerPlace::Bottom);
+
+        let right = load("right");
+        assert!(right.appearance.show_player);
+        assert_eq!(right.appearance.player_place, PlayerPlace::Top);
+    }
+
+    #[test]
     fn bad_choices_are_rejected() {
         let (_tmp, store) = store();
         for accent in ["green", "#12345", "#1234567", "#12345g", "4ee38a#"] {
@@ -394,7 +457,7 @@ mod tests {
                 r##""accent":"#4ee38a","background":null,"backgroundDim":55,"backgroundBlur":0,"##,
                 r##""panelOpacity":78,"font":"jetbrains","scale":100,"corners":"sharp","##,
                 r##""railSide":"left","animations":true,"glow":true,"cursorBlink":true,"##,
-                r##""player":"bottom"}}"##
+                r##""showPlayer":true,"playerPlace":"top","visualizer":true}}"##
             )
         );
     }
@@ -412,7 +475,9 @@ mod tests {
         wanted.appearance.animations = false;
         wanted.appearance.glow = false;
         wanted.appearance.cursor_blink = false;
-        wanted.appearance.player = PlayerPosition::Right;
+        wanted.appearance.show_player = false;
+        wanted.appearance.player_place = PlayerPlace::Bottom;
+        wanted.appearance.visualizer = false;
 
         SettingsStore::load(&path)
             .save_choice(wanted.clone())
