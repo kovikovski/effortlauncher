@@ -1,5 +1,5 @@
-//! Настройки самого лаунчера: язык, раскладка, анимация при запуске и оформление
-//! (акцентный цвет, своя картинка на фоне).
+//! Настройки самого лаунчера: язык, раскладка, анимация при запуске и оформление —
+//! «конструктор»: акцент, своя картинка на фоне, шрифт, масштаб, углы, эффекты.
 //!
 //! Лежат в `<data>/settings.json`. Файла нет или он испорчен — берутся значения по умолчанию:
 //! из-за битых настроек лаунчер не должен переставать открываться.
@@ -19,6 +19,10 @@ use crate::error::{AppError, Result};
 pub const MAX_BACKGROUND_DIM: u8 = 90;
 /// Самое сильное размытие картинки фона, в пикселях.
 pub const MAX_BACKGROUND_BLUR: u8 = 20;
+/// Масштаб интерфейса, проценты.
+pub const SCALE_RANGE: std::ops::RangeInclusive<u8> = 80..=150;
+/// Непрозрачность панелей поверх картинки фона, проценты: ниже 40 текст уже не читается.
+pub const PANEL_OPACITY_RANGE: std::ops::RangeInclusive<u8> = 40..=100;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -74,6 +78,19 @@ pub struct Appearance {
     pub background_dim: u8,
     /// Размытие картинки, пиксели: 0…`MAX_BACKGROUND_BLUR`.
     pub background_blur: u8,
+    /// Непрозрачность панелей поверх картинки фона, проценты (`PANEL_OPACITY_RANGE`).
+    pub panel_opacity: u8,
+    pub font: Font,
+    /// Масштаб всего интерфейса, проценты (`SCALE_RANGE`).
+    pub scale: u8,
+    pub corners: Corners,
+    pub rail_side: RailSide,
+    /// Переходы и появления элементов. Выключено — интерфейс просто переключается.
+    pub animations: bool,
+    /// Свечение вокруг выбранного и кнопок.
+    pub glow: bool,
+    /// Мигающий курсор после заголовков. Выключено — курсор просто стоит.
+    pub cursor_blink: bool,
 }
 
 impl Default for Appearance {
@@ -84,8 +101,44 @@ impl Default for Appearance {
             // Чтобы текст поверх любой картинки читался сразу, без подкручивания.
             background_dim: 55,
             background_blur: 0,
+            panel_opacity: 78,
+            font: Font::Jetbrains,
+            scale: 100,
+            corners: Corners::Sharp,
+            rail_side: RailSide::Left,
+            animations: true,
+            glow: true,
+            cursor_blink: true,
         }
     }
+}
+
+/// Шрифты, вшитые в лаунчер (лицензия OFL), плюс моноширинный шрифт системы.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Font {
+    #[default]
+    Jetbrains,
+    Iosevka,
+    System,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Corners {
+    /// Острые, как в терминале.
+    #[default]
+    Sharp,
+    Rounded,
+}
+
+/// С какой стороны окна панель иконок.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RailSide {
+    #[default]
+    Left,
+    Right,
 }
 
 impl Settings {
@@ -103,6 +156,17 @@ impl Settings {
         {
             return Err(AppError::Invalid(format!(
                 "затемнение фона 0–{MAX_BACKGROUND_DIM}%, размытие 0–{MAX_BACKGROUND_BLUR} px"
+            )));
+        }
+        if !SCALE_RANGE.contains(&appearance.scale)
+            || !PANEL_OPACITY_RANGE.contains(&appearance.panel_opacity)
+        {
+            return Err(AppError::Invalid(format!(
+                "масштаб {}–{}%, непрозрачность панелей {}–{}%",
+                SCALE_RANGE.start(),
+                SCALE_RANGE.end(),
+                PANEL_OPACITY_RANGE.start(),
+                PANEL_OPACITY_RANGE.end()
             )));
         }
         Ok(())
@@ -259,6 +323,14 @@ mod tests {
         let mut too_dark = Settings::default();
         too_dark.appearance.background_dim = MAX_BACKGROUND_DIM + 1;
         assert!(store.save_choice(too_dark).is_err());
+        for scale in [79, 151, 0, 255] {
+            let mut settings = Settings::default();
+            settings.appearance.scale = scale;
+            assert!(store.save_choice(settings).is_err(), "масштаб {scale}");
+        }
+        let mut invisible = Settings::default();
+        invisible.appearance.panel_opacity = 39;
+        assert!(store.save_choice(invisible).is_err());
         assert_eq!(store.get(), Settings::default(), "ничего не записалось");
     }
 
@@ -302,7 +374,32 @@ mod tests {
     fn json_matches_the_frontend_types() {
         assert_eq!(
             serde_json::to_string(&Settings::default()).unwrap(),
-            r##"{"language":"auto","layout":"cards","startupAnimation":true,"appearance":{"accent":"#4ee38a","background":null,"backgroundDim":55,"backgroundBlur":0}}"##
+            concat!(
+                r##"{"language":"auto","layout":"cards","startupAnimation":true,"appearance":{"##,
+                r##""accent":"#4ee38a","background":null,"backgroundDim":55,"backgroundBlur":0,"##,
+                r##""panelOpacity":78,"font":"jetbrains","scale":100,"corners":"sharp","##,
+                r##""railSide":"left","animations":true,"glow":true,"cursorBlink":true}}"##
+            )
         );
+    }
+
+    #[test]
+    fn interface_choices_survive_a_restart() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("settings.json");
+        let mut wanted = Settings::default();
+        wanted.appearance.font = Font::Iosevka;
+        wanted.appearance.scale = 125;
+        wanted.appearance.corners = Corners::Rounded;
+        wanted.appearance.rail_side = RailSide::Right;
+        wanted.appearance.panel_opacity = 40;
+        wanted.appearance.animations = false;
+        wanted.appearance.glow = false;
+        wanted.appearance.cursor_blink = false;
+
+        SettingsStore::load(&path)
+            .save_choice(wanted.clone())
+            .unwrap();
+        assert_eq!(SettingsStore::load(&path).get(), wanted);
     }
 }

@@ -1,16 +1,28 @@
 import type { ReactNode } from "react";
-import type { Appearance, LanguageSetting, Layout, Settings } from "../api";
-import { ACCENT_PRESETS } from "../appearance";
+import type {
+  Appearance,
+  Corners,
+  Font,
+  LanguageSetting,
+  Layout,
+  RailSide,
+  Settings,
+} from "../api";
+import { ACCENT_PRESETS, SCALES } from "../appearance";
 import { useT } from "../i18n";
 
 interface Props {
   settings: Settings;
-  /** Сохраняет сразу: отдельной кнопки «Сохранить» нет. */
-  onChange: (settings: Settings) => void;
+  /**
+   * Меняет настройки и сохраняет: отдельной кнопки «Сохранить» нет. Получает функцию от
+   * самых свежих настроек, а не готовый объект — так быстрые изменения не затирают друг друга.
+   */
+  onChange: (update: (current: Settings) => Settings) => void;
   /** Картинка фона, если выбрана, — для превью. */
   backgroundUrl: string | null;
   onPickBackground: (file: File) => void;
   onClearBackground: () => void;
+  onResetAppearance: () => void;
 }
 
 export function SettingsPage({
@@ -19,11 +31,12 @@ export function SettingsPage({
   backgroundUrl,
   onPickBackground,
   onClearBackground,
+  onResetAppearance,
 }: Props) {
   const t = useT();
   const { appearance } = settings;
   const setAppearance = (patch: Partial<Appearance>) =>
-    onChange({ ...settings, appearance: { ...appearance, ...patch } });
+    onChange((current) => ({ ...current, appearance: { ...current.appearance, ...patch } }));
 
   return (
     <section className="page settings-page">
@@ -45,7 +58,7 @@ export function SettingsPage({
               ["ru", "русский"],
               ["en", "english"],
             ]}
-            onChange={(language) => onChange({ ...settings, language })}
+            onChange={(language) => onChange((current) => ({ ...current, language }))}
           />
         </Row>
 
@@ -57,7 +70,7 @@ export function SettingsPage({
               ["cards", t("settings.layoutCards")],
               ["list", t("settings.layoutList")],
             ]}
-            onChange={(layout) => onChange({ ...settings, layout })}
+            onChange={(layout) => onChange((current) => ({ ...current, layout }))}
           />
         </Row>
 
@@ -66,9 +79,10 @@ export function SettingsPage({
             <input
               type="checkbox"
               checked={settings.startupAnimation}
-              onChange={(event) =>
-                onChange({ ...settings, startupAnimation: event.currentTarget.checked })
-              }
+              onChange={(event) => {
+                const startupAnimation = event.currentTarget.checked;
+                onChange((current) => ({ ...current, startupAnimation }));
+              }}
             />
             {t("settings.startupAnimation")}
           </label>
@@ -142,6 +156,7 @@ export function SettingsPage({
               <Slider
                 label={t("settings.backgroundDim")}
                 value={appearance.backgroundDim}
+                min={0}
                 max={90}
                 unit="%"
                 onChange={(backgroundDim) => setAppearance({ backgroundDim })}
@@ -151,13 +166,100 @@ export function SettingsPage({
               <Slider
                 label={t("settings.backgroundBlur")}
                 value={appearance.backgroundBlur}
+                min={0}
                 max={20}
                 unit="px"
                 onChange={(backgroundBlur) => setAppearance({ backgroundBlur })}
               />
             </Row>
+            <Row label={t("settings.panelOpacity")}>
+              <Slider
+                label={t("settings.panelOpacity")}
+                value={appearance.panelOpacity}
+                min={40}
+                max={100}
+                unit="%"
+                onChange={(panelOpacity) => setAppearance({ panelOpacity })}
+              />
+            </Row>
           </>
         )}
+
+        <h2 className="settings-group"># {t("settings.interface")}</h2>
+
+        <Row label={t("settings.font")}>
+          <Choice<Font>
+            label={t("settings.font")}
+            value={appearance.font}
+            options={[
+              // Названия шрифтов — их же шрифтом: сразу видно, как выглядит.
+              ["jetbrains", "JetBrains Mono"],
+              ["iosevka", "Iosevka"],
+              ["system", t("settings.fontSystem")],
+            ]}
+            optionClass={(font) => `font-sample font-${font}`}
+            onChange={(font) => setAppearance({ font })}
+          />
+        </Row>
+
+        <Row label={t("settings.scale")}>
+          <Choice<string>
+            label={t("settings.scale")}
+            value={String(appearance.scale)}
+            options={SCALES.map((scale) => [String(scale), `${scale}%`])}
+            onChange={(scale) => setAppearance({ scale: Number(scale) })}
+          />
+        </Row>
+
+        <Row label={t("settings.corners")}>
+          <Choice<Corners>
+            label={t("settings.corners")}
+            value={appearance.corners}
+            options={[
+              ["sharp", t("settings.cornersSharp")],
+              ["rounded", t("settings.cornersRounded")],
+            ]}
+            onChange={(corners) => setAppearance({ corners })}
+          />
+        </Row>
+
+        <Row label={t("settings.rail")}>
+          <Choice<RailSide>
+            label={t("settings.rail")}
+            value={appearance.railSide}
+            options={[
+              ["left", t("settings.railLeft")],
+              ["right", t("settings.railRight")],
+            ]}
+            onChange={(railSide) => setAppearance({ railSide })}
+          />
+        </Row>
+
+        <Row label={t("settings.effects")}>
+          <div className="checkboxes">
+            <Check
+              label={t("settings.effectsAnimations")}
+              checked={appearance.animations}
+              onChange={(animations) => setAppearance({ animations })}
+            />
+            <Check
+              label={t("settings.effectsGlow")}
+              checked={appearance.glow}
+              onChange={(glow) => setAppearance({ glow })}
+            />
+            <Check
+              label={t("settings.effectsCursor")}
+              checked={appearance.cursorBlink}
+              onChange={(cursorBlink) => setAppearance({ cursorBlink })}
+            />
+          </div>
+        </Row>
+
+        <div className="settings-footer">
+          <button type="button" className="button" onClick={onResetAppearance}>
+            {t("settings.reset")}
+          </button>
+        </div>
       </div>
     </section>
   );
@@ -176,11 +278,13 @@ interface ChoiceProps<T extends string> {
   label: string;
   value: T;
   options: [T, string][];
+  /** Дополнительный класс для варианта — например, чтобы показать шрифт им самим. */
+  optionClass?: (option: T) => string;
   onChange: (value: T) => void;
 }
 
 /** Выбор одного варианта из нескольких: `● русский  ○ english`. */
-function Choice<T extends string>({ label, value, options, onChange }: ChoiceProps<T>) {
+function Choice<T extends string>({ label, value, options, optionClass, onChange }: ChoiceProps<T>) {
   return (
     <div className="choice" role="radiogroup" aria-label={label}>
       {options.map(([option, text]) => (
@@ -189,7 +293,7 @@ function Choice<T extends string>({ label, value, options, onChange }: ChoicePro
           type="button"
           role="radio"
           aria-checked={option === value}
-          className={option === value ? "choice-option active" : "choice-option"}
+          className={`choice-option ${option === value ? "active" : ""} ${optionClass?.(option) ?? ""}`}
           onClick={() => onChange(option)}
         >
           <span className="mark" aria-hidden="true">
@@ -202,20 +306,42 @@ function Choice<T extends string>({ label, value, options, onChange }: ChoicePro
   );
 }
 
+function Check({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="checkbox">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.currentTarget.checked)}
+      />
+      {label}
+    </label>
+  );
+}
+
 interface SliderProps {
   label: string;
   value: number;
+  min: number;
   max: number;
   unit: string;
   onChange: (value: number) => void;
 }
 
-function Slider({ label, value, max, unit, onChange }: SliderProps) {
+function Slider({ label, value, min, max, unit, onChange }: SliderProps) {
   return (
     <div className="slider">
       <input
         type="range"
-        min={0}
+        min={min}
         max={max}
         value={value}
         aria-label={label}

@@ -1,0 +1,74 @@
+/* Шрифты интерфейса, вшитые в лаунчер. Файлы в src/fonts/ собирает scripts/fonts.sh из
+   пакетов @fontsource; лицензия у обоих шрифтов — OFL 1.1, тексты лежат там же.
+
+   unicode-range: движок берёт файл, только если на экране есть символы из его диапазона.
+   font-display: block — шрифты лежат внутри приложения и грузятся мгновенно, поэтому
+   лучше подождать миг, чем показать кадр системным шрифтом. */
+
+/* JetBrains Mono: латиница и кириллица (диапазоны — как в пакете). */
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("./fonts/jetbrains-mono-latin-400.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: block;
+  src: url("./fonts/jetbrains-mono-latin-700.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("./fonts/jetbrains-mono-cyrillic-400.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: block;
+  src: url("./fonts/jetbrains-mono-cyrillic-700.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+/* Iosevka: латиница, кириллица, знаки и символы — одним файлом на начертание. */
+@font-face {
+  font-family: "Iosevka";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("./fonts/iosevka-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Iosevka";
+  font-style: normal;
+  font-weight: 700;
+  font-display: block;
+  src: url("./fonts/iosevka-700.woff2") format("woff2");
+}
+
+/* Effort Symbols — только «терминальные» символы (рамки, блоки █░▌, ●○▶, ❯✗) из Iosevka.
+   Стоит в списке шрифтов вторым: всё, чего нет в основном шрифте, берётся отсюда,
+   а не из системы, — и выглядит одинаково у всех. */
+@font-face {
+  font-family: "Effort Symbols";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("./fonts/effort-symbols.woff2") format("woff2");
+  unicode-range: U+2190-21FF, U+2500-25FF, U+2700-27BF;
+}

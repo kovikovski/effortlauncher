@@ -15,7 +15,7 @@ import {
   type Settings,
   type Status,
 } from "./api";
-import { accentVariables, useBackgroundUrl } from "./appearance";
+import { DEFAULT_APPEARANCE, applyAppearance, applyScale, useBackgroundUrl } from "./appearance";
 import { CardsLayout } from "./components/CardsLayout";
 import { CreateDialog } from "./components/CreateDialog";
 import { CloseIcon } from "./components/icons";
@@ -37,7 +37,7 @@ const DEFAULT_SETTINGS: Settings = {
   language: "auto",
   layout: "cards",
   startupAnimation: true,
-  appearance: { accent: "#4ee38a", background: null, backgroundDim: 55, backgroundBlur: 0 },
+  appearance: DEFAULT_APPEARANCE,
 };
 
 /** Ползунок шлёт десятки изменений в секунду — на диск пишем, когда его отпустили. */
@@ -50,6 +50,12 @@ function App() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   /** Последние настройки, которые точно записались: к ним откатываемся при ошибке. */
   const savedSettings = useRef<Settings>(DEFAULT_SETTINGS);
+  /**
+   * Самые свежие настройки, в том числе ещё не отрисованные. Изменения применяются к ним,
+   * а не к снимку с прошлой отрисовки: иначе два быстрых изменения подряд (или ползунок,
+   * который шлёт их быстрее, чем React перерисовывает) затирали бы друг друга.
+   */
+  const latestSettings = useRef<Settings>(DEFAULT_SETTINGS);
   const saveTimer = useRef<number | undefined>(undefined);
   /** Что уже загрузилось при старте (успешно или нет) — для заставки. */
   const [loaded, setLoaded] = useState({ settings: false, instances: false });
@@ -78,18 +84,15 @@ function App() {
     document.documentElement.lang = language;
   }, [language]);
 
-  // Акцентный цвет — переменные CSS на корне документа: их видят все стили сразу.
-  useEffect(() => {
-    for (const [name, value] of Object.entries(accentVariables(appearance.accent))) {
-      document.documentElement.style.setProperty(name, value);
-    }
-  }, [appearance.accent]);
+  // Оформление — переменные CSS и атрибуты на корне документа: их видят все стили сразу.
+  useEffect(() => applyAppearance(appearance), [appearance]);
+  useEffect(() => applyScale(appearance.scale), [appearance.scale]);
 
   useEffect(() => {
     getSettings()
       .then((loadedSettings) => {
         savedSettings.current = loadedSettings;
-        setSettings(loadedSettings);
+        showSettings(loadedSettings);
       })
       .catch((err) => setError(asAppError(err)))
       .finally(() => setLoaded((current) => ({ ...current, settings: true })));
@@ -104,8 +107,11 @@ function App() {
 
   // Пока настройки не прочитаны, заставка закрывает окно: иначе при выключенной анимации
   // на долю секунды мелькнул бы интерфейс на языке по умолчанию.
+  // Заставка целиком держится на анимациях: если их выключили — её тоже нет.
   const showSplash =
-    !splashDone && (!loaded.settings || (settings.startupAnimation && !REDUCED_MOTION));
+    !splashDone &&
+    (!loaded.settings ||
+      (settings.startupAnimation && appearance.animations && !REDUCED_MOTION));
   const finishSplash = useCallback(() => setSplashDone(true), []);
   const ready = loaded.settings && loaded.instances;
   const bootLines = [
@@ -165,17 +171,22 @@ function App() {
     };
   }, []);
 
-  /** Показываем выбранное сразу, а записываем чуть позже — одним разом за серию изменений. */
-  function handleSettings(next: Settings) {
+  function showSettings(next: Settings) {
+    latestSettings.current = next;
     setSettings(next);
+  }
+
+  /** Показываем выбранное сразу, а записываем чуть позже — одним разом за серию изменений. */
+  function handleSettings(update: (current: Settings) => Settings) {
+    showSettings(update(latestSettings.current));
     window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
-      saveSettings(next)
+      saveSettings(latestSettings.current)
         .then((saved) => {
           savedSettings.current = saved;
         })
         .catch((err) => {
-          setSettings(savedSettings.current);
+          showSettings(savedSettings.current);
           setError(asAppError(err));
         });
     }, SAVE_DELAY_MS);
@@ -187,10 +198,11 @@ function App() {
       const saved = await change();
       savedSettings.current = saved;
       // Остальное берём из того, что видно на экране: вдруг там ещё не записанный выбор.
-      setSettings((current) => ({
+      const current = latestSettings.current;
+      showSettings({
         ...current,
         appearance: { ...current.appearance, background: saved.appearance.background },
-      }));
+      });
       setError(null);
     } catch (err) {
       setError(asAppError(err));
@@ -279,6 +291,13 @@ function App() {
               backgroundUrl={backgroundUrl}
               onPickBackground={(file) => changeBackground(() => setBackground(file))}
               onClearBackground={() => changeBackground(clearBackground)}
+              onResetAppearance={() =>
+                // Картинку фона не трогаем: для неё есть своя кнопка «убрать».
+                handleSettings((current) => ({
+                  ...current,
+                  appearance: { ...DEFAULT_APPEARANCE, background: current.appearance.background },
+                }))
+              }
             />
           ) : settings.layout === "list" ? (
             <ListLayout {...layoutProps} />

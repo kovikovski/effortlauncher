@@ -27,7 +27,21 @@ export interface Appearance {
   backgroundDim: number;
   /** Размытие картинки, 0–20 px. */
   backgroundBlur: number;
+  /** Непрозрачность панелей поверх картинки фона, 40–100 %. */
+  panelOpacity: number;
+  font: Font;
+  /** Масштаб интерфейса, 80–150 %. */
+  scale: number;
+  corners: Corners;
+  railSide: RailSide;
+  animations: boolean;
+  glow: boolean;
+  cursorBlink: boolean;
 }
+
+export type Font = "jetbrains" | "iosevka" | "system";
+export type Corners = "sharp" | "rounded";
+export type RailSide = "left" | "right";
 
 export function getSettings(): Promise<Settings> {
   return invoke("get_settings");

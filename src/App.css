@@ -20,8 +20,13 @@
      по контрасту в appearance.ts. */
   --on-accent: #0a0a0a;
   --bg-solid: #0a0a0a;
+  /* Остальное переписывает «конструктор» (appearance.ts): прозрачность панелей поверх
+     картинки фона и скругление углов. */
+  --panel-alpha: 0.78;
+  --radius: 0px;
 
-  --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  /* "Effort Symbols" вторым: символы, которых нет в основном шрифте, — из него (fonts.css). */
+  --mono: "JetBrains Mono", "Effort Symbols", ui-monospace, "Cascadia Mono", Consolas, monospace;
 
   color-scheme: dark;
   font-family: var(--mono);
@@ -131,9 +136,9 @@ button:disabled {
 }
 
 .app.has-backdrop {
-  --bg: rgba(10, 10, 10, 0.72);
-  --surface: rgba(17, 17, 17, 0.78);
-  --surface-hover: rgba(30, 30, 30, 0.85);
+  --bg: rgba(10, 10, 10, calc(var(--panel-alpha) - 0.06));
+  --surface: rgba(17, 17, 17, var(--panel-alpha));
+  --surface-hover: rgba(30, 30, 30, calc(var(--panel-alpha) + 0.07));
 }
 
 /* --- Каркас: панель иконок + страница --- */
@@ -1056,4 +1061,95 @@ input[type="range"]::-webkit-slider-thumb {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* --- «Конструктор»: то, что человек выбирает в настройках ---
+   appearance.ts ставит на корень документа атрибуты data-*; здесь — что они меняют. */
+
+/* Шрифт. «Системный» — моноширинный шрифт системы; monospace повторён дважды нарочно:
+   иначе движок уменьшает размер текста, как для голого monospace. */
+:root[data-font="iosevka"] {
+  --mono: "Iosevka", "Effort Symbols", ui-monospace, monospace;
+}
+
+:root[data-font="system"] {
+  --mono: ui-monospace, "Cascadia Mono", Consolas, "Effort Symbols", monospace, monospace;
+}
+
+.font-sample.font-jetbrains {
+  font-family: "JetBrains Mono", monospace;
+}
+
+.font-sample.font-iosevka {
+  font-family: "Iosevka", monospace;
+}
+
+.font-sample.font-system {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace, monospace;
+}
+
+/* Углы: острые (по умолчанию) или скруглённые. */
+:root[data-corners="rounded"] {
+  --radius: 6px;
+}
+
+.button,
+.create-form button,
+.icon-button,
+.play,
+input:not([type="checkbox"]),
+select,
+.toast,
+.card,
+.rail-button,
+.instance,
+.log,
+.dialog,
+.choice-option,
+.swatch,
+.background-preview {
+  border-radius: var(--radius);
+}
+
+/* Панель иконок справа. */
+:root[data-rail="right"] .app {
+  grid-template-columns: 1fr 56px;
+}
+
+:root[data-rail="right"] .rail {
+  order: 2;
+  border-right: none;
+  border-left: 1px solid var(--border);
+}
+
+:root[data-rail="right"] .rail-button.active::before {
+  right: -9px;
+  left: auto;
+}
+
+/* Эффекты по отдельности. */
+:root[data-glow="off"] .card.selected,
+:root[data-glow="off"] .play:hover:not(:disabled) {
+  box-shadow: none;
+}
+
+:root[data-cursor-blink="off"] .page-header .prompt::after {
+  animation: none;
+}
+
+:root[data-animations="off"] *,
+:root[data-animations="off"] *::before,
+:root[data-animations="off"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+.checkboxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.settings-footer {
+  padding-top: 18px;
 }
