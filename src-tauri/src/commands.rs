@@ -7,15 +7,16 @@
 
 use std::sync::Arc;
 
+use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, Emitter, State};
 
 use crate::auth;
-use crate::error::Result;
+use crate::error::{AppError, Result};
 use crate::instances::{Instance, InstanceStore};
 use crate::launch::{self, Event, Running};
 use crate::net;
 use crate::paths::Dirs;
-use crate::settings::{Settings, SettingsStore};
+use crate::settings::{Settings, SettingsStore, background};
 use crate::versions::{self, VersionManifest};
 
 #[tauri::command]
@@ -26,7 +27,55 @@ pub fn get_settings(settings: State<'_, SettingsStore>) -> Settings {
 /// Сохраняет настройки целиком и возвращает то, что записалось.
 #[tauri::command]
 pub fn save_settings(store: State<'_, SettingsStore>, settings: Settings) -> Result<Settings> {
-    store.save(settings)
+    store.save_choice(settings)
+}
+
+/// Своя картинка на фоне. Байты приходят телом запроса как есть, без JSON:
+/// в JS это `invoke("set_background", bytes)`. `async` — чтобы запись картинки
+/// на диск не подвешивала окно.
+#[tauri::command]
+pub async fn set_background(
+    request: Request<'_>,
+    store: State<'_, SettingsStore>,
+    dirs: State<'_, Dirs>,
+) -> Result<Settings> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(AppError::Invalid(
+            "картинка должна прийти байтами".to_string(),
+        ));
+    };
+    let name = background::store(&dirs.backgrounds(), bytes)?;
+    let (settings, previous) = store.set_background(Some(name.clone()))?;
+    if let Some(previous) = previous.filter(|previous| *previous != name) {
+        background::remove(&dirs.backgrounds(), &previous);
+    }
+    Ok(settings)
+}
+
+/// Байты текущей картинки фона — в JS приходят как `ArrayBuffer`.
+#[tauri::command]
+pub async fn get_background(
+    store: State<'_, SettingsStore>,
+    dirs: State<'_, Dirs>,
+) -> Result<Response> {
+    let name = store
+        .get()
+        .appearance
+        .background
+        .ok_or_else(|| AppError::Invalid("картинка фона не выбрана".to_string()))?;
+    Ok(Response::new(background::load(&dirs.backgrounds(), &name)?))
+}
+
+#[tauri::command]
+pub async fn clear_background(
+    store: State<'_, SettingsStore>,
+    dirs: State<'_, Dirs>,
+) -> Result<Settings> {
+    let (settings, previous) = store.set_background(None)?;
+    if let Some(previous) = previous {
+        background::remove(&dirs.backgrounds(), &previous);
+    }
+    Ok(settings)
 }
 
 #[tauri::command]

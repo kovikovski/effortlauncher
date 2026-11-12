@@ -50,6 +50,12 @@ pub enum AppError {
     #[error("не удалось запустить игру: {0}")]
     Launch(String),
 
+    #[error("это не картинка: подойдут PNG, JPEG, WebP и GIF")]
+    NotAnImage,
+
+    #[error("картинка больше {max_mb} МБ")]
+    ImageTooLarge { max_mb: u32 },
+
     #[error(transparent)]
     Tauri(#[from] tauri::Error),
 }
@@ -70,6 +76,8 @@ impl AppError {
             AppError::NotSignedIn => "notSignedIn",
             AppError::AlreadyRunning(_) => "alreadyRunning",
             AppError::Launch(_) => "launch",
+            AppError::NotAnImage => "notAnImage",
+            AppError::ImageTooLarge { .. } => "imageTooLarge",
             AppError::Tauri(_) => "tauri",
         }
     }
@@ -113,6 +121,8 @@ impl Serialize for AppError {
             AppError::Tauri(err) => map.serialize_entry("detail", &err.to_string())?,
             // В отладочной сборке интерфейс подскажет, как запустить игру без входа.
             AppError::NotSignedIn => map.serialize_entry("devBuild", &cfg!(debug_assertions))?,
+            AppError::ImageTooLarge { max_mb } => map.serialize_entry("maxMb", max_mb)?,
+            AppError::NotAnImage => {}
         }
         map.serialize_entry("message", &self.to_string())?;
         map.end()

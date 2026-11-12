@@ -47,6 +47,25 @@ const ru = {
   "settings.layoutList": "список",
   "settings.startup": "запуск",
   "settings.startupAnimation": "анимация логотипа при запуске",
+  "settings.general": "общее",
+  "settings.appearance": "внешний вид",
+  "settings.accent": "акцент",
+  "settings.accentCustom": "свой цвет",
+  "settings.background": "фон",
+  "settings.backgroundPick": "выбрать картинку…",
+  "settings.backgroundRemove": "убрать",
+  "settings.backgroundNone": "без картинки",
+  "settings.backgroundDim": "затемнение",
+  "settings.backgroundBlur": "размытие",
+
+  "accent.green": "зелёный терминал",
+  "accent.red": "красный fsociety",
+  "accent.terracotta": "терракотовый",
+  "accent.amber": "янтарный",
+  "accent.blue": "синий",
+  "accent.purple": "фиолетовый",
+  "accent.pink": "розовый",
+  "accent.white": "белый",
 
   "create.namePlaceholder": "Название (необязательно)",
   "create.nameLabel": "Название инстанса",
@@ -100,6 +119,8 @@ const ru = {
   "error.launch": "Не удалось запустить игру: {detail}",
   "error.tauri": "Внутренняя ошибка: {detail}",
   "error.unknown": "Что-то пошло не так: {detail}",
+  "error.notAnImage": "Это не картинка: подойдут PNG, JPEG, WebP и GIF",
+  "error.imageTooLarge": "Картинка больше {max} МБ — возьми поменьше",
 };
 
 export type Key = keyof typeof ru;
@@ -139,6 +160,25 @@ const en: Record<Key, string> = {
   "settings.layoutList": "list",
   "settings.startup": "startup",
   "settings.startupAnimation": "logo animation on startup",
+  "settings.general": "general",
+  "settings.appearance": "appearance",
+  "settings.accent": "accent",
+  "settings.accentCustom": "custom color",
+  "settings.background": "background",
+  "settings.backgroundPick": "choose image…",
+  "settings.backgroundRemove": "remove",
+  "settings.backgroundNone": "no image",
+  "settings.backgroundDim": "dimming",
+  "settings.backgroundBlur": "blur",
+
+  "accent.green": "terminal green",
+  "accent.red": "fsociety red",
+  "accent.terracotta": "terracotta",
+  "accent.amber": "amber",
+  "accent.blue": "blue",
+  "accent.purple": "purple",
+  "accent.pink": "pink",
+  "accent.white": "white",
 
   "create.namePlaceholder": "Name (optional)",
   "create.nameLabel": "Instance name",
@@ -192,6 +232,8 @@ const en: Record<Key, string> = {
   "error.launch": "Couldn't start the game: {detail}",
   "error.tauri": "Internal error: {detail}",
   "error.unknown": "Something went wrong: {detail}",
+  "error.notAnImage": "That's not an image: PNG, JPEG, WebP and GIF are supported",
+  "error.imageTooLarge": "The image is larger than {max} MB — pick a smaller one",
 };
 
 const dictionaries: Record<Language, Record<Key, string>> = { ru, en };
@@ -236,6 +278,8 @@ const ERROR_KEYS: Partial<Record<string, Key>> = {
   launch: "error.launch",
   tauri: "error.tauri",
   unknown: "error.unknown",
+  notAnImage: "error.notAnImage",
+  imageTooLarge: "error.imageTooLarge",
 };
 
 export function describeError(error: AppError, t: Translate): string {
@@ -249,6 +293,7 @@ export function describeError(error: AppError, t: Translate): string {
     version: error.version ?? "",
     url: error.url ?? "",
     detail: error.detail ?? error.message,
+    max: error.maxMb ?? "",
   });
 }
 

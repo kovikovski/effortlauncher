@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   asAppError,
+  clearBackground,
   createInstance,
   getSettings,
   launchInstance,
@@ -8,11 +9,13 @@ import {
   onLaunchLog,
   onLaunchStatus,
   saveSettings,
+  setBackground,
   type AppError,
   type Instance,
   type Settings,
   type Status,
 } from "./api";
+import { accentVariables, useBackgroundUrl } from "./appearance";
 import { CardsLayout } from "./components/CardsLayout";
 import { CreateDialog } from "./components/CreateDialog";
 import { CloseIcon } from "./components/icons";
@@ -28,13 +31,24 @@ import "./App.css";
 const MAX_LOG_LINES = 2000;
 
 /** Пока настройки не прочитаны (или не читаются) — работаем со значениями по умолчанию. */
-const DEFAULT_SETTINGS: Settings = { language: "auto", layout: "cards", startupAnimation: true };
+const DEFAULT_SETTINGS: Settings = {
+  language: "auto",
+  layout: "cards",
+  startupAnimation: true,
+  appearance: { accent: "#4ee38a", background: null, backgroundDim: 55, backgroundBlur: 0 },
+};
+
+/** Ползунок шлёт десятки изменений в секунду — на диск пишем, когда его отпустили. */
+const SAVE_DELAY_MS = 300;
 
 /** Человек попросил систему поменьше анимаций — заставку не показываем вовсе. */
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function App() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  /** Последние настройки, которые точно записались: к ним откатываемся при ошибке. */
+  const savedSettings = useRef<Settings>(DEFAULT_SETTINGS);
+  const saveTimer = useRef<number | undefined>(undefined);
   /** Что уже загрузилось при старте (успешно или нет) — для заставки. */
   const [loaded, setLoaded] = useState({ settings: false, instances: false });
   const [splashDone, setSplashDone] = useState(false);
@@ -50,6 +64,8 @@ function App() {
 
   const language = resolveLanguage(settings.language);
   const t = useMemo(() => translator(language), [language]);
+  const { appearance } = settings;
+  const backgroundUrl = useBackgroundUrl(appearance.background);
   const selected = instances.find((instance) => instance.id === selectedId) ?? null;
   const selectedLog = useMemo(
     () => log.filter((entry) => entry.instanceId === selectedId),
@@ -60,9 +76,19 @@ function App() {
     document.documentElement.lang = language;
   }, [language]);
 
+  // Акцентный цвет — переменные CSS на корне документа: их видят все стили сразу.
+  useEffect(() => {
+    for (const [name, value] of Object.entries(accentVariables(appearance.accent))) {
+      document.documentElement.style.setProperty(name, value);
+    }
+  }, [appearance.accent]);
+
   useEffect(() => {
     getSettings()
-      .then(setSettings)
+      .then((loadedSettings) => {
+        savedSettings.current = loadedSettings;
+        setSettings(loadedSettings);
+      })
       .catch((err) => setError(asAppError(err)))
       .finally(() => setLoaded((current) => ({ ...current, settings: true })));
     listInstances()
@@ -115,13 +141,34 @@ function App() {
     };
   }, []);
 
-  async function handleSettings(next: Settings) {
-    const previous = settings;
-    setSettings(next); // сразу показываем выбранное, не дожидаясь записи на диск
+  /** Показываем выбранное сразу, а записываем чуть позже — одним разом за серию изменений. */
+  function handleSettings(next: Settings) {
+    setSettings(next);
+    window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => {
+      saveSettings(next)
+        .then((saved) => {
+          savedSettings.current = saved;
+        })
+        .catch((err) => {
+          setSettings(savedSettings.current);
+          setError(asAppError(err));
+        });
+    }, SAVE_DELAY_MS);
+  }
+
+  /** Картинку фона бэкенд меняет сам и возвращает настройки целиком. */
+  async function changeBackground(change: () => Promise<Settings>) {
     try {
-      setSettings(await saveSettings(next));
+      const saved = await change();
+      savedSettings.current = saved;
+      // Остальное берём из того, что видно на экране: вдруг там ещё не записанный выбор.
+      setSettings((current) => ({
+        ...current,
+        appearance: { ...current.appearance, background: saved.appearance.background },
+      }));
+      setError(null);
     } catch (err) {
-      setSettings(previous);
       setError(asAppError(err));
     }
   }
@@ -163,7 +210,23 @@ function App() {
 
   return (
     <I18nContext.Provider value={t}>
-      <div className="app">
+      {backgroundUrl && (
+        // Картинка и затемнение — отдельными слоями под интерфейсом. Размытой картинке
+        // нужен небольшой запас по краям, иначе края становятся полупрозрачными.
+        <>
+          <div
+            className="backdrop"
+            style={{
+              backgroundImage: `url(${backgroundUrl})`,
+              filter: appearance.backgroundBlur ? `blur(${appearance.backgroundBlur}px)` : undefined,
+              transform: appearance.backgroundBlur ? "scale(1.06)" : undefined,
+            }}
+          />
+          <div className="backdrop-dim" style={{ opacity: appearance.backgroundDim / 100 }} />
+        </>
+      )}
+
+      <div className={backgroundUrl ? "app has-backdrop" : "app"}>
         <Rail page={page} onNavigate={setPage} />
 
         <main className="main">
@@ -186,7 +249,13 @@ function App() {
           )}
 
           {page === "settings" ? (
-            <SettingsPage settings={settings} onChange={handleSettings} />
+            <SettingsPage
+              settings={settings}
+              onChange={handleSettings}
+              backgroundUrl={backgroundUrl}
+              onPickBackground={(file) => changeBackground(() => setBackground(file))}
+              onClearBackground={() => changeBackground(clearBackground)}
+            />
           ) : settings.layout === "list" ? (
             <ListLayout {...layoutProps} />
           ) : (

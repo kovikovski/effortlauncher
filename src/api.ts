@@ -15,15 +15,40 @@ export interface Settings {
   language: LanguageSetting;
   layout: Layout;
   startupAnimation: boolean;
+  appearance: Appearance;
+}
+
+export interface Appearance {
+  /** `#rrggbb`. */
+  accent: string;
+  /** Имя файла картинки фона; меняется только через setBackground / clearBackground. */
+  background: string | null;
+  /** Затемнение картинки, 0–90 %. */
+  backgroundDim: number;
+  /** Размытие картинки, 0–20 px. */
+  backgroundBlur: number;
 }
 
 export function getSettings(): Promise<Settings> {
   return invoke("get_settings");
 }
 
-/** Сохраняет настройки целиком, возвращает записанное. */
+/** Сохраняет настройки целиком, возвращает записанное. Картинку фона так не поменять. */
 export function saveSettings(settings: Settings): Promise<Settings> {
   return invoke("save_settings", { settings });
+}
+
+/** Картинка уходит в бэкенд байтами как есть (не JSON) — так быстрее для больших файлов. */
+export async function setBackground(file: File): Promise<Settings> {
+  return invoke("set_background", new Uint8Array(await file.arrayBuffer()));
+}
+
+export function getBackground(): Promise<ArrayBuffer> {
+  return invoke("get_background");
+}
+
+export function clearBackground(): Promise<Settings> {
+  return invoke("clear_background");
 }
 
 // --- Инстансы и версии ---
@@ -134,6 +159,7 @@ export interface AppError {
   url?: string;
   detail?: string;
   devBuild?: boolean;
+  maxMb?: number;
 }
 
 export function asAppError(error: unknown): AppError {

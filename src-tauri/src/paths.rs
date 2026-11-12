@@ -5,7 +5,8 @@
 //!
 //! ```text
 //! <data>/
-//!   settings.json                  настройки самого лаунчера: язык, раскладка
+//!   settings.json                  настройки самого лаунчера: язык, раскладка, оформление
+//!   backgrounds/                   своя картинка на фоне (копия, а не ссылка на оригинал)
 //!   instances/<id>/instance.json   настройки инстанса
 //!   instances/<id>/minecraft/      папка игры: миры, моды, options.txt
 //!   instances/<id>/natives/        распакованные нативные библиотеки (старые версии)
@@ -36,6 +37,10 @@ impl Dirs {
 
     pub fn settings_file(&self) -> PathBuf {
         self.root.join("settings.json")
+    }
+
+    pub fn backgrounds(&self) -> PathBuf {
+        self.root.join("backgrounds")
     }
 
     pub fn meta(&self) -> PathBuf {

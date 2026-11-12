@@ -1,15 +1,29 @@
 import type { ReactNode } from "react";
-import type { LanguageSetting, Layout, Settings } from "../api";
+import type { Appearance, LanguageSetting, Layout, Settings } from "../api";
+import { ACCENT_PRESETS } from "../appearance";
 import { useT } from "../i18n";
 
 interface Props {
   settings: Settings;
   /** Сохраняет сразу: отдельной кнопки «Сохранить» нет. */
   onChange: (settings: Settings) => void;
+  /** Картинка фона, если выбрана, — для превью. */
+  backgroundUrl: string | null;
+  onPickBackground: (file: File) => void;
+  onClearBackground: () => void;
 }
 
-export function SettingsPage({ settings, onChange }: Props) {
+export function SettingsPage({
+  settings,
+  onChange,
+  backgroundUrl,
+  onPickBackground,
+  onClearBackground,
+}: Props) {
   const t = useT();
+  const { appearance } = settings;
+  const setAppearance = (patch: Partial<Appearance>) =>
+    onChange({ ...settings, appearance: { ...appearance, ...patch } });
 
   return (
     <section className="page settings-page">
@@ -18,6 +32,8 @@ export function SettingsPage({ settings, onChange }: Props) {
       </header>
 
       <div className="settings">
+        <h2 className="settings-group"># {t("settings.general")}</h2>
+
         <Row label={t("settings.language")}>
           <Choice<LanguageSetting>
             label={t("settings.language")}
@@ -57,6 +73,91 @@ export function SettingsPage({ settings, onChange }: Props) {
             {t("settings.startupAnimation")}
           </label>
         </Row>
+
+        <h2 className="settings-group"># {t("settings.appearance")}</h2>
+
+        <Row label={t("settings.accent")}>
+          <div className="swatches" role="radiogroup" aria-label={t("settings.accent")}>
+            {ACCENT_PRESETS.map(([color, name]) => (
+              <button
+                key={color}
+                type="button"
+                role="radio"
+                aria-checked={appearance.accent.toLowerCase() === color}
+                aria-label={t(name)}
+                title={t(name)}
+                className="swatch"
+                style={{ background: color }}
+                onClick={() => setAppearance({ accent: color })}
+              />
+            ))}
+            {/* Свой цвет: системная пипетка (GTK на Linux, своя у Windows). */}
+            <label className="swatch custom" title={t("settings.accentCustom")}>
+              <input
+                type="color"
+                value={appearance.accent}
+                aria-label={t("settings.accentCustom")}
+                onChange={(event) => setAppearance({ accent: event.currentTarget.value })}
+              />
+            </label>
+            <code className="accent-code">{appearance.accent}</code>
+          </div>
+        </Row>
+
+        <Row label={t("settings.background")}>
+          <div className="background-control">
+            <div
+              className="background-preview"
+              style={backgroundUrl ? { backgroundImage: `url(${backgroundUrl})` } : undefined}
+            >
+              {!backgroundUrl && t("settings.backgroundNone")}
+            </div>
+            <div className="background-buttons">
+              <label className="button">
+                {t("settings.backgroundPick")}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  hidden
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    // Сбрасываем, чтобы повторный выбор того же файла тоже сработал.
+                    event.currentTarget.value = "";
+                    if (file) onPickBackground(file);
+                  }}
+                />
+              </label>
+              {appearance.background && (
+                <button type="button" className="button" onClick={onClearBackground}>
+                  {t("settings.backgroundRemove")}
+                </button>
+              )}
+            </div>
+          </div>
+        </Row>
+
+        {appearance.background && (
+          <>
+            <Row label={t("settings.backgroundDim")}>
+              <Slider
+                label={t("settings.backgroundDim")}
+                value={appearance.backgroundDim}
+                max={90}
+                unit="%"
+                onChange={(backgroundDim) => setAppearance({ backgroundDim })}
+              />
+            </Row>
+            <Row label={t("settings.backgroundBlur")}>
+              <Slider
+                label={t("settings.backgroundBlur")}
+                value={appearance.backgroundBlur}
+                max={20}
+                unit="px"
+                onChange={(backgroundBlur) => setAppearance({ backgroundBlur })}
+              />
+            </Row>
+          </>
+        )}
       </div>
     </section>
   );
@@ -97,6 +198,33 @@ function Choice<T extends string>({ label, value, options, onChange }: ChoicePro
           {text}
         </button>
       ))}
+    </div>
+  );
+}
+
+interface SliderProps {
+  label: string;
+  value: number;
+  max: number;
+  unit: string;
+  onChange: (value: number) => void;
+}
+
+function Slider({ label, value, max, unit, onChange }: SliderProps) {
+  return (
+    <div className="slider">
+      <input
+        type="range"
+        min={0}
+        max={max}
+        value={value}
+        aria-label={label}
+        onChange={(event) => onChange(Number(event.currentTarget.value))}
+      />
+      <code className="slider-value">
+        {value}
+        {unit}
+      </code>
     </div>
   );
 }

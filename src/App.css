@@ -15,6 +15,11 @@
   --accent-soft: rgba(78, 227, 138, 0.14);
   --danger: #f06c6c;
   --warning: #e5c07b;
+  /* Текст на акцентных кнопках и сплошной фон (заставка) — не меняются вместе с --bg,
+     который поверх картинки фона становится полупрозрачным. --on-accent подбирается
+     по контрасту в appearance.ts. */
+  --on-accent: #0a0a0a;
+  --bg-solid: #0a0a0a;
 
   --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 
@@ -86,7 +91,7 @@ button:disabled {
 }
 
 ::selection {
-  color: var(--bg);
+  color: var(--on-accent);
   background: var(--accent);
 }
 
@@ -104,9 +109,36 @@ button:disabled {
   background: transparent;
 }
 
+/* --- Своя картинка на фоне ---
+   Слои снизу вверх: картинка → затемнение → интерфейс. Поверх картинки панели
+   становятся полупрозрачными, чтобы она просвечивала, но текст оставался читаемым. */
+
+.backdrop,
+.backdrop-dim {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.backdrop {
+  background-position: center;
+  background-size: cover;
+}
+
+.backdrop-dim {
+  background: #000;
+}
+
+.app.has-backdrop {
+  --bg: rgba(10, 10, 10, 0.72);
+  --surface: rgba(17, 17, 17, 0.78);
+  --surface-hover: rgba(30, 30, 30, 0.85);
+}
+
 /* --- Каркас: панель иконок + страница --- */
 
 .app {
+  position: relative;
   display: grid;
   grid-template-columns: 56px 1fr;
   height: 100%;
@@ -263,7 +295,7 @@ button:disabled {
   gap: 6px;
   padding: 6px 14px;
   font-weight: 700;
-  color: var(--bg);
+  color: var(--on-accent);
   background: var(--accent);
   border: 1px solid var(--accent);
   transition:
@@ -443,7 +475,7 @@ select {
 
 .card.selected .play,
 .card .play:hover:not(:disabled) {
-  color: var(--bg);
+  color: var(--on-accent);
   background: var(--accent);
 }
 
@@ -734,8 +766,22 @@ select {
 
 .settings {
   display: flex;
+  flex: 1;
   flex-direction: column;
+  min-height: 0;
   padding: 4px 22px 22px;
+  overflow-y: auto;
+}
+
+/* Заголовок группы — как комментарий в конфиге: «# внешний вид». */
+.settings-group {
+  margin-top: 18px;
+  font-size: 12.5px;
+  color: var(--text-faint);
+}
+
+.settings-group:first-child {
+  margin-top: 0;
 }
 
 .setting {
@@ -780,6 +826,110 @@ select {
   border-color: var(--accent);
 }
 
+/* Образцы акцентного цвета. Выбранный — с рамкой цвета текста вокруг. */
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.swatch {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  outline-offset: 3px;
+}
+
+.swatch[aria-checked="true"] {
+  outline: 1px solid var(--text);
+}
+
+/* «Свой цвет»: системная пипетка спрятана под образцом-радугой. */
+.swatch.custom {
+  overflow: hidden;
+  background: conic-gradient(#f06c6c, #f2c94c, #4ee38a, #5aa9e6, #b48cf2, #f06c6c);
+}
+
+.swatch.custom input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  opacity: 0;
+}
+
+.accent-code {
+  margin-left: 4px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.background-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.background-preview {
+  display: grid;
+  place-items: center;
+  width: 160px;
+  height: 90px;
+  font-size: 12px;
+  color: var(--text-faint);
+  background-color: var(--bg);
+  background-position: center;
+  background-size: cover;
+  border: 1px solid var(--border-strong);
+}
+
+.background-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 360px;
+}
+
+.slider-value {
+  min-width: 4ch;
+  color: var(--text-dim);
+}
+
+/* Ползунок в духе терминала: тонкая линия и квадратная ручка акцентного цвета. */
+input[type="range"] {
+  flex: 1;
+  height: 18px;
+  padding: 0;
+  background: none;
+  border: none;
+  appearance: none;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 2px;
+  background: var(--border-strong);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  margin-top: -5px;
+  background: var(--accent);
+  border: none;
+  appearance: none;
+}
+
 /* --- Заставка при запуске ---
    Порядок: мигает курсор → «e» прорисовывается одной линией → печатается название →
    строки загрузки → заставка гаснет. Время исчезновения (0.35s) — то же, что LEAVE_MS
@@ -791,7 +941,7 @@ select {
   z-index: 100;
   display: grid;
   place-items: center;
-  background: var(--bg);
+  background: var(--bg-solid);
   cursor: default;
   transition:
     opacity 0.35s ease,
