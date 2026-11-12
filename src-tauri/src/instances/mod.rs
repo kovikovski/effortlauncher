@@ -6,12 +6,13 @@
 
 use std::fs;
 use std::io::ErrorKind;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, Result};
+use crate::paths::safe_name;
 
 const INSTANCE_FILE: &str = "instance.json";
 const MAX_FIELD_LEN: usize = 64;
@@ -69,18 +70,22 @@ impl InstanceStore {
     pub fn get(&self, id: &str) -> Result<Instance> {
         // id приходит из интерфейса. Не даём через него вылезти из папки инстансов
         // (`../что-то`, абсолютный путь и т.п.).
-        let mut components = Path::new(id).components();
-        let is_plain_name =
-            matches!(components.next(), Some(Component::Normal(_))) && components.next().is_none();
-        if !is_plain_name {
-            return Err(AppError::InstanceNotFound(id.to_string()));
-        }
-
-        let dir = self.root.join(id);
+        let not_found = || AppError::InstanceNotFound(id.to_string());
+        let dir = self.root.join(safe_name(id).map_err(|_| not_found())?);
         if !dir.join(INSTANCE_FILE).is_file() {
-            return Err(AppError::InstanceNotFound(id.to_string()));
+            return Err(not_found());
         }
         read_instance(&dir)
+    }
+
+    /// Папка игры этого инстанса — то, что у обычного лаунчера называется `.minecraft`.
+    pub fn game_dir(&self, instance: &Instance) -> PathBuf {
+        self.root.join(&instance.id).join("minecraft")
+    }
+
+    /// Куда распаковываются нативные библиотеки перед запуском (нужно старым версиям игры).
+    pub fn natives_dir(&self, instance: &Instance) -> PathBuf {
+        self.root.join(&instance.id).join("natives")
     }
 
     pub fn create(&self, name: &str, mc_version: &str) -> Result<Instance> {

@@ -5,11 +5,15 @@
 //!
 //! Имена аргументов в JS пишутся в camelCase: `mc_version` здесь — это `mcVersion` там.
 
+use std::sync::Arc;
+
 use tauri::{AppHandle, Emitter, State};
 
+use crate::auth;
 use crate::error::Result;
 use crate::instances::{Instance, InstanceStore};
-use crate::launch;
+use crate::launch::{self, Running};
+use crate::paths::Dirs;
 
 #[tauri::command]
 pub fn list_instances(store: State<'_, InstanceStore>) -> Result<Vec<Instance>> {
@@ -25,12 +29,27 @@ pub fn create_instance(
     store.create(&name, &mc_version)
 }
 
+/// `async`: подготовка к первому запуску — это скачивание сотен мегабайт, окно в это время
+/// не должно зависать. Promise в JS завершается, когда игра стартовала, а не когда закрылась.
 #[tauri::command]
-pub fn launch_instance(app: AppHandle, store: State<'_, InstanceStore>, id: String) -> Result<()> {
+pub async fn launch_instance(
+    app: AppHandle,
+    store: State<'_, InstanceStore>,
+    dirs: State<'_, Dirs>,
+    running: State<'_, Running>,
+    id: String,
+) -> Result<()> {
     let instance = store.get(&id)?;
-    launch::launch(&instance, |line| {
+    let request = launch::Request {
+        game_dir: store.game_dir(&instance),
+        natives_dir: store.natives_dir(&instance),
+        account: auth::current_account()?,
+        instance,
+    };
+    let log: launch::LogSink = Arc::new(move |line| {
         if let Err(err) = app.emit(launch::LOG_EVENT, line) {
             eprintln!("не удалось отправить строку лога в окно: {err}");
         }
-    })
+    });
+    launch::launch(&dirs, request, &running, log).await
 }

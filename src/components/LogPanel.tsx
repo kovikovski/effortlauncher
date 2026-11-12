@@ -25,7 +25,11 @@ export function LogPanel({ entries }: Props) {
         <span className="log-empty">Лог пуст. Нажми «Играть».</span>
       ) : (
         entries.map((entry) => (
-          <div key={entry.seq} className={`log-line ${entry.stream}`}>
+          // Префикс `level-`: голое `error` уже занято плашкой ошибки в App.css.
+          <div
+            key={entry.seq}
+            className={`log-line ${entry.stream} ${entry.level ? `level-${entry.level}` : ""}`}
+          >
             {entry.line}
           </div>
         ))

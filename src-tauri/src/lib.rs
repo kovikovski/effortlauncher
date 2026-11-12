@@ -5,6 +5,7 @@ mod error;
 mod instances;
 mod java;
 mod launch;
+mod net;
 mod paths;
 mod versions;
 
@@ -14,10 +15,12 @@ use tauri::Manager;
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
-            // Хранилище инстансов создаётся один раз и лежит в состоянии приложения;
-            // команды получают его через `State<InstanceStore>`.
-            let store = instances::InstanceStore::new(paths::instances_dir(app.handle())?);
-            app.manage(store);
+            // Всё это создаётся один раз и лежит в состоянии приложения;
+            // команды получают его через `State<...>`.
+            let dirs = paths::Dirs::new(app.path().app_data_dir()?);
+            app.manage(instances::InstanceStore::new(dirs.instances()));
+            app.manage(dirs);
+            app.manage(launch::Running::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

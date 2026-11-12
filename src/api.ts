@@ -14,9 +14,14 @@ export interface Instance {
 
 export type LogStream = "launcher" | "stdout" | "stderr";
 
+export type LogLevel = "trace" | "debug" | "info" | "warn" | "error" | "fatal";
+
 export interface LogLine {
   instanceId: string;
   stream: LogStream;
+  /** Уровень из лога игры; null — у строк лаунчера и у тех, где уровень не виден. */
+  level: LogLevel | null;
+  /** Может быть многострочной: сообщение со стеком исключения приходит одним куском. */
   line: string;
 }
 
@@ -28,6 +33,7 @@ export function createInstance(name: string, mcVersion: string): Promise<Instanc
   return invoke("create_instance", { name, mcVersion });
 }
 
+/** Завершается, когда игра стартовала (первый раз — после скачивания), а не когда закрылась. */
 export function launchInstance(id: string): Promise<void> {
   return invoke("launch_instance", { id });
 }

@@ -8,6 +8,7 @@
   --accent: #4f9d69;
   --accent-hover: #5fb37b;
   --danger: #d9685f;
+  --warning: #d9b45f;
 
   color-scheme: dark;
   font-family: Inter, "Segoe UI", system-ui, sans-serif;
@@ -223,6 +224,12 @@ button:disabled {
   color: var(--text-dim);
 }
 
-.log-line.stderr {
+.log-line.stderr,
+.log-line.level-error,
+.log-line.level-fatal {
   color: var(--danger);
+}
+
+.log-line.level-warn {
+  color: var(--warning);
 }
