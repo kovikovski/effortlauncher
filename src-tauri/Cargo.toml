@@ -25,6 +25,8 @@ thiserror = "2"
 # HTTP-клиент. TLS — rustls с системным хранилищем сертификатов (не OpenSSL: бинарник не зависит
 # от версии libssl в дистрибутиве). Криптография — ring: на Windows собирается без NASM и CMake.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "system-proxy", "charset", "gzip"] }
+# Открыть папку в файловом менеджере: xdg-open на Linux, explorer на Windows.
+open = "5"
 # SHA1 — проверка скачанных файлов по хешам из JSON от Mojang.
 sha1 = "0.11"
 # Несколько скачиваний одновременно (buffer_unordered).

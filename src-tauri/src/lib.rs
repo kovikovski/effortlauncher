@@ -32,6 +32,7 @@ pub fn run() {
             commands::update_instance,
             commands::delete_instance,
             commands::launch_instance,
+            commands::open_instance_folder,
             commands::list_versions,
         ])
         .run(tauri::generate_context!())

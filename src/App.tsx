@@ -7,8 +7,11 @@ import {
   listInstances,
   listVersions,
   onLaunchLog,
+  onLaunchProgress,
+  openInstanceFolder,
   updateInstance,
   type Instance,
+  type LaunchProgress,
   type VersionManifest,
 } from "./api";
 import { CreateInstanceForm } from "./components/CreateInstanceForm";
@@ -29,6 +32,7 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   // Пока идёт подготовка к запуску (скачивание файлов), кнопка «Играть» выключена.
   const [launching, setLaunching] = useState(false);
+  const [progress, setProgress] = useState<LaunchProgress | null>(null);
   const nextSeq = useRef(0);
 
   const selected = instances.find((instance) => instance.id === selectedId) ?? null;
@@ -56,6 +60,7 @@ function App() {
     // (в dev-режиме React нарочно запускает эффекты дважды) — отсюда флаг cancelled.
     let cancelled = false;
     let unlisten: (() => void) | undefined;
+    let unlistenProgress: (() => void) | undefined;
 
     onLaunchLog((line) => {
       const entry = { ...line, seq: nextSeq.current++ };
@@ -67,9 +72,17 @@ function App() {
       })
       .catch((err) => setError(errorText(err)));
 
+    onLaunchProgress(setProgress)
+      .then((stop) => {
+        if (cancelled) stop();
+        else unlistenProgress = stop;
+      })
+      .catch((err) => setError(errorText(err)));
+
     return () => {
       cancelled = true;
       unlisten?.();
+      unlistenProgress?.();
     };
   }, []);
 
@@ -115,6 +128,16 @@ function App() {
     }
   }
 
+  async function handleOpenFolder() {
+    if (!selected) return;
+    try {
+      await openInstanceFolder(selected.id);
+      setError(null);
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
   async function handlePlay() {
     if (!selected || launching) return;
     setLaunching(true);
@@ -125,6 +148,7 @@ function App() {
       setError(errorText(err));
     } finally {
       setLaunching(false);
+      setProgress(null);
     }
   }
 
@@ -153,6 +177,7 @@ function App() {
             onRetryVersions={loadVersions}
             launching={launching}
             onPlay={handlePlay}
+            onOpenFolder={handleOpenFolder}
             onUpdate={handleUpdate}
             onDelete={handleDelete}
           />
@@ -166,6 +191,16 @@ function App() {
           <p className="error" role="alert">
             {error}
           </p>
+        )}
+
+        {launching && (
+          <div className="progress">
+            {/* Без value полоса «бегает»: идёт проверка файлов, и сколько качать, ещё не известно. */}
+            <progress value={progress?.done} max={progress?.total} />
+            <span className="subtitle">
+              {progress ? `Скачано ${progress.done} из ${progress.total}` : "Проверяю файлы…"}
+            </span>
+          </div>
         )}
 
         <div className="log-toolbar">

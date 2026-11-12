@@ -67,7 +67,7 @@ impl InstanceStore {
     }
 
     /// Папка существующего инстанса по его id.
-    fn existing_dir(&self, id: &str) -> Result<PathBuf> {
+    pub fn dir(&self, id: &str) -> Result<PathBuf> {
         // id приходит из интерфейса. Не даём через него вылезти из папки инстансов
         // (`../что-то`, абсолютный путь и т.п.).
         let mut components = Path::new(id).components();
@@ -85,13 +85,13 @@ impl InstanceStore {
     }
 
     pub fn get(&self, id: &str) -> Result<Instance> {
-        read_instance(&self.existing_dir(id)?)
+        read_instance(&self.dir(id)?)
     }
 
     /// Меняет название и версию игры. Папка (а значит и id) остаётся прежней:
     /// в ней лежат миры, и переименовывать её ради красоты — лишний риск.
     pub fn update(&self, id: &str, name: &str, mc_version: &str) -> Result<Instance> {
-        let dir = self.existing_dir(id)?;
+        let dir = self.dir(id)?;
         let mut instance = read_instance(&dir)?;
         instance.name = checked_field(name, "название")?.to_string();
         instance.mc_version = checked_field(mc_version, "версия игры")?.to_string();
@@ -102,7 +102,7 @@ impl InstanceStore {
     /// Удаляет инстанс целиком — с мирами, модами и настройками. Вернуть нельзя,
     /// поэтому интерфейс перед этим переспрашивает.
     pub fn delete(&self, id: &str) -> Result<()> {
-        fs::remove_dir_all(self.existing_dir(id)?)?;
+        fs::remove_dir_all(self.dir(id)?)?;
         Ok(())
     }
 

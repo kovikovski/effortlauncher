@@ -22,6 +22,64 @@ use crate::error::{AppError, Result};
 pub struct VersionMeta {
     pub downloads: MetaDownloads,
     pub libraries: Vec<Library>,
+    /// Где лежит индекс ассетов этой версии.
+    #[serde(rename = "assetIndex")]
+    pub asset_index: Option<AssetIndexRef>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct AssetIndexRef {
+    /// Имя индекса, например `17` или `1.16`. Несколько версий игры могут делить один индекс.
+    pub id: String,
+    pub sha1: String,
+    pub url: String,
+}
+
+/// Индекс ассетов: «имя файла, каким его видит игра → хеш и размер».
+///
+/// Ассеты — звуки, музыка, языки, часть текстур. Их тысячи, и лежат они не по именам,
+/// а по хешу содержимого: `objects/ab/ab12…`. Поэтому одинаковые файлы разных версий
+/// хранятся один раз, а имя файла само говорит, каким должно быть его содержимое.
+#[derive(Debug, Clone, Deserialize)]
+pub struct AssetIndex {
+    pub objects: HashMap<String, AssetObject>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct AssetObject {
+    pub hash: String,
+    pub size: u64,
+}
+
+impl AssetIndex {
+    /// Файлы ассетов: откуда качать (`base_url/ab/ab12…`) и куда класть (`objects_dir/ab/ab12…`).
+    pub fn downloads(&self, base_url: &str, objects_dir: &Path) -> Result<Vec<FileDownload>> {
+        let mut files = Vec::new();
+        // Разные имена часто указывают на один и тот же файл.
+        let mut seen = HashSet::new();
+        for (name, object) in &self.objects {
+            let hash = object.hash.as_str();
+            // Хеш становится частью пути и адреса — пропускаем только настоящий SHA1.
+            if hash.len() != 40 || !hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                return Err(AppError::Invalid(format!(
+                    "у ассета {name} недопустимый хеш «{hash}»"
+                )));
+            }
+            if !seen.insert(hash) {
+                continue;
+            }
+            let prefix = &hash[..2];
+            files.push(FileDownload {
+                url: format!("{base_url}/{prefix}/{hash}"),
+                sha1: hash.to_string(),
+                size: object.size,
+                dest: objects_dir.join(prefix).join(hash),
+            });
+        }
+        // У HashMap случайный порядок обхода; сортируем, чтобы список был одинаковым от запуска к запуску.
+        files.sort_by(|a, b| a.dest.cmp(&b.dest));
+        Ok(files)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -375,6 +433,41 @@ mod tests {
         );
         assert_eq!(files[0].sha1, "a1");
         assert_eq!(files[0].size, 10);
+    }
+
+    #[test]
+    fn assets_are_stored_by_hash_and_deduplicated() {
+        let one = "aa".repeat(20);
+        let two = "bb".repeat(20);
+        let index: AssetIndex = serde_json::from_str(&format!(
+            r#"{{"objects": {{
+                "minecraft/sounds/a.ogg": {{"hash": "{one}", "size": 5}},
+                "minecraft/sounds/copy-of-a.ogg": {{"hash": "{one}", "size": 5}},
+                "minecraft/lang/ru_ru.json": {{"hash": "{two}", "size": 7}}
+            }}}}"#
+        ))
+        .unwrap();
+
+        let files = index
+            .downloads("https://example.test", Path::new("objects"))
+            .unwrap();
+
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[0].url, format!("https://example.test/aa/{one}"));
+        assert_eq!(files[0].dest, Path::new("objects").join("aa").join(&one));
+        assert_eq!((files[0].sha1.as_str(), files[0].size), (one.as_str(), 5));
+        assert_eq!(files[1].dest, Path::new("objects").join("bb").join(&two));
+    }
+
+    #[test]
+    fn asset_with_a_bad_hash_is_rejected() {
+        for bad in ["../../evil", "abc", &"zz".repeat(20)] {
+            let index: AssetIndex = serde_json::from_str(&format!(
+                r#"{{"objects": {{"x": {{"hash": "{bad}", "size": 1}}}}}}"#
+            ))
+            .unwrap();
+            assert!(index.downloads("u", Path::new("objects")).is_err(), "{bad}");
+        }
     }
 
     #[test]

@@ -50,12 +50,26 @@ pub async fn launch_instance(
     id: String,
 ) -> Result<()> {
     let instance = store.get(&id)?;
-    launch::launch(&instance, &versions, |line| {
-        if let Err(err) = app.emit(launch::LOG_EVENT, line) {
-            eprintln!("не удалось отправить строку лога в окно: {err}");
-        }
-    })
+    launch::launch(
+        &instance,
+        &versions,
+        |line| {
+            if let Err(err) = app.emit(launch::LOG_EVENT, line) {
+                eprintln!("не удалось отправить строку лога в окно: {err}");
+            }
+        },
+        |progress| {
+            let _ = app.emit(launch::PROGRESS_EVENT, progress);
+        },
+    )
     .await
+}
+
+/// Открывает папку инстанса в файловом менеджере системы (то, что делает двойной клик по папке).
+#[tauri::command]
+pub fn open_instance_folder(store: State<'_, InstanceStore>, id: String) -> Result<()> {
+    open::that_detached(store.dir(&id)?)?;
+    Ok(())
 }
 
 /// `async` — потому что внутри поход в сеть: пока ждём ответ, окно не должно замирать.

@@ -37,6 +37,13 @@ impl FileDownload {
     pub fn is_ready(&self) -> bool {
         matches!(file_sha1(&self.dest), Ok(actual) if actual.eq_ignore_ascii_case(&self.sha1))
     }
+
+    /// Быстрая проверка: файл есть и нужного размера, содержимое не читается.
+    /// Для ассетов: их тысячи, и пересчитывать сотни мегабайт хешей при каждом запуске — долго.
+    /// Скачивание всё равно сверяет SHA1, так что на диск попадает только целый файл.
+    pub fn has_expected_size(&self) -> bool {
+        fs::metadata(&self.dest).is_ok_and(|meta| meta.is_file() && meta.len() == self.size)
+    }
 }
 
 /// Скачивает все файлы, по несколько одновременно. После каждого готового файла

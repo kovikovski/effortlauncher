@@ -40,6 +40,13 @@ export interface VersionManifest {
   versions: VersionEntry[];
 }
 
+/** Ход скачивания файлов игры: готово `done` из `total`. */
+export interface LaunchProgress {
+  instanceId: string;
+  done: number;
+  total: number;
+}
+
 export function listInstances(): Promise<Instance[]> {
   return invoke("list_instances");
 }
@@ -60,6 +67,15 @@ export function deleteInstance(id: string): Promise<void> {
 
 export function launchInstance(id: string): Promise<void> {
   return invoke("launch_instance", { id });
+}
+
+/** Открывает папку инстанса в файловом менеджере. */
+export function openInstanceFolder(id: string): Promise<void> {
+  return invoke("open_instance_folder", { id });
+}
+
+export function onLaunchProgress(handler: (progress: LaunchProgress) => void): Promise<UnlistenFn> {
+  return listen<LaunchProgress>("launch-progress", (event) => handler(event.payload));
 }
 
 /** Список версий Minecraft: из сети, а без сети — последний сохранённый. */

@@ -36,11 +36,30 @@ pub struct LogLine {
     pub line: String,
 }
 
+/// Имя события с ходом скачивания — по нему окно рисует полосу прогресса.
+pub const PROGRESS_EVENT: &str = "launch-progress";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    pub instance_id: String,
+    pub done: usize,
+    pub total: usize,
+}
+
 pub async fn launch(
     instance: &Instance,
     versions: &VersionStore,
     log: impl Fn(LogLine) + Sync,
+    progress: impl Fn(Progress) + Sync,
 ) -> Result<()> {
+    let report = |done: usize, total: usize| {
+        progress(Progress {
+            instance_id: instance.id.clone(),
+            done,
+            total,
+        })
+    };
     let say = |line: String| {
         log(LogLine {
             instance_id: instance.id.clone(),
@@ -55,14 +74,17 @@ pub async fn launch(
     ));
     say("Проверяю файлы игры…".to_string());
 
-    // Файлов бывает больше сотни, поэтому прогресс пишем не на каждый, а на каждые 10%.
+    // Файлов тысячи, поэтому в лог прогресс идёт не на каждый, а на каждые 10%.
+    // Полоса прогресса в окне получает каждое событие.
     let last_tenth = AtomicUsize::new(0);
     let prepared = versions
         .prepare(&instance.mc_version, |event| match event {
             PrepareEvent::Downloading { files, bytes } => {
                 say(format!("Нужно скачать: {files} шт., {}", megabytes(bytes)));
+                report(0, files);
             }
             PrepareEvent::Progress { done, total } => {
+                report(done, total);
                 let tenth = done * 10 / total;
                 if last_tenth.fetch_max(tenth, Ordering::Relaxed) < tenth {
                     say(format!("Скачано {done} из {total}"));
@@ -79,7 +101,10 @@ pub async fn launch(
             prepared.downloaded, prepared.total
         )
     });
-    say("Сам запуск игры ещё впереди: осталось скачать ассеты и подобрать Java.".to_string());
+    say(
+        "Сам запуск игры ещё впереди: осталось подобрать Java и собрать команду запуска."
+            .to_string(),
+    );
     Ok(())
 }
 
@@ -95,6 +120,19 @@ mod tests {
     fn megabytes_are_rounded_to_one_digit() {
         assert_eq!(megabytes(0), "0.0 МБ");
         assert_eq!(megabytes(41_483_720), "39.6 МБ");
+    }
+
+    #[test]
+    fn progress_json_matches_the_frontend_types() {
+        let progress = Progress {
+            instance_id: "мир".to_string(),
+            done: 3,
+            total: 10,
+        };
+        assert_eq!(
+            serde_json::to_string(&progress).unwrap(),
+            r#"{"instanceId":"мир","done":3,"total":10}"#
+        );
     }
 
     #[test]

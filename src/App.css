@@ -182,6 +182,18 @@ button:focus-visible {
   max-width: 320px;
 }
 
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.progress progress {
+  flex: 1;
+  height: 8px;
+  accent-color: var(--accent);
+}
+
 .log-toolbar {
   display: flex;
   align-items: center;

@@ -5,7 +5,7 @@
 //! без сети лаунчер покажет последний удачно скачанный список.
 //!
 //! [`VersionStore::prepare`] докачивает файлы выбранной версии: её JSON, `client.jar`
-//! и библиотеки под текущую ОС. Ассеты и распаковка natives — следующие шаги этапа 2.
+//! библиотеки под текущую ОС и ассеты. Распаковка natives старых версий — отдельный шаг.
 //!
 //! Всё скачанное общее для инстансов: десять инстансов на одной версии не хранят десять
 //! копий игры.
@@ -20,9 +20,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::download::{self, FileDownload};
 use crate::error::{AppError, Result};
-use meta::{Os, VersionMeta, safe_relative_path};
+use meta::{AssetIndex, Os, VersionMeta, safe_relative_path};
 
 pub const MANIFEST_URL: &str = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
+
+/// Отсюда качаются ассеты: `<адрес>/<первые две буквы хеша>/<хеш>`.
+const ASSETS_URL: &str = "https://resources.download.minecraft.net";
 
 const MANIFEST_FILE: &str = "version_manifest_v2.json";
 const MANIFEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -96,6 +99,9 @@ pub struct VersionStore {
     libraries_dir: PathBuf,
     /// `client.jar`: `<data>/versions/<id>/<id>.jar`.
     versions_dir: PathBuf,
+    /// Ассеты: `<data>/assets/indexes/<id>.json` и `<data>/assets/objects/<ab>/<хеш>`.
+    assets_dir: PathBuf,
+    assets_url: String,
     /// Два скачивания сразу (двойной клик по «Играть») писали бы в одни и те же файлы.
     /// Замок пропускает их по очереди; второе увидит, что всё уже на месте.
     prepare_lock: tokio::sync::Mutex<()>,
@@ -112,6 +118,8 @@ impl VersionStore {
             version_meta_dir: meta_dir.join("versions"),
             libraries_dir: data_dir.join("libraries"),
             versions_dir: data_dir.join("versions"),
+            assets_dir: data_dir.join("assets"),
+            assets_url: ASSETS_URL.to_string(),
             prepare_lock: tokio::sync::Mutex::new(()),
         }
     }
@@ -165,11 +173,32 @@ impl VersionStore {
                 .join(safe_relative_path(&format!("{id}.jar"))?),
         }];
         files.extend(meta.library_downloads(&Os::current(), &self.libraries_dir)?);
-        let total = files.len();
 
-        // 3. Качаем только то, чего нет или что повреждено.
-        let missing: Vec<FileDownload> =
+        // 3. Ассеты: сначала их индекс, по нему — список файлов.
+        let mut assets = Vec::new();
+        if let Some(index_ref) = &meta.asset_index {
+            let index_file = FileDownload {
+                url: index_ref.url.clone(),
+                sha1: index_ref.sha1.clone(),
+                size: 0,
+                dest: self
+                    .assets_dir
+                    .join("indexes")
+                    .join(safe_relative_path(&format!("{}.json", index_ref.id))?),
+            };
+            if !index_file.is_ready() {
+                download::download(&self.client, &index_file).await?;
+            }
+            let index: AssetIndex = serde_json::from_str(&fs::read_to_string(&index_file.dest)?)?;
+            assets = index.downloads(&self.assets_url, &self.assets_dir.join("objects"))?;
+        }
+        let total = files.len() + assets.len();
+
+        // 4. Качаем только то, чего нет или что повреждено. Игру и библиотеки сверяем по SHA1,
+        //    ассеты — по размеру (см. `has_expected_size`).
+        let mut missing: Vec<FileDownload> =
             files.into_iter().filter(|file| !file.is_ready()).collect();
+        missing.extend(assets.into_iter().filter(|file| !file.has_expected_size()));
         if !missing.is_empty() {
             on_event(PrepareEvent::Downloading {
                 files: missing.len(),
@@ -389,35 +418,39 @@ mod tests {
         tauri::async_runtime::block_on(future)
     }
 
-    /// Качает с серверов Mojang две настоящие версии целиком (около 100 МБ): последний релиз
-    /// и 1.16.5 — у неё natives ещё в старом формате. Запуск: `cargo test -- --ignored`.
+    /// Качает с серверов Mojang настоящую версию целиком, с ассетами (несколько сотен МБ).
+    /// 1.16.5 — потому что у неё natives ещё в старом формате. Запуск: `cargo test -- --ignored`.
     #[test]
-    #[ignore = "нужна сеть, качает ~100 МБ"]
-    fn real_versions_are_downloaded() {
+    #[ignore = "нужна сеть, качает несколько сотен МБ"]
+    fn real_version_is_downloaded() {
         let dir = tempfile::tempdir().unwrap();
         let store = VersionStore::new(crate::net::client().unwrap(), dir.path());
-        let latest = run(store.manifest()).unwrap().latest.release;
+        let id = "1.16.5";
 
-        for id in [latest.as_str(), "1.16.5"] {
-            let first = run(store.prepare(id, |_| {})).unwrap();
-            let second = run(store.prepare(id, |_| {})).unwrap();
+        let first = run(store.prepare(id, |_| {})).unwrap();
+        let second = run(store.prepare(id, |_| {})).unwrap();
 
-            println!("{id}: файлов {}, скачано {}", first.total, first.downloaded);
-            assert!(first.total > 20);
-            assert!(first.downloaded > 0);
-            assert_eq!(second.total, first.total);
-            assert_eq!(second.downloaded, 0);
-            let jar = dir
-                .path()
-                .join("versions")
-                .join(id)
-                .join(format!("{id}.jar"));
-            assert!(jar.is_file());
-        }
+        println!("{id}: файлов {}, скачано {}", first.total, first.downloaded);
+        assert!(first.total > 1000);
+        assert_eq!(first.downloaded, first.total);
+        assert_eq!((second.total, second.downloaded), (first.total, 0));
+        let jar = dir
+            .path()
+            .join("versions")
+            .join(id)
+            .join(format!("{id}.jar"));
+        assert!(jar.is_file());
+        assert!(
+            dir.path()
+                .join("assets")
+                .join("indexes")
+                .join("1.16.json")
+                .is_file()
+        );
     }
 
-    /// Весь путь `prepare` без интернета: манифест, JSON версии, client.jar и библиотеки
-    /// отдаёт локальный тестовый сервер.
+    /// Весь путь `prepare` без интернета: манифест, JSON версии, client.jar, библиотеки
+    /// и ассеты отдаёт локальный тестовый сервер.
     #[test]
     fn prepare_downloads_what_is_missing_and_only_once() {
         use std::collections::HashMap;
@@ -434,6 +467,20 @@ mod tests {
         let client_jar = b"client jar".to_vec();
         let lib = b"library".to_vec();
         let native = b"native library".to_vec();
+        let sound = b"sound".to_vec();
+        let lang = b"language".to_vec();
+        let (sound_hash, lang_hash) = (sha1_hex(&sound), sha1_hex(&lang));
+        // Два имени на один и тот же файл — скачаться он должен один раз.
+        let asset_index = format!(
+            r#"{{"objects": {{
+                "sounds/a.ogg": {{"hash": "{sound_hash}", "size": {}}},
+                "sounds/same.ogg": {{"hash": "{sound_hash}", "size": {}}},
+                "lang/ru_ru.json": {{"hash": "{lang_hash}", "size": {}}}
+            }}}}"#,
+            sound.len(),
+            sound.len(),
+            lang.len(),
+        );
 
         // Серверов три, по цепочке: адрес сервера известен только после его старта,
         // а JSON версии ссылается на файлы, манифест — на JSON версии.
@@ -441,10 +488,20 @@ mod tests {
             ("/client.jar".to_string(), client_jar.clone()),
             ("/lib.jar".to_string(), lib.clone()),
             ("/native.jar".to_string(), native.clone()),
+            ("/index.json".to_string(), asset_index.clone().into_bytes()),
+            (
+                format!("/assets/{}/{sound_hash}", &sound_hash[..2]),
+                sound.clone(),
+            ),
+            (
+                format!("/assets/{}/{lang_hash}", &lang_hash[..2]),
+                lang.clone(),
+            ),
         ]));
         let base = &files.base;
         let version_json = format!(
             r#"{{
+                "assetIndex": {{"id": "5", "sha1": "{}", "url": "{base}/index.json"}},
                 "downloads": {{"client": {{"sha1": "{}", "size": {}, "url": "{base}/client.jar"}}}},
                 "libraries": [
                     {{"name": "a:lib:1", "downloads": {{"artifact":
@@ -457,6 +514,7 @@ mod tests {
                         {{"path": "a/foreign/1/foreign-1.jar", "sha1": "00", "size": 1, "url": "{base}/foreign.jar"}}}}}}
                 ]
             }}"#,
+            sha1_hex(asset_index.as_bytes()),
             sha1_hex(&client_jar),
             client_jar.len(),
             sha1_hex(&lib),
@@ -484,37 +542,26 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut store = VersionStore::new(crate::net::test_client(), dir.path());
         store.manifest_url = format!("{}/manifest.json", manifest.base);
+        store.assets_url = format!("{base}/assets");
         let events = Mutex::new(Vec::new());
-        let lib_file = dir
-            .path()
-            .join("libraries")
-            .join("a")
-            .join("lib")
-            .join("1")
-            .join("lib-1.jar");
-        let native_file = dir
-            .path()
-            .join("libraries")
-            .join("a")
-            .join("native")
-            .join("1")
-            .join("native-1.jar");
+        let libraries = dir.path().join("libraries").join("a");
+        let lib_file = libraries.join("lib").join("1").join("lib-1.jar");
+        let native_file = libraries.join("native").join("1").join("native-1.jar");
+        let objects = dir.path().join("assets").join("objects");
+        let sound_file = objects.join(&sound_hash[..2]).join(&sound_hash);
 
         let first = run(store.prepare("1.0", |event| events.lock().unwrap().push(event))).unwrap();
 
-        // client.jar + общая библиотека + библиотека для этой ОС; чужая ОС пропущена.
-        assert_eq!((first.total, first.downloaded), (3, 3));
+        // client.jar + общая библиотека + библиотека для этой ОС + два разных ассета;
+        // библиотека для чужой ОС пропущена.
+        assert_eq!((first.total, first.downloaded), (5, 5));
         let jar = dir.path().join("versions").join("1.0").join("1.0.jar");
         assert_eq!(fs::read(jar).unwrap(), client_jar);
         assert_eq!(fs::read(&lib_file).unwrap(), lib);
         assert_eq!(fs::read(&native_file).unwrap(), native);
-        assert!(
-            !dir.path()
-                .join("libraries")
-                .join("a")
-                .join("foreign")
-                .exists()
-        );
+        assert!(!libraries.join("foreign").exists());
+        assert_eq!(fs::read(&sound_file).unwrap(), sound);
+        assert!(objects.join(&lang_hash[..2]).join(&lang_hash).is_file());
         assert!(
             dir.path()
                 .join("meta")
@@ -522,22 +569,32 @@ mod tests {
                 .join("1.0.json")
                 .is_file()
         );
+        assert!(
+            dir.path()
+                .join("assets")
+                .join("indexes")
+                .join("5.json")
+                .is_file()
+        );
         let events = events.into_inner().unwrap();
-        let bytes = (client_jar.len() + lib.len() + native.len()) as u64;
-        assert_eq!(events[0], PrepareEvent::Downloading { files: 3, bytes });
-        assert_eq!(events.len(), 4);
-        assert_eq!(files.hits(), 3);
+        let bytes = (client_jar.len() + lib.len() + native.len() + sound.len() + lang.len()) as u64;
+        assert_eq!(events[0], PrepareEvent::Downloading { files: 5, bytes });
+        assert_eq!(events.len(), 6);
+        // Пять файлов и индекс ассетов.
+        assert_eq!(files.hits(), 6);
 
         // Второй раз всё на месте — к серверу с файлами не ходим вообще.
         let second = run(store.prepare("1.0", |_| {})).unwrap();
-        assert_eq!((second.total, second.downloaded), (3, 0));
-        assert_eq!((files.hits(), meta.hits()), (3, 1));
+        assert_eq!((second.total, second.downloaded), (5, 0));
+        assert_eq!((files.hits(), meta.hits()), (6, 1));
 
-        // Испортили файл на диске — докачивается только он.
+        // Испортили библиотеку и удалили ассет — докачиваются только они.
         fs::write(&lib_file, b"broken").unwrap();
+        fs::remove_file(&sound_file).unwrap();
         let third = run(store.prepare("1.0", |_| {})).unwrap();
-        assert_eq!((third.total, third.downloaded), (3, 1));
+        assert_eq!((third.total, third.downloaded), (5, 2));
         assert_eq!(fs::read(&lib_file).unwrap(), lib);
+        assert_eq!(fs::read(&sound_file).unwrap(), sound);
 
         let err = run(store.prepare("9.9", |_| {})).unwrap_err();
         assert!(matches!(err, AppError::VersionNotFound(_)), "{err}");

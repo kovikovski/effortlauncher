@@ -10,6 +10,7 @@ interface Props {
   /** Идёт подготовка к запуску — в это время инстанс нельзя ни менять, ни удалять. */
   launching: boolean;
   onPlay: () => void;
+  onOpenFolder: () => void;
   /** Обе должны сами показать ошибку и вернуть `false`, если не получилось. */
   onUpdate: (name: string, mcVersion: string) => Promise<boolean>;
   onDelete: () => Promise<boolean>;
@@ -25,6 +26,7 @@ export function InstanceHeader({
   onRetryVersions,
   launching,
   onPlay,
+  onOpenFolder,
   onUpdate,
   onDelete,
 }: Props) {
@@ -119,6 +121,9 @@ export function InstanceHeader({
         <p className="subtitle">Minecraft {instance.mcVersion}</p>
       </div>
       <div className="header-actions">
+        <button type="button" className="btn" onClick={onOpenFolder}>
+          Папка
+        </button>
         <button type="button" className="btn" disabled={launching} onClick={startEdit}>
           Изменить
         </button>
