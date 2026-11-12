@@ -390,6 +390,11 @@ function App() {
         <Rail page={page} onNavigate={setPage} />
 
         <main className="main">
+          {/* Островок — у самого края окна, поэтому раньше ошибок. */}
+          {appearance.showPlayer && appearance.playerPlace === "top" && (
+            <Player place="top" visualizer={appearance.visualizer} />
+          )}
+
           {error && (
             <div className="toast" role="alert">
               <span className="toast-sign" aria-hidden="true">
@@ -408,7 +413,6 @@ function App() {
             </div>
           )}
 
-          {appearance.showPlayer && appearance.playerPlace === "top" && <Player place="top" />}
 
           <PageStack
             page={page}
@@ -417,7 +421,7 @@ function App() {
           />
 
           {appearance.showPlayer && appearance.playerPlace === "bottom" && (
-            <Player place="bottom" />
+            <Player place="bottom" visualizer={appearance.visualizer} />
           )}
         </main>
 

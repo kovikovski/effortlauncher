@@ -866,6 +866,8 @@ select {
 .overlay {
   position: fixed;
   inset: 0;
+  /* Выше плеера-островка (20), ниже контекстного меню (50). */
+  z-index: 40;
   display: grid;
   place-items: center;
   padding: 20px;
@@ -1495,111 +1497,298 @@ select,
   gap: 8px 20px;
 }
 
-/* --- Плеер-«остров» ---
-   Сверху или снизу — полоса по центру. Форма следует настройке углов: в «острой» теме
-   и остров острый. */
+/* --- Плеер-«островок» ---
+   Чёрный островок растёт из края окна — как остров в панели Hyprland у разработчика.
+   Свёрнутый: обложка, название и кнопки в одну строку; наведи мышь — раскроется. По бокам —
+   спектр звука (полоски рисует Player.tsx в canvas). Размеры и кривая — как у того острова:
+   easeOutQuint, 420 мс. Форма следует настройке углов: в «острой» теме островок острый. */
 
-.player-dock {
+.island-dock {
+  --island-height: 34px;
+  --island-width: 330px;
+  --island-full-width: 540px;
+  --island-full-height: 156px;
+  --island-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --island-time: 0.42s;
+  --island-bg: #000;
+  /* 0 в «острой» теме, ~14px в скруглённой. */
+  --island-radius: calc(var(--radius) * 2.4);
+
+  position: relative;
+  z-index: 20;
+  flex-shrink: 0;
+  height: var(--island-height);
+}
+
+/* Ряд: полоски — островок — полоски. Мышь ловят только сам островок. */
+.island-row {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
   display: flex;
+  align-items: flex-start;
   justify-content: center;
-  padding: 8px 22px;
+  gap: 18px;
+  pointer-events: none;
 }
 
-.player-dock.top {
-  padding-top: 14px;
-  padding-bottom: 2px;
+.island-dock.bottom .island-row {
+  top: auto;
+  bottom: 0;
+  align-items: flex-end;
 }
 
-.player-dock.bottom {
-  padding-top: 6px;
-  padding-bottom: 12px;
+/* 16 полосок по 4px через 3px. В узком окне сжимаются: дальние от островка полоски
+   обрезаются, басы у самого островка остаются. */
+.island-bars {
+  flex: 0 1 109px;
+  min-width: 0;
+  height: var(--island-height);
+  color: var(--accent);
 }
 
-.player {
+.island {
+  position: relative;
+  flex-shrink: 0;
+  width: var(--island-width);
+  height: var(--island-height);
+  pointer-events: auto;
+  background: var(--island-bg);
+  border: 1px solid var(--border);
+  border-top: none;
+  border-radius: 0 0 var(--island-radius) var(--island-radius);
+  transition:
+    width var(--island-time) var(--island-ease),
+    height var(--island-time) var(--island-ease),
+    border-radius var(--island-time) var(--island-ease);
+}
+
+.island-dock.bottom .island {
+  border-top: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: var(--island-radius) var(--island-radius) 0 0;
+}
+
+.island-row.expanded .island {
+  --island-radius: calc(var(--radius) * 3.6);
+
+  width: var(--island-full-width);
+  height: var(--island-full-height);
+}
+
+/* «Ушки»: вогнутые углы, которыми островок врастает в край окна. Только в скруглённой
+   теме. Заходят на 1px внутрь — закрывают боковую рамку там, где её продолжает дуга. */
+:root[data-corners="rounded"] .island::before,
+:root[data-corners="rounded"] .island::after {
+  position: absolute;
+  top: 0;
+  width: 13px;
+  height: 12px;
+  content: "";
+}
+
+:root[data-corners="rounded"] .island::before {
+  right: calc(100% - 1px);
+  background: radial-gradient(
+    circle at 0 100%,
+    transparent 11.5px,
+    var(--border) 12px,
+    var(--island-bg) 12.6px
+  );
+}
+
+:root[data-corners="rounded"] .island::after {
+  left: calc(100% - 1px);
+  background: radial-gradient(
+    circle at 100% 100%,
+    transparent 11.5px,
+    var(--border) 12px,
+    var(--island-bg) 12.6px
+  );
+}
+
+:root[data-corners="rounded"] .island-dock.bottom .island::before,
+:root[data-corners="rounded"] .island-dock.bottom .island::after {
+  top: auto;
+  bottom: 0;
+}
+
+:root[data-corners="rounded"] .island-dock.bottom .island::before {
+  background: radial-gradient(
+    circle at 0 0,
+    transparent 11.5px,
+    var(--border) 12px,
+    var(--island-bg) 12.6px
+  );
+}
+
+:root[data-corners="rounded"] .island-dock.bottom .island::after {
+  background: radial-gradient(
+    circle at 100% 0,
+    transparent 11.5px,
+    var(--border) 12px,
+    var(--island-bg) 12.6px
+  );
+}
+
+.island-body {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+/* Свёрнутый вид исчезает сразу, раскрытый проявляется чуть позже начала раскрытия. */
+.island-compact {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: min(560px, 100%);
-  padding: 7px 8px 7px 7px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) * 2);
-}
-
-.player.idle {
-  width: auto;
   gap: 8px;
-  padding: 5px 14px;
-  font-size: 12.5px;
-  color: var(--text-faint);
+  height: calc(var(--island-height) - 1px);
+  padding: 0 6px 0 8px;
+  transition: opacity 0.12s;
 }
 
-.player-art {
+.island-dock.bottom .island-compact {
+  top: auto;
+  bottom: 0;
+}
+
+.island-row.expanded .island-compact {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 0.1s,
+    visibility 0s 0.1s;
+}
+
+.island-full {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  display: grid;
+  grid-template-rows: 84px 1fr;
+  grid-template-columns: 84px 1fr;
+  gap: 12px 16px;
+  width: calc(var(--island-full-width) - 2px);
+  height: calc(var(--island-full-height) - 1px);
+  padding: 14px 18px;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateX(-50%);
+  transition:
+    opacity 0.1s,
+    visibility 0s 0.1s;
+}
+
+.island-dock.bottom .island-full {
+  top: auto;
+  bottom: 0;
+}
+
+.island-row.expanded .island-full {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 0.22s 0.12s;
+}
+
+.island-art {
   display: grid;
   flex-shrink: 0;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 22px;
+  height: 22px;
   color: var(--text-faint);
-  background-color: var(--bg);
+  background-color: var(--surface);
   background-position: center;
   background-size: cover;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: calc(var(--radius) * 0.7);
 }
 
-.player-info {
+.island-art.big {
+  width: 84px;
+  height: 84px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 1.6);
+}
+
+.island-title {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.island-info {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
   min-width: 0;
 }
 
-.player-title,
-.player-artist {
+.island-name,
+.island-artist {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.player-title {
+.island-name {
   font-weight: 700;
 }
 
-.player-artist {
+.island-artist {
   font-size: 12px;
   color: var(--text-dim);
 }
 
-.player-time {
+.island-time {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 3px;
+  margin-top: 8px;
   font-size: 11px;
   color: var(--text-faint);
 }
 
-.player-progress {
+.island-progress {
   flex: 1;
   height: 2px;
   background: var(--border-strong);
 }
 
-.player-progress-bar {
+.island-progress > div {
   height: 100%;
   background: var(--accent);
 }
 
-.player-controls {
+.island-bottom {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.island-buttons {
   display: flex;
   flex-shrink: 0;
   gap: 2px;
 }
 
-.player-controls button {
+.island-buttons button,
+.island-mute {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   color: var(--text-dim);
   background: none;
@@ -1607,11 +1796,39 @@ select,
   border-radius: var(--radius);
 }
 
-.player-controls button:hover {
+.island-full .island-buttons button {
+  width: 34px;
+  height: 34px;
+}
+
+.island-buttons button:hover,
+.island-mute:hover {
   color: var(--text);
   border-color: var(--border-strong);
 }
 
-.player-controls button.main {
+.island-buttons button.main {
   color: var(--accent);
+}
+
+.island-mute.muted {
+  color: var(--text-faint);
+}
+
+.island-volume {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 210px;
+}
+
+.island-volume input[type="range"] {
+  min-width: 0;
+}
+
+.island-volume code {
+  min-width: 4ch;
+  font-size: 12px;
+  color: var(--text-dim);
+  text-align: right;
 }

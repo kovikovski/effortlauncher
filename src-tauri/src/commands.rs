@@ -7,14 +7,15 @@
 
 use std::sync::Arc;
 
-use tauri::ipc::{InvokeBody, Request, Response};
+use tauri::ipc::{Channel, InvokeBody, Request, Response};
 use tauri::{AppHandle, Emitter, State};
 
 use crate::auth;
 use crate::error::{AppError, Result};
 use crate::instances::{Instance, InstanceStore};
 use crate::launch::{self, Event, Running};
-use crate::media::{self, Control, NowPlaying};
+use crate::media::visualizer::Visualizer;
+use crate::media::{self, Control, NowPlaying, Volume};
 use crate::net;
 use crate::paths::Dirs;
 use crate::settings::{Settings, SettingsStore, background};
@@ -96,6 +97,44 @@ pub async fn media_control(control: Control) -> Result<()> {
 pub async fn media_art() -> Result<Response> {
     let art = media::art(&net::http_client()?).await?;
     Ok(Response::new(art.unwrap_or_default()))
+}
+
+/// Громкость системы; `null` — менять её на этой системе нечем.
+#[tauri::command]
+pub async fn get_volume() -> Result<Option<Volume>> {
+    media::volume().await
+}
+
+#[tauri::command]
+pub async fn set_volume(level: f32) -> Result<()> {
+    media::set_volume(level).await
+}
+
+#[tauri::command]
+pub async fn set_muted(muted: bool) -> Result<()> {
+    media::set_muted(muted).await
+}
+
+/// Включает визуализатор: 60 раз в секунду в `on_frame` приходят уровни полосок (0–100,
+/// сначала левый канал). Возвращает номер запуска для `stop_visualizer`.
+#[tauri::command]
+pub async fn start_visualizer(
+    visualizer: State<'_, Visualizer>,
+    on_frame: Channel<Vec<u8>>,
+) -> Result<u64> {
+    let visualizer = visualizer.inner().clone();
+    // Ждём, пока звук системы откроется, — не в потоке окна.
+    tauri::async_runtime::spawn_blocking(move || {
+        // Окно закрыли или перезагрузили — отправка не пройдёт, и визуализатор остановится сам.
+        visualizer.start(move |levels| on_frame.send(levels.to_vec()).is_ok())
+    })
+    .await
+    .map_err(|err| AppError::Media(err.to_string()))?
+}
+
+#[tauri::command]
+pub fn stop_visualizer(visualizer: State<'_, Visualizer>, session: u64) {
+    visualizer.stop(session);
 }
 
 #[tauri::command]

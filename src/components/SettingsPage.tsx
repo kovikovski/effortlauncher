@@ -323,6 +323,15 @@ export function SettingsPage({
                 />
               </Row>
             )}
+            {appearance.showPlayer && (
+              <Row label={t("settings.visualizer")} hint={t("settings.visualizerHint")}>
+                <Check
+                  label={t("settings.visualizerShow")}
+                  checked={appearance.visualizer}
+                  onChange={(visualizer) => setAppearance({ visualizer })}
+                />
+              </Row>
+            )}
           </Card>
         )}
 

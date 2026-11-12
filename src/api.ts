@@ -2,7 +2,7 @@
 // Типы здесь повторяют структуры из src-tauri/src (Settings, Instance, VersionManifest,
 // StatusEvent, LogLine, AppError) — менять их надо парой.
 
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 // --- Настройки лаунчера ---
@@ -99,6 +99,46 @@ export function mediaControl(control: MediaControl): Promise<void> {
 /** Обложка байтами; пустой буфер — обложки нет. */
 export function mediaArt(): Promise<ArrayBuffer> {
   return invoke("media_art");
+}
+
+/** Громкость выхода системы. */
+export interface Volume {
+  /** 0–1. */
+  level: number;
+  muted: boolean;
+}
+
+/** null — менять громкость на этой системе нечем. */
+export function getVolume(): Promise<Volume | null> {
+  return invoke("get_volume");
+}
+
+export function setVolume(level: number): Promise<void> {
+  return invoke("set_volume", { level });
+}
+
+export function setMuted(muted: boolean): Promise<void> {
+  return invoke("set_muted", { muted });
+}
+
+/** Полосок визуализатора на каждую сторону (как `BARS` в media/visualizer.rs). */
+export const VISUALIZER_BARS = 16;
+
+/**
+ * Включает визуализатор: ~60 раз в секунду `onFrame` получает уровни полосок 0–100 —
+ * сначала левый канал (басы первыми), потом правый. Возвращает «выключить».
+ * Данные идут через канал Tauri, а не через события: так дешевле при таком потоке.
+ */
+export async function startVisualizer(onFrame: (levels: number[]) => void): Promise<() => void> {
+  const channel = new Channel<number[]>();
+  channel.onmessage = onFrame;
+  const session = await invoke<number>("start_visualizer", { onFrame: channel });
+  return () => {
+    channel.onmessage = () => {};
+    invoke("stop_visualizer", { session }).catch((err) =>
+      console.error("визуализатор не выключился", err),
+    );
+  };
 }
 
 // --- Инстансы и версии ---

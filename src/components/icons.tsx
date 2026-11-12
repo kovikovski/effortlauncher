@@ -155,6 +155,20 @@ export function StackIcon(props: Props) {
   );
 }
 
+/** Динамик с волнами — громкость; без звука — динамик с крестиком. */
+export function VolumeIcon({ muted, ...props }: Props & { muted: boolean }) {
+  return (
+    <Icon {...props}>
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="none" />
+      {muted ? (
+        <path d="M15.5 9.5l5 5M20.5 9.5l-5 5" />
+      ) : (
+        <path d="M15 9a4 4 0 0 1 0 6M17.5 6.5a7.5 7.5 0 0 1 0 11" strokeLinecap="butt" />
+      )}
+    </Icon>
+  );
+}
+
 export function ChevronIcon({ up, ...props }: Props & { up: boolean }) {
   return (
     <Icon {...props}>

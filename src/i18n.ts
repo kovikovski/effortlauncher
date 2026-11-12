@@ -123,6 +123,9 @@ const ru = {
   "settings.playerShow": "показывать плеер",
   "settings.playerPlace": "место",
   "settings.playerPlaceHint": "у какого края окна живёт островок",
+  "settings.visualizer": "визуализатор",
+  "settings.visualizerShow": "полоски спектра по бокам",
+  "settings.visualizerHint": "как cava: слушает то, что играет в системе, — не микрофон",
   "settings.playerTop": "сверху",
   "settings.playerBottom": "снизу",
 
@@ -131,6 +134,9 @@ const ru = {
   "player.next": "Следующий трек",
   "player.play": "Продолжить",
   "player.pause": "Пауза",
+  "player.volume": "Громкость",
+  "player.mute": "Выключить звук",
+  "player.unmute": "Включить звук",
 
   "accent.green": "зелёный терминал",
   "accent.red": "красный fsociety",
@@ -325,6 +331,9 @@ const en: Record<Key, string> = {
   "settings.playerShow": "show the player",
   "settings.playerPlace": "place",
   "settings.playerPlaceHint": "which edge of the window the island lives at",
+  "settings.visualizer": "visualizer",
+  "settings.visualizerShow": "spectrum bars on the sides",
+  "settings.visualizerHint": "like cava: listens to what the system plays — not the microphone",
   "settings.playerTop": "top",
   "settings.playerBottom": "bottom",
 
@@ -333,6 +342,9 @@ const en: Record<Key, string> = {
   "player.next": "Next track",
   "player.play": "Play",
   "player.pause": "Pause",
+  "player.volume": "Volume",
+  "player.mute": "Mute",
+  "player.unmute": "Unmute",
 
   "accent.green": "terminal green",
   "accent.red": "fsociety red",

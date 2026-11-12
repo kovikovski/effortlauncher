@@ -24,6 +24,7 @@ pub fn run() {
             app.manage(instances::InstanceStore::new(dirs.instances()));
             app.manage(dirs);
             app.manage(launch::Running::default());
+            app.manage(media::visualizer::Visualizer::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -35,6 +36,11 @@ pub fn run() {
             commands::now_playing,
             commands::media_control,
             commands::media_art,
+            commands::get_volume,
+            commands::set_volume,
+            commands::set_muted,
+            commands::start_visualizer,
+            commands::stop_visualizer,
             commands::list_instances,
             commands::list_versions,
             commands::create_instance,
