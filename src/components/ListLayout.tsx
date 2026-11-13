@@ -1,4 +1,4 @@
-import type { Instance, Status } from "../api";
+import { loaderFlag, type Instance, type Status } from "../api";
 import { useT } from "../i18n";
 import { runState } from "../runState";
 import { MoreIcon, PlusIcon } from "./icons";
@@ -67,9 +67,7 @@ export function ListLayout({
             {selected && (
               <p className="subtitle">
                 {t("instances.minecraft", { version: selected.mcVersion })}
-                {selected.loader.kind === "vanilla"
-                  ? ""
-                  : ` · ${selected.loader.kind} ${selected.loader.version}`}{" "}
+                {loaderFlag(selected.loader).replace(" --", " · ")}{" "}
                 ·{" "}
                 <InstanceState state={state} />
               </p>

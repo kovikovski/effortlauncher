@@ -31,6 +31,11 @@ impl Dirs {
         Self { root: root.into() }
     }
 
+    /// Папка данных лаунчера целиком (для `{ROOT}` в установщиках ядер).
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub fn instances(&self) -> PathBuf {
         self.root.join("instances")
     }

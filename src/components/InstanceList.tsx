@@ -1,4 +1,4 @@
-import type { Instance } from "../api";
+import { loaderSuffix, type Instance } from "../api";
 import { useT } from "../i18n";
 
 interface Props {
@@ -33,7 +33,7 @@ export function InstanceList({ instances, selectedId, onSelect, onMenu }: Props)
             <span className="instance-name">{instance.name}</span>
             <span className="instance-version">
               {instance.mcVersion}
-              {instance.loader.kind === "vanilla" ? "" : ` · ${instance.loader.kind}`}
+              {loaderSuffix(instance.loader)}
             </span>
           </button>
         </li>

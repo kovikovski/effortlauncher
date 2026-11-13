@@ -7,18 +7,19 @@ import {
   type Instance,
   type Loader,
   type LoaderVersion,
+  type ModLoaderKind,
   type VersionManifest,
 } from "../api";
 import { describeError, useT, versionLabel, type Key } from "../i18n";
 
-/** Ядра в выборе. Forge и NeoForge — следующим шагом: у них свой установщик. */
+/** Ядра в выборе. Forge — следующим шагом. */
 type LoaderChoice = "vanilla" | "fabric" | "forge" | "neoForge";
 
 const LOADERS: [LoaderChoice, Key, boolean][] = [
   ["vanilla", "create.loaderVanilla", true],
   ["fabric", "create.loaderFabric", true],
   ["forge", "create.loaderForge", false],
-  ["neoForge", "create.loaderNeoForge", false],
+  ["neoForge", "create.loaderNeoForge", true],
 ];
 
 interface Props {
@@ -37,7 +38,7 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
   const [mcVersion, setMcVersion] = useState(initial?.mcVersion ?? "");
   const [loaderKind, setLoaderKind] = useState<LoaderChoice>(initial?.loader.kind ?? "vanilla");
   const [loaderVersion, setLoaderVersion] = useState(
-    initial?.loader.kind === "fabric" ? initial.loader.version : "",
+    initial && initial.loader.kind !== "vanilla" ? initial.loader.version : "",
   );
   const loader = useLoaderVersions(loaderKind, mcVersion, setLoaderVersion);
   const [busy, setBusy] = useState(false);
@@ -70,8 +71,8 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
   const chosenLoader: Loader | null =
     loaderKind === "vanilla"
       ? { kind: "vanilla" }
-      : loaderKind === "fabric" && loaderVersion
-        ? { kind: "fabric", version: loaderVersion }
+      : (loaderKind === "fabric" || loaderKind === "neoForge") && loaderVersion
+        ? { kind: loaderKind, version: loaderVersion }
         : null;
   const visible =
     manifest?.versions.filter((version) => showAll || version.type === "release") ?? [];
@@ -179,7 +180,7 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
         </div>
       </div>
 
-      {loaderKind === "fabric" &&
+      {(loaderKind === "fabric" || loaderKind === "neoForge") &&
         (loader.versions === null ? (
           loader.error ? (
             <p className="form-error">
@@ -231,9 +232,9 @@ function useLoaderVersions(
   useEffect(() => {
     setVersions(null);
     setError(null);
-    if (kind !== "fabric" || !mcVersion) return;
+    if ((kind !== "fabric" && kind !== "neoForge") || !mcVersion) return;
     let cancelled = false;
-    loaderVersions("fabric", mcVersion)
+    loaderVersions(kind satisfies ModLoaderKind, mcVersion)
       .then((list) => {
         if (cancelled) return;
         setVersions(list);

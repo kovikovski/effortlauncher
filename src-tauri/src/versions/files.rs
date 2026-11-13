@@ -58,7 +58,10 @@ pub fn game_files(meta: &VersionMeta, env: &Env, dirs: &Dirs) -> Result<GameFile
             let path = dirs.libraries().join(safe_relative(&artifact.relative)?);
             // В некоторых версиях одна и та же библиотека указана дважды.
             if on_classpath.insert(path.clone()) {
-                files.downloads.push(artifact.download(path.clone()));
+                // Пустая ссылка — файл делает установщик ядра (Forge), качать его неоткуда.
+                if !artifact.url.is_empty() {
+                    files.downloads.push(artifact.download(path.clone()));
+                }
                 files.classpath.push(path);
             }
         }
@@ -95,6 +98,22 @@ pub fn game_files(meta: &VersionMeta, env: &Env, dirs: &Dirs) -> Result<GameFile
     }
 
     Ok(files)
+}
+
+/// Загрузки для списка библиотек без правил ОС и classpath — инструменты установщиков ядер
+/// (NeoForge, Forge). Файлы с пустой ссылкой делает сам установщик — их не качаем.
+pub fn library_downloads(libraries: &[Library], dirs: &Dirs) -> Result<Vec<Download>> {
+    let mut downloads = Vec::new();
+    for library in libraries {
+        let coords = MavenCoords::parse(&library.name)?;
+        if let Some(artifact) = main_artifact(library, &coords)
+            && !artifact.url.is_empty()
+        {
+            let path = dirs.libraries().join(safe_relative(&artifact.relative)?);
+            downloads.push(artifact.download(path));
+        }
+    }
+    Ok(downloads)
 }
 
 /// Файл библиотеки: откуда качать и куда положить относительно папки библиотек.

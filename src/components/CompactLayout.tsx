@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Instance, Status } from "../api";
+import { loaderSuffix, type Instance, type Status } from "../api";
 import { useT } from "../i18n";
 import { isBusy, runState } from "../runState";
 import { MoreIcon, PlusIcon } from "./icons";
@@ -94,7 +94,7 @@ export function CompactLayout({
                   </span>
                   <code className="compact-version">
                     {instance.mcVersion}
-                    {instance.loader.kind === "vanilla" ? "" : ` · ${instance.loader.kind}`}
+                    {loaderSuffix(instance.loader)}
                   </code>
                   <span className="compact-state">
                     <InstanceState state={state} />

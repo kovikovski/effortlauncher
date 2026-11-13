@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { loaderFlag, type Instance, type Status } from "../api";
+import { loaderFlag, loaderSuffix, type Instance, type Status } from "../api";
 import { useT } from "../i18n";
 import { isBusy, runState } from "../runState";
 import { MoreIcon, PlusIcon } from "./icons";
@@ -144,7 +144,7 @@ export function FocusLayout({
               <span className="focus-tile-name">{instance.name}</span>
               <code className="focus-tile-version">
                 {instance.mcVersion}
-                {instance.loader.kind === "vanilla" ? "" : ` · ${instance.loader.kind}`}
+                {loaderSuffix(instance.loader)}
               </code>
             </button>
           );

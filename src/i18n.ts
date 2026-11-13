@@ -237,6 +237,7 @@ const ru = {
   "status.exitedOk": "Игра закрылась",
   "status.exitedCode": "Игра завершилась с ошибкой, код {code}",
   "status.stopping": "Закрываю игру — она сохраняет мир",
+  "status.installingLoader": "Устанавливаю ядро: шаг {step} из {total} (только в первый раз)",
   "status.exitedKilled": "Игру остановили",
   "status.lost": "Не удалось дождаться завершения игры: {detail}",
 
@@ -497,6 +498,7 @@ const en: Record<Key, string> = {
   "status.exitedOk": "The game was closed",
   "status.exitedCode": "The game exited with an error, code {code}",
   "status.stopping": "Closing the game — it is saving the world",
+  "status.installingLoader": "Installing the loader: step {step} of {total} (first time only)",
   "status.exitedKilled": "The game was stopped",
   "status.lost": "Lost track of the game process: {detail}",
 
@@ -628,6 +630,8 @@ export function describeStatus(status: Status, t: Translate): string {
       return t(`status.progress.${status.stage}`, { percent: percentOf(status) });
     case "javaReady":
       return t("status.javaReady", { major: status.major, path: status.path });
+    case "installingLoader":
+      return t("status.installingLoader", { step: status.step, total: status.total });
     case "started":
       return t("status.started", { memory: status.memoryMb, dir: status.gameDir });
     case "stopping":

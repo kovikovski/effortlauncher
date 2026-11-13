@@ -175,8 +175,19 @@ export interface Instance {
   loader: Loader;
 }
 
-/** Ядро (загрузчик модов). Forge и NeoForge — дальше. */
-export type Loader = { kind: "vanilla" } | { kind: "fabric"; version: string };
+/** Ядро (загрузчик модов). Forge — дальше. */
+export type Loader =
+  | { kind: "vanilla" }
+  | { kind: "fabric"; version: string }
+  | { kind: "neoForge"; version: string };
+
+/** Ядра со списком версий. */
+export type ModLoaderKind = Exclude<Loader["kind"], "vanilla">;
+
+/** Как ядро называть в интерфейсе: «fabric», «neoforge». */
+export function loaderName(kind: ModLoaderKind): string {
+  return kind === "neoForge" ? "neoforge" : kind;
+}
 
 /** Версия ядра в списке выбора. */
 export interface LoaderVersion {
@@ -186,13 +197,18 @@ export interface LoaderVersion {
 }
 
 /** Версии ядра для версии игры, от новых к старым; пусто — ядро её не поддерживает. */
-export function loaderVersions(kind: "fabric", mcVersion: string): Promise<LoaderVersion[]> {
+export function loaderVersions(kind: ModLoaderKind, mcVersion: string): Promise<LoaderVersion[]> {
   return invoke("loader_versions", { kind, mcVersion });
 }
 
 /** « --fabric 0.16.14» для «командной строки» на карточке; у ваниллы — пусто. */
 export function loaderFlag(loader: Loader): string {
-  return loader.kind === "vanilla" ? "" : ` --${loader.kind} ${loader.version}`;
+  return loader.kind === "vanilla" ? "" : ` --${loaderName(loader.kind)} ${loader.version}`;
+}
+
+/** « · fabric» после версии игры в списках; у ваниллы — пусто. */
+export function loaderSuffix(loader: Loader): string {
+  return loader.kind === "vanilla" ? "" : ` · ${loaderName(loader.kind)}`;
 }
 
 export type VersionType = "release" | "snapshot" | "old_beta" | "old_alpha";
@@ -326,6 +342,8 @@ export type Status =
       totalBytes: number;
     }
   | { kind: "javaReady"; major: number; path: string }
+  /** Ядро (NeoForge) готовит игру своими процессорами. */
+  | { kind: "installingLoader"; step: number; total: number }
   | { kind: "started"; memoryMb: number; gameDir: string }
   /** Игру попросили остановить: сохраняет мир и закрывается. */
   | { kind: "stopping" }

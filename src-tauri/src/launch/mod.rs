@@ -105,6 +105,11 @@ pub enum Status {
         memory_mb: u32,
         game_dir: String,
     },
+    /// Ядро (NeoForge) готовит игру своими процессорами — шаг из всех; один раз.
+    InstallingLoader {
+        step: usize,
+        total: usize,
+    },
     /// Игру попросили остановить: она сохраняет мир и закрывается.
     Stopping,
     /// Игра закрылась. `code: None` — её остановили: кнопкой в лаунчере или извне
@@ -281,6 +286,19 @@ pub async fn launch(
         downloads,
         PARALLEL_DOWNLOADS,
         progress(Stage::Game, &report),
+    )
+    .await?;
+
+    // NeoForge готовит игру своими процессорами — после загрузок (им нужны client.jar и
+    // Java) и один раз: дальше стоит отметка.
+    versions::loader::install(
+        &client,
+        dirs,
+        &instance.loader,
+        &instance.mc_version,
+        &java,
+        &dirs.client_jar(&meta.id)?,
+        |step, total| report(Status::InstallingLoader { step, total }),
     )
     .await?;
 

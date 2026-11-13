@@ -42,6 +42,8 @@ pub enum Loader {
     Vanilla,
     /// Fabric — лёгкий загрузчик модов; `version` — версия загрузчика (`0.16.14`).
     Fabric { version: String },
+    /// NeoForge — `version` вида `21.1.77`.
+    NeoForge { version: String },
 }
 
 impl Loader {
@@ -49,7 +51,9 @@ impl Loader {
     fn checked(self) -> Result<Self> {
         match &self {
             Loader::Vanilla => {}
-            Loader::Fabric { version } => crate::versions::loader::check_version(version)?,
+            Loader::Fabric { version } | Loader::NeoForge { version } => {
+                crate::versions::loader::check_version(version)?
+            }
         }
         Ok(self)
     }

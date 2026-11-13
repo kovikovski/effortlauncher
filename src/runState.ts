@@ -21,6 +21,7 @@ export function runState(status: Status | undefined): RunState {
       return { kind: "idle" };
     case "preparing":
     case "javaReady":
+    case "installingLoader":
       return { kind: "preparing", download: null };
     case "downloading":
       return { kind: "preparing", download: status };

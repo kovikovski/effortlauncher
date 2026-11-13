@@ -285,7 +285,7 @@ pub fn sha1_hex(bytes: &[u8]) -> String {
     hex(&Sha1::digest(bytes))
 }
 
-async fn file_sha1(path: &Path) -> Result<String> {
+pub(crate) async fn file_sha1(path: &Path) -> Result<String> {
     let path = path.to_path_buf();
     // Хеширование большого файла — долгая синхронная работа; уводим её с потоков,
     // которые обслуживают сеть.

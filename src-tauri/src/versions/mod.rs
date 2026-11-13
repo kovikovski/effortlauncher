@@ -6,6 +6,7 @@
 
 pub mod files;
 pub mod installed;
+pub mod installer;
 pub mod loader;
 pub mod meta;
 pub mod rules;
