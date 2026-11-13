@@ -3,7 +3,7 @@ import { useT } from "../i18n";
 import { CopyIcon, EditIcon, FolderIcon, TrashIcon } from "./icons";
 
 /** Что можно сделать с инстансом из меню. */
-export type InstanceAction = "edit" | "duplicate" | "folder" | "delete";
+export type InstanceAction = "edit" | "duplicate" | "folder" | "mods" | "delete";
 
 /** Куда и для какого инстанса открыто меню. Координаты — точка клика, в CSS-пикселях окна. */
 export interface MenuAnchor {
@@ -91,6 +91,7 @@ export function InstanceMenu({ anchor, busy, onAction, onClose }: Props) {
       {item("edit", <EditIcon size={15} />, t("instances.edit"), busy)}
       {item("duplicate", <CopyIcon size={15} />, t("instances.duplicate"), busy)}
       {item("folder", <FolderIcon size={15} />, t("instances.openFolder"))}
+      {item("mods", <FolderIcon size={15} />, t("instances.openMods"))}
       <hr className="menu-separator" />
       {item("delete", <TrashIcon size={15} />, t("instances.delete"), busy)}
     </div>

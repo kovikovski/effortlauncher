@@ -29,6 +29,16 @@ pub struct Instance {
     pub created_at: u64,
 }
 
+/// Какую папку инстанса открыть.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Folder {
+    /// Папка игры — то, что у обычного лаунчера `.minecraft`: миры, настройки, скриншоты.
+    Game,
+    /// Моды: `mods` в папке игры — туда их кладут Fabric, Forge и NeoForge.
+    Mods,
+}
+
 #[derive(Debug, Clone)]
 pub struct InstanceStore {
     root: PathBuf,
@@ -92,6 +102,15 @@ impl InstanceStore {
     /// Папка инстанса целиком: `instance.json`, игра, natives.
     pub fn dir(&self, instance: &Instance) -> PathBuf {
         self.root.join(&instance.id)
+    }
+
+    /// Папка, которую человек открывает из меню инстанса.
+    pub fn folder(&self, instance: &Instance, folder: Folder) -> PathBuf {
+        let game = self.game_dir(instance);
+        match folder {
+            Folder::Game => game,
+            Folder::Mods => game.join("mods"),
+        }
     }
 
     pub fn create(&self, name: &str, mc_version: &str) -> Result<Instance> {
@@ -440,5 +459,16 @@ mod tests {
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].id, "renamed");
         assert_eq!(listed[0].name, "Мир");
+    }
+
+    #[test]
+    fn mods_live_inside_the_game_folder() {
+        let (_tmp, store) = store();
+        let instance = store.create("Моды", "1.20.1").unwrap();
+        let game = store.game_dir(&instance);
+        assert_eq!(store.folder(&instance, Folder::Game), game);
+        assert_eq!(store.folder(&instance, Folder::Mods), game.join("mods"));
+        let folder: Folder = serde_json::from_str(r#""mods""#).unwrap();
+        assert_eq!(folder, Folder::Mods);
     }
 }

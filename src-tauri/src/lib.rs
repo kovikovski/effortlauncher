@@ -1,6 +1,7 @@
 mod auth;
 mod commands;
 mod crash;
+mod desktop;
 mod error;
 mod instances;
 mod java;

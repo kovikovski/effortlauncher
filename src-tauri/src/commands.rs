@@ -11,8 +11,9 @@ use tauri::ipc::{Channel, InvokeBody, Request, Response};
 use tauri::{AppHandle, Emitter, State};
 
 use crate::auth;
+use crate::desktop;
 use crate::error::{AppError, Result};
-use crate::instances::{Instance, InstanceStore};
+use crate::instances::{Folder, Instance, InstanceStore};
 use crate::launch::{self, Event, Running};
 use crate::media::visualizer::Visualizer;
 use crate::media::{self, Control, NowPlaying, Volume};
@@ -268,11 +269,19 @@ pub async fn delete_instance(
 
 /// Открывает папку игры инстанса (миры, моды, скриншоты) в файловом менеджере системы.
 #[tauri::command]
-pub fn open_instance_folder(store: State<'_, InstanceStore>, id: String) -> Result<()> {
+pub async fn open_instance_folder(
+    store: State<'_, InstanceStore>,
+    id: String,
+    folder: Folder,
+) -> Result<()> {
     let instance = store.get(&id)?;
-    let dir = store.game_dir(&instance);
-    // У ни разу не запущенного инстанса папки игры ещё нет — создаём, чтобы было что открыть.
+    let dir = store.folder(&instance, folder);
+    // У ни разу не запущенного инстанса папок ещё нет — создаём, чтобы было что открыть.
     std::fs::create_dir_all(&dir)?;
+    // Сначала — файловый менеджер напрямую (на Linux xdg-open бывает настроен на терминал).
+    if desktop::show_folder(&dir).await {
+        return Ok(());
+    }
     tauri_plugin_opener::open_path(&dir, None::<&str>)
         .map_err(|err| AppError::Unsupported(err.to_string()))
 }
