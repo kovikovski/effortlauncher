@@ -14,6 +14,8 @@
 //! (параметр `events`), поэтому модуль не зависит от Tauri.
 
 pub mod args;
+#[cfg(debug_assertions)]
+mod injector;
 pub mod log4j;
 
 use std::collections::HashMap;
@@ -274,6 +276,12 @@ pub async fn launch(
         .map_err(|err| AppError::Launch(err.to_string()))??
     };
 
+    // Сторонний сервер входа (Ely.by в отладочной сборке) — к игре подключается authlib-injector.
+    let java_agent = match &account.auth_server {
+        Some(server) => Some(java_agent(&client, dirs, server).await?),
+        None => None,
+    };
+
     let paths = LaunchPaths {
         game_dir,
         assets_root: dirs.assets(),
@@ -282,6 +290,7 @@ pub async fn launch(
         libraries_dir: dirs.libraries(),
         classpath: game_files.classpath,
         log_config: game_files.log_config,
+        java_agent,
     };
     let arguments = args::build(&meta, &env, &account, &paths, DEFAULT_MEMORY_MB);
 
@@ -329,6 +338,19 @@ pub async fn launch(
         }));
     });
     Ok(())
+}
+
+/// Java-агент для стороннего сервера входа: authlib-injector (только отладочная сборка).
+#[cfg(debug_assertions)]
+async fn java_agent(client: &reqwest::Client, dirs: &Dirs, server: &str) -> Result<String> {
+    injector::agent(client, dirs, server).await
+}
+
+#[cfg(not(debug_assertions))]
+async fn java_agent(_client: &reqwest::Client, _dirs: &Dirs, _server: &str) -> Result<String> {
+    Err(AppError::Unsupported(
+        "сторонний сервер входа есть только в отладочной сборке".to_string(),
+    ))
 }
 
 /// Ждёт, пока игра закроется, и возвращает её код выхода. Попросили остановить —

@@ -138,6 +138,28 @@ pub fn stop_visualizer(visualizer: State<'_, Visualizer>, session: u64) {
     visualizer.stop(session);
 }
 
+/// Кто вошёл и как можно войти — для страницы «аккаунт».
+#[tauri::command]
+pub async fn account_state() -> Result<auth::AccountState> {
+    auth::state().await
+}
+
+/// Вход через Ely.by — только в отладочной сборке (в релизе — ошибка «не поддерживается»).
+/// `code` — код двухфакторной защиты, если сервер его попросил.
+#[tauri::command]
+pub async fn ely_login(
+    login: String,
+    password: String,
+    code: Option<String>,
+) -> Result<auth::Profile> {
+    auth::ely_login(&login, &password, code.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn ely_logout() -> Result<()> {
+    auth::ely_logout().await
+}
+
 /// Останавливает игру инстанса: просит её закрыться (мир сохранится), а если не
 /// закрылась — завершает процесс. Не запущен — ничего не делает.
 #[tauri::command]
@@ -179,7 +201,7 @@ pub async fn launch_instance(
     let request = launch::Request {
         game_dir: store.game_dir(&instance),
         natives_dir: store.natives_dir(&instance),
-        account: auth::current_account()?,
+        account: auth::current_account().await?,
         instance,
     };
     let events: launch::EventSink = Arc::new(move |event| {

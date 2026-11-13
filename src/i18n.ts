@@ -62,6 +62,17 @@ const ru = {
 
   "soon.status": "в разработке",
   "account.title": "аккаунт",
+  "account.devOnly": "только для тестов · отладочная сборка",
+  "account.login": "ник или почта",
+  "account.password": "пароль",
+  "account.code": "код из приложения",
+  "account.signIn": "войти",
+  "account.signingIn": "вхожу…",
+  "account.signOut": "выйти",
+  "account.elyNote":
+    "Игра запускается под этим аккаунтом. К ней подключается authlib-injector: видны скины Ely.by, а в мир, открытый для сети, зайдёт друг, который тоже вошёл через Ely.by, — например, через Radmin VPN.",
+  "account.elyRegister":
+    "Аккаунта нет — заведи его на ely.by. Пароль уходит только на сервер Ely.by, а токен входа лаунчер хранит в хранилище паролей системы.",
   "account.text":
     "Здесь будет вход через Microsoft: несколько аккаунтов, быстрое переключение между ними и скины.",
   "mods.title": "моды",
@@ -215,7 +226,7 @@ const ru = {
   "error.unsupported": "Не поддерживается: {detail}",
   "error.notSignedIn": "Вход через Microsoft ещё не готов — запустить игру пока нельзя",
   "error.notSignedInDev":
-    "Вход через Microsoft ещё не готов. Для разработки запусти лаунчер с переменной EFFORTLAUNCHER_DEV_OFFLINE=<ник>",
+    "Вход через Microsoft ещё не готов. Для тестов войди через Ely.by на странице «аккаунт» (клик по логотипу) или запусти лаунчер с переменной EFFORTLAUNCHER_DEV_OFFLINE=<ник>",
   "error.alreadyRunning": "Инстанс «{name}» уже запущен",
   "error.launch": "Не удалось запустить игру: {detail}",
   "error.tauri": "Внутренняя ошибка: {detail}",
@@ -225,6 +236,10 @@ const ru = {
   "error.media": "Плеер: {detail}",
   "error.versionInUse": "Версия {version} нужна инстансу «{name}» — сначала поменяй ему версию или удали его",
   "error.trash": "Не получилось убрать в корзину: {detail}",
+  "error.elyCredentials": "Неверный логин или пароль Ely.by",
+  "error.elyTwoFactor": "На аккаунте включена двухфакторная защита — введи код из приложения",
+  "error.elySession": "Вход в Ely.by устарел — войди заново на странице «аккаунт»",
+  "error.keyring": "Хранилище паролей системы не ответило: {detail}",
 };
 
 export type Key = keyof typeof ru;
@@ -279,6 +294,17 @@ const en: Record<Key, string> = {
 
   "soon.status": "in development",
   "account.title": "account",
+  "account.devOnly": "testing only · debug build",
+  "account.login": "nickname or e-mail",
+  "account.password": "password",
+  "account.code": "code from the app",
+  "account.signIn": "sign in",
+  "account.signingIn": "signing in…",
+  "account.signOut": "sign out",
+  "account.elyNote":
+    "The game starts with this account. authlib-injector is attached to it: Ely.by skins show up, and a friend who also signed in with Ely.by can join a world opened to LAN — over Radmin VPN, for example.",
+  "account.elyRegister":
+    "No account? Create one at ely.by. The password goes only to Ely.by, and the launcher keeps the sign-in token in the system password store.",
   "account.text": "Sign-in with Microsoft will live here: several accounts, quick switching between them and skins.",
   "mods.title": "mods",
   "mods.text":
@@ -431,7 +457,7 @@ const en: Record<Key, string> = {
   "error.unsupported": "Not supported: {detail}",
   "error.notSignedIn": "Microsoft sign-in isn't ready yet, so the game can't be started",
   "error.notSignedInDev":
-    "Microsoft sign-in isn't ready yet. For development, start the launcher with EFFORTLAUNCHER_DEV_OFFLINE=<nickname>",
+    "Microsoft sign-in isn't ready yet. For testing, sign in with Ely.by on the account page (click the logo) or start the launcher with EFFORTLAUNCHER_DEV_OFFLINE=<nickname>",
   "error.alreadyRunning": "Instance “{name}” is already running",
   "error.launch": "Couldn't start the game: {detail}",
   "error.tauri": "Internal error: {detail}",
@@ -441,6 +467,10 @@ const en: Record<Key, string> = {
   "error.media": "Player: {detail}",
   "error.versionInUse": "Version {version} is used by “{name}” — change its version or delete it first",
   "error.trash": "Couldn't move to the trash: {detail}",
+  "error.elyCredentials": "Wrong Ely.by login or password",
+  "error.elyTwoFactor": "Two-factor protection is on — enter the code from the app",
+  "error.elySession": "The Ely.by sign-in has expired — sign in again on the account page",
+  "error.keyring": "The system password store didn't respond: {detail}",
 };
 
 const dictionaries: Record<Language, Record<Key, string>> = { ru, en };
@@ -490,6 +520,10 @@ const ERROR_KEYS: Partial<Record<string, Key>> = {
   media: "error.media",
   versionInUse: "error.versionInUse",
   trash: "error.trash",
+  elyCredentials: "error.elyCredentials",
+  elyTwoFactor: "error.elyTwoFactor",
+  elySession: "error.elySession",
+  keyring: "error.keyring",
 };
 
 export function describeError(error: AppError, t: Translate): string {

@@ -27,6 +27,7 @@ import {
   useBackdrop,
   useBackgroundUrl,
 } from "./appearance";
+import { AccountPage } from "./components/AccountPage";
 import { CardsLayout } from "./components/CardsLayout";
 import { CompactLayout } from "./components/CompactLayout";
 import { ConfirmDialog, CreateDialog } from "./components/CreateDialog";
@@ -330,7 +331,7 @@ function App() {
   function renderPage(shown: Page) {
     switch (shown) {
       case "account":
-        return <SoonPage title="account.title" command="effort account" text="account.text" />;
+        return <AccountPage />;
       case "mods":
         return <SoonPage title="mods.title" command="effort mods" text="mods.text" />;
       case "packs":

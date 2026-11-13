@@ -5,10 +5,16 @@
 //! → Xbox Live → XSTS → токен Minecraft → `/entitlements/mcstore` → профиль.
 //! Игры нет — официальный демо-режим. Токены лежат в системном keyring.
 //!
-//! Пока входа нет, в релизной сборке запустить игру нельзя вообще. В отладочной есть
-//! запасной путь для разработки — модуль `dev` ниже; в релиз он не компилируется.
+//! Пока входа нет, в релизной сборке запустить игру нельзя вообще. В отладочной есть два
+//! запасных пути для тестов без лицензии: вход через Ely.by (модуль `ely`) и ник из
+//! переменной окружения (модуль `dev`). В релиз ни тот, ни другой не компилируются.
+
+use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, Result};
+
+#[cfg(debug_assertions)]
+mod ely;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Account {
@@ -20,15 +26,84 @@ pub struct Account {
     pub user_type: String,
     /// Запускать официальный демо-режим (`--demo`) вместо полной игры.
     pub demo: bool,
+    /// Сторонний сервер входа — адрес для authlib-injector, чтобы и игра проверяла игроков
+    /// там же. `None` — обычный вход. Бывает только у Ely.by в отладочной сборке.
+    pub auth_server: Option<String>,
 }
 
-pub fn current_account() -> Result<Account> {
+/// Кто вошёл — для интерфейса: ник и UUID, без токенов.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+// В релизе входа через Ely.by нет, и профиль никто не создаёт.
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
+pub struct Profile {
+    pub name: String,
+    /// UUID без дефисов.
+    pub uuid: String,
+}
+
+/// Что показать на странице «аккаунт».
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountState {
+    /// Можно ли войти через Ely.by — только в отладочной сборке.
+    pub ely_available: bool,
+    pub ely: Option<Profile>,
+}
+
+/// От чьего имени запускать игру. В отладочной сборке: вход через Ely.by, если он есть,
+/// иначе ник из переменной окружения.
+pub async fn current_account() -> Result<Account> {
     #[cfg(debug_assertions)]
-    if let Some(account) = dev::offline_account()? {
-        return Ok(account);
+    {
+        if let Some(account) = ely::account().await? {
+            return Ok(account);
+        }
+        if let Some(account) = dev::offline_account()? {
+            return Ok(account);
+        }
     }
     Err(AppError::NotSignedIn)
 }
+
+#[cfg(debug_assertions)]
+pub async fn state() -> Result<AccountState> {
+    Ok(AccountState {
+        ely_available: true,
+        ely: ely::profile().await?,
+    })
+}
+
+#[cfg(not(debug_assertions))]
+pub async fn state() -> Result<AccountState> {
+    Ok(AccountState {
+        ely_available: false,
+        ely: None,
+    })
+}
+
+/// Вход через Ely.by (только отладочная сборка). `code` — код двухфакторной защиты.
+#[cfg(debug_assertions)]
+pub async fn ely_login(login: &str, password: &str, code: Option<&str>) -> Result<Profile> {
+    ely::login(login, password, code).await
+}
+
+#[cfg(debug_assertions)]
+pub async fn ely_logout() -> Result<()> {
+    ely::logout().await
+}
+
+#[cfg(not(debug_assertions))]
+pub async fn ely_login(_login: &str, _password: &str, _code: Option<&str>) -> Result<Profile> {
+    Err(AppError::Unsupported(ELY_DEBUG_ONLY.to_string()))
+}
+
+#[cfg(not(debug_assertions))]
+pub async fn ely_logout() -> Result<()> {
+    Err(AppError::Unsupported(ELY_DEBUG_ONLY.to_string()))
+}
+
+#[cfg(not(debug_assertions))]
+const ELY_DEBUG_ONLY: &str = "вход через Ely.by есть только в отладочной сборке";
 
 /// Текст ошибки `NotSignedIn` по-русски. Интерфейс показывает свой перевод, а этот текст
 /// идёт в поле `message` и в логи.
@@ -36,8 +111,8 @@ pub fn current_account() -> Result<Account> {
 pub const NOT_SIGNED_IN: &str = "вход через Microsoft ещё не готов, запустить игру пока нельзя";
 
 #[cfg(debug_assertions)]
-pub const NOT_SIGNED_IN: &str = "вход через Microsoft ещё не готов. Для разработки запусти лаунчер \
-     с переменной EFFORTLAUNCHER_DEV_OFFLINE=<ник>";
+pub const NOT_SIGNED_IN: &str = "вход через Microsoft ещё не готов. Для тестов войди через Ely.by \
+     на странице «аккаунт» или запусти лаунчер с переменной EFFORTLAUNCHER_DEV_OFFLINE=<ник>";
 
 /// Запуск без входа — только для разработки, пока нет одобренного приложения в Azure.
 /// Весь модуль под `debug_assertions`: в релизной сборке этого кода физически нет.
@@ -80,6 +155,7 @@ mod dev {
             access_token: "0".to_string(),
             user_type: "legacy".to_string(),
             demo,
+            auth_server: None,
         })
     }
 }

@@ -24,6 +24,8 @@ pub struct LaunchPaths {
     pub libraries_dir: PathBuf,
     pub classpath: Vec<PathBuf>,
     pub log_config: Option<PathBuf>,
+    /// Java-агент — то, что идёт после `-javaagent:` (authlib-injector для входа через Ely.by).
+    pub java_agent: Option<String>,
 }
 
 pub fn build(
@@ -70,6 +72,10 @@ pub fn build(
     let fill = |template: &str| substitute(template, &values);
 
     let mut result = vec![format!("-Xmx{max_memory_mb}M")];
+    // Агент — среди аргументов Java, то есть раньше главного класса игры.
+    if let Some(agent) = &paths.java_agent {
+        result.push(format!("-javaagent:{agent}"));
+    }
 
     if let (Some(logging), Some(config)) = (
         meta.logging
@@ -183,7 +189,39 @@ mod tests {
             access_token: "secret-token".to_string(),
             user_type: "legacy".to_string(),
             demo,
+            auth_server: None,
         }
+    }
+
+    #[test]
+    fn java_agent_goes_before_the_main_class() {
+        let mut with_agent = paths();
+        with_agent.java_agent = Some("/lib/authlib-injector.jar=https://ely.example".to_string());
+        let args = build(
+            &fixtures::modern(),
+            &env(Os::Linux, Arch::X86_64, "6.1"),
+            &account(false),
+            &with_agent,
+            2048,
+        );
+        let agent = args
+            .iter()
+            .position(|arg| arg == "-javaagent:/lib/authlib-injector.jar=https://ely.example")
+            .expect("агент среди аргументов");
+        let main = args
+            .iter()
+            .position(|arg| arg == "net.minecraft.client.main.Main")
+            .unwrap();
+        assert!(agent < main, "агент — аргумент Java, а не игры");
+
+        let plain = build(
+            &fixtures::modern(),
+            &env(Os::Linux, Arch::X86_64, "6.1"),
+            &account(false),
+            &paths(),
+            2048,
+        );
+        assert!(!plain.iter().any(|arg| arg.starts_with("-javaagent")));
     }
 
     fn paths() -> LaunchPaths {
@@ -195,6 +233,7 @@ mod tests {
             libraries_dir: PathBuf::from("libraries"),
             classpath: vec![PathBuf::from("a.jar"), PathBuf::from("b.jar")],
             log_config: Some(PathBuf::from("log.xml")),
+            java_agent: None,
         }
     }
 

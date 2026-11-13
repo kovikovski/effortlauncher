@@ -34,6 +34,11 @@ os_info = { version = "3", default-features = false }
 tauri-plugin-opener = "2"
 # Удалённый инстанс уходит в системную корзину, а не стирается: в нём миры игрока.
 trash = "5"
+# Токены входа — в системном хранилище паролей (правило 5 в CLAUDE.md): Secret Service
+# на Linux, Credential Manager на Windows, Keychain на macOS.
+keyring = "4"
+# SHA-256 — проверить, что скачанный authlib-injector тот самый (сумма зашита в коде).
+sha2 = "0.10"
 
 # «Остановить игру» на Linux и macOS: сигнал SIGTERM процессу игры (она сохраняет мир).
 [target.'cfg(unix)'.dependencies]

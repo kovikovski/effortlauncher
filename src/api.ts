@@ -224,6 +224,32 @@ export function launchInstance(id: string): Promise<void> {
   return invoke("launch_instance", { id });
 }
 
+/** Кто вошёл — ник и UUID, без токенов. */
+export interface Profile {
+  name: string;
+  uuid: string;
+}
+
+/** Что показать на странице «аккаунт». */
+export interface AccountState {
+  /** Вход через Ely.by есть только в отладочной сборке. */
+  elyAvailable: boolean;
+  ely: Profile | null;
+}
+
+export function accountState(): Promise<AccountState> {
+  return invoke("account_state");
+}
+
+/** Вход через Ely.by (только отладочная сборка). `code` — код двухфакторки, если попросили. */
+export function elyLogin(login: string, password: string, code: string | null): Promise<Profile> {
+  return invoke("ely_login", { login, password, code });
+}
+
+export function elyLogout(): Promise<void> {
+  return invoke("ely_logout");
+}
+
 /** Просит игру закрыться (мир сохранится); не закрылась за 15 с — процесс завершается. */
 export function stopInstance(id: string): Promise<void> {
   return invoke("stop_instance", { id });

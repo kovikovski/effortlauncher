@@ -65,6 +65,23 @@ pub enum AppError {
     #[error("плеер: {0}")]
     Media(String),
 
+    // Вход через Ely.by есть только в отладочной сборке; в релизе этих ошибок не бывает.
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
+    #[error("Ely.by: неверный логин или пароль")]
+    ElyCredentials,
+
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
+    #[error("Ely.by: на аккаунте включена двухфакторная защита — нужен код из приложения")]
+    ElyTwoFactor,
+
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
+    #[error("Ely.by: вход устарел — войди заново на странице «аккаунт»")]
+    ElySession,
+
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
+    #[error("хранилище паролей системы: {0}")]
+    Keyring(String),
+
     #[error(transparent)]
     Tauri(#[from] tauri::Error),
 }
@@ -90,6 +107,10 @@ impl AppError {
             AppError::NotAnImage => "notAnImage",
             AppError::ImageTooLarge { .. } => "imageTooLarge",
             AppError::Media(_) => "media",
+            AppError::ElyCredentials => "elyCredentials",
+            AppError::ElyTwoFactor => "elyTwoFactor",
+            AppError::ElySession => "elySession",
+            AppError::Keyring(_) => "keyring",
             AppError::Tauri(_) => "tauri",
         }
     }
@@ -132,7 +153,8 @@ impl Serialize for AppError {
             | AppError::Unsupported(text)
             | AppError::Launch(text)
             | AppError::Trash(text)
-            | AppError::Media(text) => map.serialize_entry("detail", text)?,
+            | AppError::Media(text)
+            | AppError::Keyring(text) => map.serialize_entry("detail", text)?,
             AppError::Io(err) => map.serialize_entry("detail", &err.to_string())?,
             AppError::Json(err) => map.serialize_entry("detail", &err.to_string())?,
             AppError::Zip(err) => map.serialize_entry("detail", &err.to_string())?,
@@ -140,7 +162,10 @@ impl Serialize for AppError {
             // В отладочной сборке интерфейс подскажет, как запустить игру без входа.
             AppError::NotSignedIn => map.serialize_entry("devBuild", &cfg!(debug_assertions))?,
             AppError::ImageTooLarge { max_mb } => map.serialize_entry("maxMb", max_mb)?,
-            AppError::NotAnImage => {}
+            AppError::NotAnImage
+            | AppError::ElyCredentials
+            | AppError::ElyTwoFactor
+            | AppError::ElySession => {}
         }
         map.serialize_entry("message", &self.to_string())?;
         map.end()
