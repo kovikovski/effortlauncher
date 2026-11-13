@@ -238,7 +238,19 @@ async fn keyring<T: Send + 'static>(
     })
     .await
     .map_err(|err| AppError::Keyring(err.to_string()))?
-    .map_err(|err| AppError::Keyring(err.to_string()))
+    .map_err(keyring_error)
+}
+
+/// Самый частый случай — на Linux без GNOME (Hyprland и т.п.): gnome-keyring запущен, но
+/// связки ключей «по умолчанию» нет, а сама библиотека её не создаёт и отвечает
+/// «result not returned». Такое объясняем отдельно, остальное — как есть.
+fn keyring_error(err: keyring::Error) -> AppError {
+    let text = err.to_string();
+    if text.contains("result not returned") {
+        AppError::KeyringMissing
+    } else {
+        AppError::Keyring(text)
+    }
 }
 
 async fn load() -> Result<Option<Session>> {

@@ -241,6 +241,8 @@ const ru = {
   "error.elyTwoFactor": "На аккаунте включена двухфакторная защита — введи код из приложения",
   "error.elySession": "Вход в Ely.by устарел — войди заново на странице «аккаунт»",
   "error.keyring": "Хранилище паролей системы не ответило: {detail}",
+  "error.keyringMissing":
+    "В хранилище паролей системы нет связки ключей по умолчанию — токену входа некуда лечь. Создай её (например, через Seahorse «Пароли и ключи» или secret-tool) и войди ещё раз",
 };
 
 export type Key = keyof typeof ru;
@@ -473,6 +475,8 @@ const en: Record<Key, string> = {
   "error.elyTwoFactor": "Two-factor protection is on — enter the code from the app",
   "error.elySession": "The Ely.by sign-in has expired — sign in again on the account page",
   "error.keyring": "The system password store didn't respond: {detail}",
+  "error.keyringMissing":
+    "The system password store has no default keyring, so the sign-in token has nowhere to go. Create one (e.g. with Seahorse “Passwords and Keys” or secret-tool) and sign in again",
 };
 
 const dictionaries: Record<Language, Record<Key, string>> = { ru, en };
@@ -526,6 +530,7 @@ const ERROR_KEYS: Partial<Record<string, Key>> = {
   elyTwoFactor: "error.elyTwoFactor",
   elySession: "error.elySession",
   keyring: "error.keyring",
+  keyringMissing: "error.keyringMissing",
 };
 
 export function describeError(error: AppError, t: Translate): string {

@@ -82,6 +82,10 @@ pub enum AppError {
     #[error("хранилище паролей системы: {0}")]
     Keyring(String),
 
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
+    #[error("в хранилище паролей системы нет связки ключей по умолчанию — её нужно создать")]
+    KeyringMissing,
+
     #[error(transparent)]
     Tauri(#[from] tauri::Error),
 }
@@ -111,6 +115,7 @@ impl AppError {
             AppError::ElyTwoFactor => "elyTwoFactor",
             AppError::ElySession => "elySession",
             AppError::Keyring(_) => "keyring",
+            AppError::KeyringMissing => "keyringMissing",
             AppError::Tauri(_) => "tauri",
         }
     }
@@ -165,7 +170,8 @@ impl Serialize for AppError {
             AppError::NotAnImage
             | AppError::ElyCredentials
             | AppError::ElyTwoFactor
-            | AppError::ElySession => {}
+            | AppError::ElySession
+            | AppError::KeyringMissing => {}
         }
         map.serialize_entry("message", &self.to_string())?;
         map.end()
