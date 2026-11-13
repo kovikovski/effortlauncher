@@ -77,3 +77,10 @@ EOF
 echo
 echo "Готово: effortlauncher в меню приложений и командой «effortlauncher» в терминале."
 echo "Ник для игры без входа: $NICK. Удалить: sh scripts/uninstall-local.sh"
+
+# Открытый лаунчер работает со старой копией в памяти — новая версия будет только после
+# перезапуска.
+if pgrep -f "^$APP/effortlauncher" > /dev/null 2>&1; then
+  echo
+  echo "Лаунчер сейчас открыт со старой версией — закрой его и открой заново."
+fi
