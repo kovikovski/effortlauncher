@@ -85,6 +85,8 @@ EFFORTLAUNCHER_DEV_OFFLINE=<ник> EFFORTLAUNCHER_DEV_DEMO=1 npm run tauri dev 
 npm run build                                    # типы TS + сборка фронтенда (нужна до cargo: Tauri вшивает dist)
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 cd src-tauri && cargo test -- --ignored          # + проверка всех версий Mojang по сети (~3 с)
+cd src-tauri && EFFORTLAUNCHER_SMOKE="1.20.1,1.21.1:fabric,26.2:forge" cargo test smoke -- --ignored --nocapture
+                                                 # игры по-настоящему до меню; окна — в невидимый cage (см. launch/smoke.rs)
 sh scripts/install-local.sh <ник>                # поставить себе: меню приложений + команда effortlauncher
 sh scripts/fonts.sh                              # пересобрать урезанные шрифты src/fonts/ (нужен fonttools)
 ```

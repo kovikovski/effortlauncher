@@ -17,6 +17,8 @@ pub mod args;
 #[cfg(debug_assertions)]
 mod injector;
 pub mod log4j;
+#[cfg(test)]
+mod smoke;
 
 use std::collections::HashMap;
 use std::io;
@@ -341,12 +343,26 @@ pub async fn launch(
     let arguments = args::build(&meta, &env, &account, &paths, java_settings.memory_mb);
 
     // Командную строку целиком никуда не отправляем: в ней токен входа.
-    let mut child = tokio::process::Command::new(&java)
+    let mut command = tokio::process::Command::new(&java);
+    command
         .args(&arguments)
         .current_dir(&paths.game_dir)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(target_os = "linux")]
+    if prefers_xwayland(
+        &instance.loader,
+        std::env::var_os("WAYLAND_DISPLAY").is_some(),
+        std::env::var_os("DISPLAY").is_some(),
+    ) {
+        // GLFW 3.4 берёт Wayland, если так говорят XDG_SESSION_TYPE и WAYLAND_DISPLAY, —
+        // поправляем обе, только для игры.
+        command
+            .env("XDG_SESSION_TYPE", "x11")
+            .env_remove("WAYLAND_DISPLAY");
+    }
+    let mut child = command
         .spawn()
         .map_err(|err| AppError::Launch(format!("{}: {err}", java.display())))?;
     report(Status::Started {
@@ -384,6 +400,15 @@ pub async fn launch(
         }));
     });
     Ok(())
+}
+
+/// Ранний экран загрузки Forge (FML early display — своё окно, пока грузятся моды) на
+/// нативном Wayland падает: его поток отрисовки не получает контекст OpenGL («There is no
+/// OpenGL context current in the current thread»), и игра закрывается ещё до меню — с модами
+/// и без. Через XWayland тот же Forge работает: туда его и отправляем, если X-сервер есть.
+#[cfg(any(target_os = "linux", test))]
+fn prefers_xwayland(loader: &crate::instances::Loader, wayland: bool, x11: bool) -> bool {
+    wayland && x11 && matches!(loader, crate::instances::Loader::Forge { .. })
 }
 
 /// LWJGL 2 (Minecraft 1.12.2 и старше) на Linux узнаёт режимы экрана у программы `xrandr`.
@@ -550,6 +575,7 @@ mod tests {
     use std::cell::RefCell;
 
     use super::*;
+    use crate::instances::Loader;
 
     fn instance() -> Instance {
         Instance {
@@ -779,5 +805,26 @@ last line without newline";
         std::fs::write(tmp.path().join("xrandr"), b"").unwrap();
         assert!(on_path("xrandr", Some(tmp.path().into())));
         assert!(!on_path("xrandr", None));
+    }
+
+    #[test]
+    fn forge_goes_through_xwayland_on_wayland() {
+        let forge = Loader::Forge {
+            version: "65.1.5".to_string(),
+        };
+        assert!(prefers_xwayland(&forge, true, true));
+        assert!(
+            !prefers_xwayland(&forge, true, false),
+            "без X-сервера — как есть"
+        );
+        assert!(
+            !prefers_xwayland(&forge, false, true),
+            "на X11 менять нечего"
+        );
+        assert!(!prefers_xwayland(&Loader::Vanilla, true, true));
+        let fabric = Loader::Fabric {
+            version: "0.20.1".to_string(),
+        };
+        assert!(!prefers_xwayland(&fabric, true, true));
     }
 }
