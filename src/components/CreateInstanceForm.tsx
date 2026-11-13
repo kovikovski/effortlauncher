@@ -41,6 +41,14 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
     initial && initial.loader.kind !== "vanilla" ? initial.loader.version : "",
   );
   const loader = useLoaderVersions(loaderKind, mcVersion, setLoaderVersion);
+  // Свежая стабильная версия ядра — и старее ли её выбранная (сборка создана давно).
+  const newestStable = loader.versions?.find((version) => version.stable)?.version;
+  const versionIndex = (version: string | undefined) =>
+    loader.versions?.findIndex((item) => item.version === version) ?? -1;
+  const outdated =
+    initial !== undefined &&
+    newestStable !== undefined &&
+    versionIndex(loaderVersion) > versionIndex(newestStable);
   const [busy, setBusy] = useState(false);
 
   function loadVersions() {
@@ -196,18 +204,33 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
             {t("create.loaderUnsupported", { loader: loaderName, version: mcVersion })}
           </p>
         ) : (
-          <select
-            value={loaderVersion}
-            onChange={(event) => setLoaderVersion(event.currentTarget.value)}
-            aria-label={t("create.loaderVersionLabel", { loader: loaderName })}
-          >
-            {loader.versions.map((version) => (
-              <option key={version.version} value={version.version}>
-                {loaderName} {version.version}
-                {version.stable ? "" : ` · ${t("create.loaderBeta")}`}
-              </option>
-            ))}
-          </select>
+          <>
+            <select
+              value={loaderVersion}
+              onChange={(event) => setLoaderVersion(event.currentTarget.value)}
+              aria-label={t("create.loaderVersionLabel", { loader: loaderName })}
+            >
+              {loader.versions.map((version) => (
+                <option key={version.version} value={version.version}>
+                  {loaderName} {version.version}
+                  {version.stable ? "" : ` · ${t("create.loaderBeta")}`}
+                </option>
+              ))}
+            </select>
+            {newestStable === undefined && (
+              <p className="form-warning" role="note">
+                {t("create.loaderOnlyBeta", { loader: loaderName, version: mcVersion })}
+              </p>
+            )}
+            {outdated && newestStable && (
+              <p className="loader-newer" role="note">
+                {t("create.loaderNewer", { loader: loaderName, version: newestStable })}
+                <button type="button" onClick={() => setLoaderVersion(newestStable)}>
+                  {t("create.loaderUpdate")}
+                </button>
+              </p>
+            )}
+          </>
         ))}
 
       <button type="submit" disabled={!canSubmit}>

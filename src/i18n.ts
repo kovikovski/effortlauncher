@@ -199,6 +199,10 @@ const ru = {
   "create.loaderUnsupported": "{loader} не поддерживает Minecraft {version} — выбери другую версию игры",
   "create.loaderFailed": "Не удалось загрузить версии {loader}: {detail}",
   "create.loaderBeta": "бета",
+  "create.loaderOnlyBeta":
+    "У {loader} для Minecraft {version} только бета-версии: возможны баги, а моды обычно выходят под соседнюю версию игры, где есть стабильная",
+  "create.loaderNewer": "Есть новее: {loader} {version}",
+  "create.loaderUpdate": "обновить",
   "create.save": "Сохранить",
   "create.downgradeWarning":
     "Это более старая версия. Миры, которые открывались в новой, в ней могут не открыться или сломаться — сначала сделай копию инстанса.",
@@ -461,6 +465,10 @@ const en: Record<Key, string> = {
   "create.loaderUnsupported": "{loader} doesn't support Minecraft {version} — pick another game version",
   "create.loaderFailed": "Couldn't load {loader} versions: {detail}",
   "create.loaderBeta": "beta",
+  "create.loaderOnlyBeta":
+    "{loader} has only beta versions for Minecraft {version}: expect bugs, and mods usually target a neighbouring game version that has a stable one",
+  "create.loaderNewer": "Newer available: {loader} {version}",
+  "create.loaderUpdate": "update",
   "create.save": "Save",
   "create.downgradeWarning":
     "This is an older version. Worlds opened in the newer one may not load or may break in it — duplicate the instance first.",

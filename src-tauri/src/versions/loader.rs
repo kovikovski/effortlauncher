@@ -64,10 +64,11 @@ pub async fn versions(
             struct Entry {
                 loader: FabricLoader,
             }
+            // Флаг `stable` у Fabric значит «самая свежая»: у всех прошлых релизов он false.
+            // Бета ли версия — смотрим по ней самой.
             #[derive(Deserialize)]
             struct FabricLoader {
                 version: String,
-                stable: bool,
             }
 
             let url = format!("{FABRIC_META}/versions/loader/{mc_version}");
@@ -81,8 +82,8 @@ pub async fn versions(
             Ok(entries
                 .into_iter()
                 .map(|entry| LoaderVersion {
+                    stable: is_release(&entry.loader.version),
                     version: entry.loader.version,
-                    stable: entry.loader.stable,
                 })
                 .collect())
         }
@@ -170,13 +171,20 @@ fn forge_versions(
     versions
         .into_iter()
         .map(|version| LoaderVersion {
-            stable: recommended.is_none_or(|recommended| {
+            // Нет рекомендуемой (как у 1.20) — Forge сам считает все сборки бетой.
+            stable: recommended.is_some_and(|recommended| {
                 let bare = version.strip_suffix(&suffix).unwrap_or(&version);
                 compare_versions(bare, recommended) != Ordering::Greater
             }),
             version,
         })
         .collect()
+}
+
+/// Релиз, а не бета: по semver пре-релиз пишется через `-` (`0.17.0-beta.1`), а `+build.N` —
+/// просто номер сборки.
+fn is_release(version: &str) -> bool {
+    !version.split('+').next().unwrap_or(version).contains('-')
 }
 
 /// Сравнение версий по частям: числа — как числа (`47.4.5` < `47.4.28`), остальное — как текст.
@@ -532,7 +540,8 @@ mod tests {
         assert!(
             forge_versions(metadata, "1.20.1", None)
                 .iter()
-                .all(|v| v.stable)
+                .all(|v| !v.stable),
+            "без рекомендуемой все — беты, как у Forge для 1.20"
         );
         assert!(forge_versions(metadata, "1.18.2", None).is_empty());
 
@@ -543,6 +552,14 @@ mod tests {
         let names: Vec<&str> = versions.iter().map(|v| v.version.as_str()).collect();
         assert_eq!(names, ["10.13.4.1614-1.7.10", "10.13.4.1558-1.7.10"]);
         assert!(versions.iter().all(|v| v.stable), "рекомендуемая — не бета");
+    }
+
+    #[test]
+    fn fabric_betas_are_told_by_the_version() {
+        assert!(is_release("0.20.1"));
+        assert!(is_release("0.10.6+build.214"));
+        assert!(!is_release("0.17.0-beta.1"));
+        assert!(!is_release("0.17.0-rc.2+build.5"));
     }
 
     #[test]
