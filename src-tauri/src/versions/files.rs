@@ -137,9 +137,16 @@ impl Artifact {
     /// Для библиотек без блока `downloads`: путь и ссылка выводятся из Maven-координат.
     fn from_maven(library: &Library, coords: &MavenCoords) -> Self {
         let relative = coords.path();
-        let repo = library.url.as_deref().unwrap_or(DEFAULT_LIBRARY_REPO);
+        let url = match library.url.as_deref() {
+            // Пустая ссылка, как и в `downloads`: файл кладёт установщик ядра (старый Forge).
+            Some("") => String::new(),
+            repo => format!(
+                "{}/{relative}",
+                repo.unwrap_or(DEFAULT_LIBRARY_REPO).trim_end_matches('/')
+            ),
+        };
         Self {
-            url: format!("{}/{relative}", repo.trim_end_matches('/')),
+            url,
             relative,
             // Есть у библиотек ядер (Fabric) — тогда и они проверяются при загрузке.
             sha1: library.sha1.clone(),

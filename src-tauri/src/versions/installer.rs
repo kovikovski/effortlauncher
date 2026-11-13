@@ -8,7 +8,14 @@
 //! - `version.json` — профиль запуска, как у Fabric (главный класс, библиотеки, аргументы);
 //! - `install_profile.json` — инструменты (библиотеки с SHA-1), данные для подстановки и
 //!   процессоры для клиента и сервера (нам — только клиентские);
-//! - `data/…` — файлы для процессоров (бинарный патч `client.lzma`).
+//! - `data/…` — файлы для процессоров (бинарный патч `client.lzma`);
+//! - `maven/…` — библиотеки, которых нет в репозиториях (сам Forge для 1.12.2) — кладутся
+//!   в папку библиотек как есть.
+//!
+//! У Forge для 1.7.10–1.12.2 (кроме поздних сборок) установщик ещё старее: `version.json`
+//! нет, а в `install_profile.json` — `versionInfo` (главный класс, аргументы, библиотеки) и
+//! `install` (где внутри установщика лежит jar Forge). Процессоров там нет — такой Forge
+//! патчит игру сам при запуске.
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -106,12 +113,100 @@ pub async fn ensure(
     Ok(path)
 }
 
-/// Профиль запуска ядра — `version.json` из установщика.
+/// Профиль запуска ядра — `version.json` из установщика (у старого Forge — `versionInfo`).
 pub fn profile(installer: &Path) -> Result<LoaderProfile> {
-    Ok(serde_json::from_slice(&read_entry(
-        installer,
-        "version.json",
-    )?)?)
+    match legacy(installer)? {
+        Some(legacy) => Ok(legacy.into_profile()),
+        None => Ok(serde_json::from_slice(&read_entry(
+            installer,
+            "version.json",
+        )?)?),
+    }
+}
+
+/// Установщик старого Forge (1.7.10–1.12.2): `install` + `versionInfo`.
+#[derive(Debug, Deserialize)]
+struct LegacyProfile {
+    install: LegacyInstall,
+    #[serde(rename = "versionInfo")]
+    version_info: LegacyVersion,
+}
+
+#[derive(Debug, Deserialize)]
+struct LegacyInstall {
+    /// Maven-координаты самого Forge — где ему лежать в папке библиотек.
+    path: String,
+    /// Где jar Forge лежит внутри установщика.
+    #[serde(rename = "filePath")]
+    file_path: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LegacyVersion {
+    main_class: String,
+    minecraft_arguments: Option<String>,
+    libraries: Vec<LegacyLibrary>,
+}
+
+#[derive(Debug, Deserialize)]
+struct LegacyLibrary {
+    name: String,
+    /// База Maven-репозитория; нет — библиотека с серверов Mojang.
+    url: Option<String>,
+    /// Допустимые SHA-1 (бывает несколько — под разные упаковки).
+    #[serde(default)]
+    checksums: Vec<String>,
+    /// `false` — нужна только серверу.
+    clientreq: Option<bool>,
+}
+
+impl LegacyProfile {
+    fn into_profile(self) -> LoaderProfile {
+        let forge = self.install.path;
+        let libraries = self
+            .version_info
+            .libraries
+            .into_iter()
+            .filter(|library| library.clientreq != Some(false))
+            .map(|library| {
+                // Jar самого Forge берётся из установщика: качать его неоткуда (в репозитории
+                // он лежит под другим именем, «-universal»).
+                let url = if library.name == forge {
+                    Some(String::new())
+                } else {
+                    library.url
+                };
+                // Одну сумму проверяем; несколько вариантов — не знаем, какой придёт.
+                let sha1 = match library.checksums.as_slice() {
+                    [single] => Some(single.clone()),
+                    _ => None,
+                };
+                serde_json::from_value::<Library>(serde_json::json!({
+                    "name": library.name,
+                    "url": url,
+                    "sha1": sha1,
+                }))
+                .expect("библиотека из name/url/sha1 всегда собирается")
+            })
+            .collect();
+        LoaderProfile {
+            main_class: self.version_info.main_class,
+            libraries,
+            arguments: None,
+            minecraft_arguments: self.version_info.minecraft_arguments,
+        }
+    }
+}
+
+/// Старый формат установщика? Тогда его профиль.
+fn legacy(installer: &Path) -> Result<Option<LegacyProfile>> {
+    let profile: serde_json::Value =
+        serde_json::from_slice(&read_entry(installer, "install_profile.json")?)?;
+    if profile.get("install").is_none() {
+        return Ok(None);
+    }
+    Ok(Some(serde_json::from_value(profile)?))
 }
 
 /// Готовит игру для ядра: качает инструменты и выполняет клиентские процессоры. Уже
@@ -129,8 +224,19 @@ pub async fn install(
     if tokio::fs::try_exists(&marker).await? {
         return Ok(());
     }
+
+    // Старый Forge: достаточно положить jar Forge из установщика на его место.
+    if let Some(legacy) = legacy(installer)? {
+        let target = library_path(dirs, &legacy.install.path)?;
+        let bytes = read_entry(installer, &legacy.install.file_path)?;
+        crate::settings::write_atomically(&target, &bytes)?;
+        crate::settings::write_atomically(&marker, b"ok")?;
+        return Ok(());
+    }
+
     let profile: InstallProfile =
         serde_json::from_slice(&read_entry(installer, "install_profile.json")?)?;
+    extract_maven(installer, dirs)?;
 
     let tools = files::library_downloads(&profile.libraries, dirs)?;
     net::download_all(client, tools, PARALLEL_DOWNLOADS, |_| {}).await?;
@@ -315,6 +421,28 @@ fn main_class(jar: &Path) -> Result<String> {
         .ok_or_else(|| AppError::Launch(format!("у {} нет Main-Class", jar.display())))
 }
 
+/// Библиотеки из папки `maven/` установщика — в папку библиотек (то, чего там ещё нет).
+fn extract_maven(installer: &Path, dirs: &Dirs) -> Result<()> {
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(installer)?)?;
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index)?;
+        let Some(relative) = entry.name()?.strip_prefix("maven/").map(str::to_string) else {
+            continue;
+        };
+        if entry.is_dir() || relative.is_empty() {
+            continue;
+        }
+        let target = dirs.libraries().join(safe_relative(&relative)?);
+        if target.is_file() {
+            continue;
+        }
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes)?;
+        crate::settings::write_atomically(&target, &bytes)?;
+    }
+    Ok(())
+}
+
 fn read_entry(jar: &Path, name: &str) -> Result<Vec<u8>> {
     let mut archive = zip::ZipArchive::new(std::fs::File::open(jar)?)?;
     let mut entry = archive.by_name(name)?;
@@ -439,5 +567,113 @@ mod tests {
             main_class(&jar).unwrap(),
             "net.neoforged.binarypatcher.ConsoleTool"
         );
+    }
+
+    /// Установщик-заглушка: zip с нужными файлами.
+    fn installer_with(path: &Path, files: &[(&str, &[u8])]) {
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        for (name, bytes) in files {
+            zip.start_file(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            std::io::Write::write_all(&mut zip, bytes).unwrap();
+        }
+        zip.finish().unwrap();
+    }
+
+    #[test]
+    fn old_forge_installer_becomes_a_profile() {
+        let (tmp, _dirs) = dirs();
+        let installer = tmp.path().join("forge-installer.jar");
+        let profile = br#"{
+            "install": {"path": "net.minecraftforge:forge:1.8.9-11.15.1.2318-1.8.9",
+                        "filePath": "forge-1.8.9-11.15.1.2318-1.8.9-universal.jar"},
+            "versionInfo": {
+                "mainClass": "net.minecraft.launchwrapper.Launch",
+                "minecraftArguments": "--username ${auth_player_name} --tweakClass net.minecraftforge.fml.common.launcher.FMLTweaker",
+                "libraries": [
+                    {"name": "net.minecraftforge:forge:1.8.9-11.15.1.2318-1.8.9", "url": "https://maven.minecraftforge.net/"},
+                    {"name": "net.minecraft:launchwrapper:1.12", "serverreq": true},
+                    {"name": "jline:jline:2.13", "url": "https://maven.minecraftforge.net/",
+                     "checksums": ["2d9530d0a25daffaffda7c35037b046b627bb171"], "clientreq": false},
+                    {"name": "com.typesafe:config:1.2.1", "url": "https://maven.minecraftforge.net/",
+                     "checksums": ["f771f71fdae3df231bcd54d5ca2d57f0bf93f467"]}
+                ]
+            }
+        }"#;
+        installer_with(&installer, &[("install_profile.json", profile)]);
+        let loaded = super::profile(&installer).unwrap();
+        assert_eq!(loaded.main_class, "net.minecraft.launchwrapper.Launch");
+        assert!(loaded.minecraft_arguments.unwrap().contains("FMLTweaker"));
+        let names: Vec<&str> = loaded.libraries.iter().map(|l| l.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "net.minecraftforge:forge:1.8.9-11.15.1.2318-1.8.9",
+                "net.minecraft:launchwrapper:1.12",
+                "com.typesafe:config:1.2.1"
+            ],
+            "серверные библиотеки пропущены"
+        );
+        assert_eq!(
+            loaded.libraries[0].url.as_deref(),
+            Some(""),
+            "Forge не качается"
+        );
+        assert_eq!(
+            loaded.libraries[2].sha1.as_deref(),
+            Some("f771f71fdae3df231bcd54d5ca2d57f0bf93f467")
+        );
+    }
+
+    #[tokio::test]
+    async fn old_forge_install_puts_the_universal_jar_in_place() {
+        let (tmp, dirs) = dirs();
+        let installer = tmp.path().join("forge-installer.jar");
+        let profile = br#"{
+            "install": {"path": "net.minecraftforge:forge:1.7.10-10.13.4.1614-1.7.10",
+                        "filePath": "forge-universal.jar"},
+            "versionInfo": {"mainClass": "net.minecraft.launchwrapper.Launch", "libraries": []}
+        }"#;
+        installer_with(
+            &installer,
+            &[
+                ("install_profile.json", profile),
+                ("forge-universal.jar", b"forge"),
+            ],
+        );
+        let client = net::http_client().unwrap();
+        install(
+            &client,
+            &dirs,
+            &installer,
+            Path::new("java"),
+            Path::new("mc.jar"),
+            "1.7.10",
+            |_, _| panic!("у старого Forge процессоров нет"),
+        )
+        .await
+        .unwrap();
+        let forge =
+            library_path(&dirs, "net.minecraftforge:forge:1.7.10-10.13.4.1614-1.7.10").unwrap();
+        assert_eq!(std::fs::read(forge).unwrap(), b"forge");
+    }
+
+    #[test]
+    fn maven_folder_of_the_installer_goes_to_libraries() {
+        let (tmp, dirs) = dirs();
+        let installer = tmp.path().join("installer.jar");
+        installer_with(
+            &installer,
+            &[
+                (
+                    "maven/net/minecraftforge/forge/1.12.2-14.23.5.2860/forge-1.12.2-14.23.5.2860.jar",
+                    b"forge",
+                ),
+                ("install_profile.json", b"{}"),
+            ],
+        );
+        extract_maven(&installer, &dirs).unwrap();
+        let forge = library_path(&dirs, "net.minecraftforge:forge:1.12.2-14.23.5.2860").unwrap();
+        assert_eq!(std::fs::read(forge).unwrap(), b"forge");
     }
 }

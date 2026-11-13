@@ -155,6 +155,9 @@ fn forge_versions(
     recommended: Option<&str>,
 ) -> Vec<LoaderVersion> {
     let prefix = format!("{mc_version}-");
+    // У старого Forge к версии приписана версия игры (`10.13.4.1614-1.7.10`), а в списке
+    // рекомендуемых — нет: сравниваем без хвоста.
+    let suffix = format!("-{mc_version}");
     let mut versions: Vec<String> = metadata
         .split("<version>")
         .skip(1)
@@ -168,7 +171,8 @@ fn forge_versions(
         .into_iter()
         .map(|version| LoaderVersion {
             stable: recommended.is_none_or(|recommended| {
-                compare_versions(&version, recommended) != Ordering::Greater
+                let bare = version.strip_suffix(&suffix).unwrap_or(&version);
+                compare_versions(bare, recommended) != Ordering::Greater
             }),
             version,
         })
@@ -192,8 +196,8 @@ fn compare_versions(a: &str, b: &str) -> Ordering {
     a.len().cmp(&b.len())
 }
 
-/// У Forge для 1.13 и новее установщик того же устройства, что у NeoForge. Для старых версий
-/// он совсем другой — их пока не предлагаем.
+/// Forge — с 1.7.10: для 1.13 и новее установщик того же устройства, что у NeoForge, для
+/// старых — свой (`installer::LegacyProfile`). Ещё более ранние версии — не предлагаем.
 fn forge_supported(mc_version: &str) -> bool {
     let parts: Vec<&str> = mc_version.split('.').collect();
     if parts
@@ -203,7 +207,11 @@ fn forge_supported(mc_version: &str) -> bool {
         return false;
     }
     match parts.as_slice() {
-        ["1", minor, ..] => minor.parse::<u32>().is_ok_and(|minor| minor >= 13),
+        ["1", minor, rest @ ..] => match minor.parse::<u32>() {
+            Ok(minor) if minor >= 8 => true,
+            Ok(7) => rest.first().is_some_and(|patch| *patch == "10"),
+            _ => false,
+        },
         [_year, _release, ..] => true,
         _ => false,
     }
@@ -251,6 +259,9 @@ pub struct LoaderProfile {
     pub main_class: String,
     pub libraries: Vec<Library>,
     pub arguments: Option<Arguments>,
+    /// Старый формат (Forge до 1.13): строка аргументов игры целиком — заменяет ванильную.
+    #[serde(default)]
+    pub minecraft_arguments: Option<String>,
 }
 
 /// Профиль ядра инстанса. `None` — ванилла, накладывать нечего.
@@ -375,6 +386,9 @@ pub fn apply(mut vanilla: VersionMeta, profile: LoaderProfile) -> VersionMeta {
     libraries.append(&mut vanilla.libraries);
     vanilla.libraries = libraries;
     vanilla.main_class = profile.main_class;
+    if let Some(line) = profile.minecraft_arguments {
+        vanilla.minecraft_arguments = Some(line);
+    }
     if let Some(extra) = profile.arguments {
         match &mut vanilla.arguments {
             Some(arguments) => {
@@ -521,6 +535,14 @@ mod tests {
                 .all(|v| v.stable)
         );
         assert!(forge_versions(metadata, "1.18.2", None).is_empty());
+
+        let old = "<version>1.7.10-10.13.4.1614-1.7.10</version>
+            <version>1.7.10-10.13.4.1558-1.7.10</version>
+            <version>1.7.10_pre4-10.12.2.1149-prerelease</version>";
+        let versions = forge_versions(old, "1.7.10", Some("10.13.4.1614"));
+        let names: Vec<&str> = versions.iter().map(|v| v.version.as_str()).collect();
+        assert_eq!(names, ["10.13.4.1614-1.7.10", "10.13.4.1558-1.7.10"]);
+        assert!(versions.iter().all(|v| v.stable), "рекомендуемая — не бета");
     }
 
     #[test]
@@ -531,12 +553,15 @@ mod tests {
     }
 
     #[test]
-    fn forge_is_offered_from_1_13() {
+    fn forge_is_offered_from_1_7_10() {
         assert!(forge_supported("1.20.1"));
         assert!(forge_supported("1.13"));
         assert!(forge_supported("26.3"));
-        assert!(!forge_supported("1.12.2"));
-        assert!(!forge_supported("1.7.10"));
+        assert!(forge_supported("1.12.2"));
+        assert!(forge_supported("1.8.9"));
+        assert!(forge_supported("1.7.10"));
+        assert!(!forge_supported("1.7.2"));
+        assert!(!forge_supported("1.6.4"));
         assert!(!forge_supported("25w14craftmine"));
     }
 
@@ -809,5 +834,133 @@ mod tests {
         for path in &game.classpath {
             assert!(path.is_file(), "нет {}", path.display());
         }
+    }
+
+    /// Старый Forge по-настоящему: профиль и установка для 1.12.2 (поздняя сборка, формат с
+    /// maven/), 1.8.9 и 1.7.10 (совсем старый установщик) — все файлы classpath на месте,
+    /// командная строка собрана целиком. С Java 8 в EFFORTLAUNCHER_TEST_JAVA8 игра ещё и
+    /// запускается — до загрузки FML.
+    #[tokio::test]
+    #[ignore = "нужен интернет; качает ~100 МБ"]
+    async fn old_forge_installs_for_real() {
+        use crate::auth::Account;
+        use crate::launch::args::{self, LaunchPaths};
+        use crate::versions::{files, rules::Env};
+
+        for (mc, version) in [
+            ("1.12.2", "14.23.5.2860"),
+            ("1.8.9", "11.15.1.2318-1.8.9"),
+            ("1.7.10", "10.13.4.1614-1.7.10"),
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let dirs = Dirs::new(tmp.path().to_path_buf());
+            let client = net::http_client().unwrap();
+            let loader = Loader::Forge {
+                version: version.to_string(),
+            };
+            let vanilla = crate::versions::meta(&client, &dirs, mc).await.unwrap();
+            let profile = profile(&client, &dirs, &loader, mc).await.unwrap().unwrap();
+            assert_eq!(
+                profile.main_class, "net.minecraft.launchwrapper.Launch",
+                "{mc}"
+            );
+            let merged = apply(vanilla, profile);
+            assert!(
+                merged
+                    .minecraft_arguments
+                    .as_deref()
+                    .is_some_and(|line| line.contains("--tweakClass")),
+                "{mc}"
+            );
+            let game = files::game_files(&merged, &Env::current(), &dirs).unwrap();
+            net::download_all(&client, game.downloads, 16, |_| {})
+                .await
+                .unwrap();
+            install(
+                &client,
+                &dirs,
+                &loader,
+                mc,
+                Path::new("java"),
+                &dirs.client_jar(mc).unwrap(),
+                |_, _| {},
+            )
+            .await
+            .unwrap();
+            for path in &game.classpath {
+                assert!(path.is_file(), "{mc}: нет {}", path.display());
+            }
+
+            let account = Account {
+                player_name: "Tester".into(),
+                uuid: "0".repeat(32),
+                access_token: "0".into(),
+                user_type: "legacy".into(),
+                demo: false,
+                auth_server: None,
+            };
+            let game_dir = tmp.path().join("game");
+            let paths = LaunchPaths {
+                game_dir: game_dir.clone(),
+                assets_root: dirs.assets(),
+                game_assets: dirs.assets(),
+                natives_dir: tmp.path().join("natives"),
+                libraries_dir: dirs.libraries(),
+                classpath: game.classpath.clone(),
+                log_config: game.log_config.clone(),
+                java_agent: None,
+                extra_jvm_args: Vec::new(),
+            };
+            let built = args::build(&merged, &Env::current(), &account, &paths, 1024);
+            assert!(
+                !built.iter().any(|arg| arg.contains("${")),
+                "{mc}: {built:?}"
+            );
+            assert!(built.iter().any(|arg| arg == "--tweakClass"), "{mc}");
+            if let Some(java) = std::env::var_os("EFFORTLAUNCHER_TEST_JAVA8") {
+                assert!(
+                    forge_boots(Path::new(&java), &built, &game_dir, mc).await,
+                    "{mc}: FML не загрузился"
+                );
+            }
+        }
+    }
+
+    /// Доходит ли Forge до своей загрузки. Игра запускается без дисплея: окно не откроется —
+    /// она упадёт, когда попробует его создать, но FML к этому моменту уже напишет о себе.
+    async fn forge_boots(java: &Path, args: &[String], game_dir: &Path, mc: &str) -> bool {
+        use tokio::io::{AsyncBufReadExt, BufReader};
+
+        std::fs::create_dir_all(game_dir).unwrap();
+        let mut child = tokio::process::Command::new(java)
+            .args(args)
+            .current_dir(game_dir)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let mut out = BufReader::new(child.stdout.take().unwrap()).lines();
+        let mut err = BufReader::new(child.stderr.take().unwrap()).lines();
+        let needle = format!("for Minecraft {mc} loading");
+        let found = tokio::time::timeout(std::time::Duration::from_secs(120), async {
+            loop {
+                let line = tokio::select! {
+                    line = out.next_line() => line,
+                    line = err.next_line() => line,
+                };
+                match line.unwrap() {
+                    Some(line) if line.contains(&needle) => return true,
+                    Some(_) => {}
+                    None => return false,
+                }
+            }
+        })
+        .await
+        .unwrap_or(false);
+        let _ = child.kill().await;
+        found
     }
 }
