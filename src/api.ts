@@ -250,6 +250,11 @@ export function elyLogout(): Promise<void> {
   return invoke("ely_logout");
 }
 
+/** Открывает страницу регистрации Ely.by в браузере системы. */
+export function openElyRegistration(): Promise<void> {
+  return invoke("open_ely_registration");
+}
+
 /** Просит игру закрыться (мир сохранится); не закрылась за 15 с — процесс завершается. */
 export function stopInstance(id: string): Promise<void> {
   return invoke("stop_instance", { id });

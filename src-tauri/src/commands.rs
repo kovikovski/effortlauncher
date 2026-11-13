@@ -160,6 +160,14 @@ pub async fn ely_logout() -> Result<()> {
     auth::ely_logout().await
 }
 
+/// Открывает регистрацию Ely.by в браузере: аккаунты заводятся только на их сайте.
+/// Адрес — из бэкенда, а не от интерфейса: окно не может открыть что попало.
+#[tauri::command]
+pub fn open_ely_registration() -> Result<()> {
+    tauri_plugin_opener::open_url(auth::ely_register_url()?, None::<&str>)
+        .map_err(|err| AppError::Unsupported(err.to_string()))
+}
+
 /// Останавливает игру инстанса: просит её закрыться (мир сохранится), а если не
 /// закрылась — завершает процесс. Не запущен — ничего не делает.
 #[tauri::command]

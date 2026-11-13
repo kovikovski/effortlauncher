@@ -1134,6 +1134,8 @@ select {
 
 .account-actions {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .account-signed {

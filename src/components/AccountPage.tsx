@@ -4,6 +4,7 @@ import {
   asAppError,
   elyLogin,
   elyLogout,
+  openElyRegistration,
   type AccountState,
   type AppError,
   type Profile,
@@ -76,6 +77,11 @@ function ElyCard({ profile, onChange }: ElyProps) {
     } finally {
       setBusy(false);
     }
+  }
+
+  function register() {
+    setError(null);
+    openElyRegistration().catch((err) => setError(asAppError(err)));
   }
 
   async function signOut() {
@@ -154,6 +160,9 @@ function ElyCard({ profile, onChange }: ElyProps) {
               disabled={busy || !login.trim() || !password || (needCode && !code.trim())}
             >
               {busy ? t("account.signingIn") : t("account.signIn")}
+            </button>
+            <button type="button" className="button" onClick={register}>
+              {t("account.register")}
             </button>
           </div>
           <p className="account-note">{t("account.elyRegister")}</p>

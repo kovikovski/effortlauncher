@@ -69,10 +69,11 @@ const ru = {
   "account.signIn": "войти",
   "account.signingIn": "вхожу…",
   "account.signOut": "выйти",
+  "account.register": "зарегистрироваться на ely.by",
   "account.elyNote":
     "Игра запускается под этим аккаунтом. К ней подключается authlib-injector: видны скины Ely.by, а в мир, открытый для сети, зайдёт друг, который тоже вошёл через Ely.by, — например, через Radmin VPN.",
   "account.elyRegister":
-    "Аккаунта нет — заведи его на ely.by. Пароль уходит только на сервер Ely.by, а токен входа лаунчер хранит в хранилище паролей системы.",
+    "Аккаунта нет — «зарегистрироваться» откроет сайт Ely.by в браузере. Заведи аккаунт, подтверди почту и возвращайся сюда войти. Пароль уходит только на сервер Ely.by, токен входа лаунчер хранит в хранилище паролей системы.",
   "account.text":
     "Здесь будет вход через Microsoft: несколько аккаунтов, быстрое переключение между ними и скины.",
   "mods.title": "моды",
@@ -301,10 +302,11 @@ const en: Record<Key, string> = {
   "account.signIn": "sign in",
   "account.signingIn": "signing in…",
   "account.signOut": "sign out",
+  "account.register": "create an ely.by account",
   "account.elyNote":
     "The game starts with this account. authlib-injector is attached to it: Ely.by skins show up, and a friend who also signed in with Ely.by can join a world opened to LAN — over Radmin VPN, for example.",
   "account.elyRegister":
-    "No account? Create one at ely.by. The password goes only to Ely.by, and the launcher keeps the sign-in token in the system password store.",
+    "No account? “Create an ely.by account” opens the Ely.by website in your browser. Sign up, confirm your e-mail and come back here to sign in. The password goes only to Ely.by, and the launcher keeps the sign-in token in the system password store.",
   "account.text": "Sign-in with Microsoft will live here: several accounts, quick switching between them and skins.",
   "mods.title": "mods",
   "mods.text":

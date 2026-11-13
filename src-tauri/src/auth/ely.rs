@@ -22,6 +22,8 @@ use crate::net::{self, sha1_hex};
 const AUTH_SERVER: &str = "https://authserver.ely.by/auth";
 /// Адрес Ely.by для authlib-injector: по нему игра узнаёт, где проверять игроков и брать скины.
 pub const INJECTOR_API: &str = "https://authserver.ely.by/api/authlib-injector";
+/// Регистрация — только на сайте Ely.by (почта, защита от ботов); API для неё нет.
+pub const REGISTER_URL: &str = "https://account.ely.by/register";
 /// Под каким именем сессия лежит в хранилище паролей системы.
 const KEYRING_SERVICE: &str = "effortlauncher";
 const KEYRING_USER: &str = "ely.by";

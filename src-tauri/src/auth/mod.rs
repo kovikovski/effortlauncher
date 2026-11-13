@@ -92,6 +92,12 @@ pub async fn ely_logout() -> Result<()> {
     ely::logout().await
 }
 
+/// Где завести аккаунт Ely.by — страница их сайта.
+#[cfg(debug_assertions)]
+pub fn ely_register_url() -> Result<&'static str> {
+    Ok(ely::REGISTER_URL)
+}
+
 #[cfg(not(debug_assertions))]
 pub async fn ely_login(_login: &str, _password: &str, _code: Option<&str>) -> Result<Profile> {
     Err(AppError::Unsupported(ELY_DEBUG_ONLY.to_string()))
@@ -99,6 +105,11 @@ pub async fn ely_login(_login: &str, _password: &str, _code: Option<&str>) -> Re
 
 #[cfg(not(debug_assertions))]
 pub async fn ely_logout() -> Result<()> {
+    Err(AppError::Unsupported(ELY_DEBUG_ONLY.to_string()))
+}
+
+#[cfg(not(debug_assertions))]
+pub fn ely_register_url() -> Result<&'static str> {
     Err(AppError::Unsupported(ELY_DEBUG_ONLY.to_string()))
 }
 

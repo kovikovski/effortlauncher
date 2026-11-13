@@ -49,6 +49,7 @@ pub fn run() {
             commands::account_state,
             commands::ely_login,
             commands::ely_logout,
+            commands::open_ely_registration,
             commands::update_instance,
             commands::duplicate_instance,
             commands::delete_instance,
