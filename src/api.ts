@@ -16,6 +16,27 @@ export interface Settings {
   layout: Layout;
   startupAnimation: boolean;
   appearance: Appearance;
+  java: JavaSettings;
+}
+
+/** Java для игры — общие для всех сборок. */
+export interface JavaSettings {
+  /** Память для игры, МБ (`-Xmx`), 512–65536. */
+  memoryMb: number;
+  /** Своя Java — путь к `java`/`javaw.exe`. `null` — от Mojang, под версию игры. */
+  path: string | null;
+  /** Дополнительные аргументы Java через пробел. */
+  jvmArgs: string;
+}
+
+/** Вся оперативная память компьютера, МБ; `null` — система не сказала. */
+export function systemMemory(): Promise<number | null> {
+  return invoke("system_memory");
+}
+
+/** Проверяет свою Java: строка версии (`openjdk version "21.0.5" …`) или ошибка. */
+export function checkJava(path: string): Promise<string> {
+  return invoke("check_java", { path });
 }
 
 export interface Appearance {

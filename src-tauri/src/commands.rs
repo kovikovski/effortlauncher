@@ -14,12 +14,14 @@ use crate::auth;
 use crate::desktop;
 use crate::error::{AppError, Result};
 use crate::instances::{Folder, Instance, InstanceStore};
+use crate::java;
 use crate::launch::{self, Event, Running};
 use crate::media::visualizer::Visualizer;
 use crate::media::{self, Control, NowPlaying, Volume};
 use crate::net;
 use crate::paths::Dirs;
 use crate::settings::{Settings, SettingsStore, background};
+use crate::system;
 use crate::versions::installed::{self, InstalledVersion};
 use crate::versions::{self, VersionManifest};
 
@@ -139,6 +141,18 @@ pub fn stop_visualizer(visualizer: State<'_, Visualizer>, session: u64) {
     visualizer.stop(session);
 }
 
+/// Вся оперативная память компьютера, МБ — для ползунка памяти в настройках Java.
+#[tauri::command]
+pub fn system_memory() -> Option<u64> {
+    system::total_memory_mb()
+}
+
+/// Проверяет свою Java из настроек: строка версии или ошибка «это не Java».
+#[tauri::command]
+pub async fn check_java(path: String) -> Result<String> {
+    java::probe(std::path::Path::new(path.trim())).await
+}
+
 /// Кто вошёл и как можно войти — для страницы «аккаунт».
 #[tauri::command]
 pub async fn account_state() -> Result<auth::AccountState> {
@@ -204,6 +218,7 @@ pub async fn launch_instance(
     store: State<'_, InstanceStore>,
     dirs: State<'_, Dirs>,
     running: State<'_, Running>,
+    settings: State<'_, SettingsStore>,
     id: String,
 ) -> Result<()> {
     let instance = store.get(&id)?;
@@ -211,6 +226,7 @@ pub async fn launch_instance(
         game_dir: store.game_dir(&instance),
         natives_dir: store.natives_dir(&instance),
         account: auth::current_account().await?,
+        java: settings.get().java,
         instance,
     };
     let events: launch::EventSink = Arc::new(move |event| {

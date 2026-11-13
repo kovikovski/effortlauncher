@@ -57,6 +57,7 @@ const DEFAULT_SETTINGS: Settings = {
   layout: "cards",
   startupAnimation: true,
   appearance: DEFAULT_APPEARANCE,
+  java: { memoryMb: 2048, path: null, jvmArgs: "" },
 };
 
 /** Ползунок шлёт десятки изменений в секунду — на диск пишем, когда его отпустили. */

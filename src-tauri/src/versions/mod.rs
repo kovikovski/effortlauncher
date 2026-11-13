@@ -174,6 +174,7 @@ mod tests {
                     classpath: game_files.classpath.clone(),
                     log_config: game_files.log_config.clone(),
                     java_agent: None,
+                    extra_jvm_args: Vec::new(),
                 };
                 let built = args::build(&meta, &env, &account, &paths, 2048);
                 if built.iter().any(|arg| arg.contains("${")) {

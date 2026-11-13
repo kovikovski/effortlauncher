@@ -20,7 +20,7 @@ pub mod log4j;
 
 use std::collections::HashMap;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -36,6 +36,7 @@ use crate::instances::Instance;
 use crate::java;
 use crate::net::{self, Progress};
 use crate::paths::Dirs;
+use crate::settings::JavaSettings;
 use crate::versions::{self, files, rules::Env};
 
 use args::LaunchPaths;
@@ -45,9 +46,6 @@ use log4j::{Level, LogParser, Parsed};
 pub const LOG_EVENT: &str = "launch-log";
 pub const STATUS_EVENT: &str = "launch-status";
 
-/// Память для игры, пока её нельзя настроить (настройки инстанса — этап 4).
-/// Столько же по умолчанию даёт официальный лаунчер.
-const DEFAULT_MEMORY_MB: u32 = 2048;
 const PARALLEL_DOWNLOADS: usize = 16;
 /// Сколько ждать, пока игра закроется сама после просьбы «остановить», прежде чем
 /// завершить процесс силой. Сохранение большого мира занимает секунды, не больше.
@@ -195,6 +193,8 @@ pub struct Request {
     pub game_dir: PathBuf,
     pub natives_dir: PathBuf,
     pub account: Account,
+    /// Память, своя Java и аргументы Java — из настроек.
+    pub java: JavaSettings,
 }
 
 /// Готовит всё нужное и запускает игру. Возвращается, как только процесс стартовал:
@@ -211,6 +211,7 @@ pub async fn launch(
         game_dir,
         natives_dir,
         account,
+        java: java_settings,
     } = request;
     let report = |status: Status| {
         events(Event::Status(StatusEvent {
@@ -234,14 +235,30 @@ pub async fn launch(
         .map_or((java::LEGACY_COMPONENT, 8), |java| {
             (java.component.as_str(), java.major_version)
         });
-    let java = java::ensure(
-        &client,
-        dirs,
-        &env,
-        component,
-        progress(Stage::Java, &report),
-    )
-    .await?;
+    // Своя Java из настроек — как есть (если она подходит этой версии, решает человек);
+    // иначе ровно та, что нужна версии, от Mojang.
+    let java = match java_settings.custom_path() {
+        Some(custom) => {
+            let custom = java::game_java(Path::new(custom));
+            if !custom.is_file() {
+                return Err(AppError::Invalid(format!(
+                    "своя Java не найдена: {} — поправь путь в настройках или выбери Java от Mojang",
+                    custom.display()
+                )));
+            }
+            custom
+        }
+        None => {
+            java::ensure(
+                &client,
+                dirs,
+                &env,
+                component,
+                progress(Stage::Java, &report),
+            )
+            .await?
+        }
+    };
     report(Status::JavaReady {
         major,
         path: java.display().to_string(),
@@ -291,8 +308,9 @@ pub async fn launch(
         classpath: game_files.classpath,
         log_config: game_files.log_config,
         java_agent,
+        extra_jvm_args: java_settings.extra_args(),
     };
-    let arguments = args::build(&meta, &env, &account, &paths, DEFAULT_MEMORY_MB);
+    let arguments = args::build(&meta, &env, &account, &paths, java_settings.memory_mb);
 
     // Командную строку целиком никуда не отправляем: в ней токен входа.
     let mut child = tokio::process::Command::new(&java)
@@ -304,7 +322,7 @@ pub async fn launch(
         .spawn()
         .map_err(|err| AppError::Launch(format!("{}: {err}", java.display())))?;
     report(Status::Started {
-        memory_mb: DEFAULT_MEMORY_MB,
+        memory_mb: java_settings.memory_mb,
         game_dir: paths.game_dir.display().to_string(),
     });
 

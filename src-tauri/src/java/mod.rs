@@ -5,10 +5,13 @@
 //! под все ОС. Лаунчер качает ровно её в `<data>/java/<component>/` — системная Java
 //! не нужна, и ошибиться версией нельзя.
 //!
-//! Поиск уже установленной в системе Java и свой путь к ней — этап 4, в настройках инстанса.
+//! Можно указать и свою Java (настройки → java): тогда эта не качается, а `probe` проверяет,
+//! что по пути действительно Java.
 
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
+use std::process::Stdio;
+use std::time::Duration;
 
 use serde::Deserialize;
 
@@ -92,6 +95,55 @@ pub fn java_executable(runtime_dir: &Path, os: Os) -> PathBuf {
             .join("bin")
             .join("java"),
     }
+}
+
+/// Своя Java из настроек: что это за Java — строка версии из `java -version`
+/// (`openjdk version "21.0.5" 2024-10-15`). Заодно проверка, что по пути вообще Java.
+pub async fn probe(path: &Path) -> Result<String> {
+    let mut command = tokio::process::Command::new(path);
+    command
+        .arg("-version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    // Без чёрного окна консоли на Windows.
+    #[cfg(windows)]
+    command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    let output = tokio::time::timeout(Duration::from_secs(10), command.output())
+        .await
+        .map_err(|_| AppError::Invalid("Java не ответила за 10 секунд".to_string()))?
+        .map_err(|err| AppError::Invalid(format!("{}: {err}", path.display())))?;
+    let text = String::from_utf8_lossy(&output.stderr);
+    match version_line(&text) {
+        Some(line) if output.status.success() => Ok(line.to_string()),
+        _ => Err(AppError::Invalid(format!(
+            "{} — это не Java",
+            path.display()
+        ))),
+    }
+}
+
+/// Строка с версией из вывода `java -version` (перед ней бывает «Picked up …»).
+fn version_line(text: &str) -> Option<&str> {
+    text.lines()
+        .map(str::trim)
+        .find(|line| line.contains(" version \""))
+}
+
+/// На Windows `java.exe` открывает рядом с игрой окно консоли, а `javaw.exe` — нет.
+/// Указали `java.exe` — берём `javaw.exe` из той же папки, если он там есть.
+pub fn game_java(path: &Path) -> PathBuf {
+    let is_console_java = path
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("java.exe"));
+    if cfg!(windows) && is_console_java {
+        let javaw = path.with_file_name("javaw.exe");
+        if javaw.is_file() {
+            return javaw;
+        }
+    }
+    path.to_path_buf()
 }
 
 /// Гарантирует, что сборка `component` лежит на диске, и возвращает путь к `java`.
@@ -310,5 +362,23 @@ mod tests {
         assert!(!link_stays_inside(&link, "/etc/passwd"));
         assert!(link_stays_inside(Path::new("a"), "b"));
         assert!(!link_stays_inside(Path::new("a"), "../b"));
+    }
+
+    #[test]
+    fn java_version_line_is_found() {
+        let openjdk = "openjdk version \"21.0.5\" 2024-10-15\nOpenJDK Runtime Environment (build 21.0.5+11)\n";
+        assert_eq!(
+            version_line(openjdk),
+            Some("openjdk version \"21.0.5\" 2024-10-15")
+        );
+        let picked = "Picked up _JAVA_OPTIONS: -Xmx1g\njava version \"1.8.0_51\"\n";
+        assert_eq!(version_line(picked), Some("java version \"1.8.0_51\""));
+        assert_eq!(version_line("bash: java: command not found"), None);
+    }
+
+    #[tokio::test]
+    async fn missing_java_is_reported() {
+        let err = probe(Path::new("/нет/такой/java")).await.unwrap_err();
+        assert!(matches!(err, AppError::Invalid(_)), "{err:?}");
     }
 }

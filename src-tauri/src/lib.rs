@@ -10,6 +10,7 @@ mod media;
 mod net;
 mod paths;
 mod settings;
+mod system;
 mod versions;
 
 use tauri::Manager;
@@ -47,6 +48,8 @@ pub fn run() {
             commands::create_instance,
             commands::launch_instance,
             commands::stop_instance,
+            commands::system_memory,
+            commands::check_java,
             commands::account_state,
             commands::ely_login,
             commands::ely_logout,

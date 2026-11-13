@@ -1,27 +1,32 @@
-import type { ReactNode } from "react";
-import type {
-  AppError,
-  Appearance,
-  Corners,
-  Font,
-  LanguageSetting,
-  Layout,
-  PlayerPlace,
-  RailSide,
-  Settings,
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  asAppError,
+  checkJava,
+  systemMemory,
+  type AppError,
+  type Appearance,
+  type Corners,
+  type Font,
+  type JavaSettings,
+  type LanguageSetting,
+  type Layout,
+  type PlayerPlace,
+  type RailSide,
+  type Settings,
 } from "../api";
 import { ACCENT_PRESETS, SCALES } from "../appearance";
-import { useT, type Key } from "../i18n";
+import { describeError, useT, type Key } from "../i18n";
 import { VersionsList } from "./VersionsList";
 
 /** Вкладки настроек — по смыслу: так в каждой немного пунктов и сразу понятно, где что. */
-export const SETTINGS_TABS = ["general", "look", "interface", "player", "storage"] as const;
+export const SETTINGS_TABS = ["general", "look", "interface", "java", "player", "storage"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 const TAB_LABELS: Record<SettingsTab, Key> = {
   general: "settings.tabGeneral",
   look: "settings.tabLook",
   interface: "settings.tabInterface",
+  java: "settings.tabJava",
   player: "settings.tabPlayer",
   storage: "settings.tabStorage",
 };
@@ -303,6 +308,15 @@ export function SettingsPage({
           </Card>
         )}
 
+        {tab === "java" && (
+          <JavaTab
+            java={settings.java}
+            onChange={(patch) =>
+              onChange((current) => ({ ...current, java: { ...current.java, ...patch } }))
+            }
+          />
+        )}
+
         {tab === "player" && (
           <Card>
             <Row label={t("settings.player")} hint={t("settings.playerHint")}>
@@ -428,25 +442,145 @@ interface SliderProps {
   value: number;
   min: number;
   max: number;
-  unit: string;
+  step?: number;
+  unit?: string;
+  /** Как показать значение рядом (по умолчанию — число и `unit`). */
+  format?: (value: number) => string;
   onChange: (value: number) => void;
 }
 
-function Slider({ label, value, min, max, unit, onChange }: SliderProps) {
+function Slider({ label, value, min, max, step, unit = "", format, onChange }: SliderProps) {
   return (
     <div className="slider">
       <input
         type="range"
         min={min}
         max={max}
+        step={step}
         value={value}
         aria-label={label}
         onChange={(event) => onChange(Number(event.currentTarget.value))}
       />
-      <code className="slider-value">
-        {value}
-        {unit}
-      </code>
+      <code className="slider-value">{format ? format(value) : `${value}${unit}`}</code>
     </div>
+  );
+}
+
+/** Результат кнопки «проверить» у своей Java. */
+type JavaCheck = { ok: boolean; text: string } | "checking" | null;
+
+/**
+ * Вкладка «java»: сколько памяти дать игре, какую Java взять и дополнительные аргументы.
+ * Общие для всех сборок (свои на сборку — потом).
+ */
+function JavaTab({
+  java,
+  onChange,
+}: {
+  java: JavaSettings;
+  onChange: (patch: Partial<JavaSettings>) => void;
+}) {
+  const t = useT();
+  const [totalMb, setTotalMb] = useState<number | null>(null);
+  const [check, setCheck] = useState<JavaCheck>(null);
+
+  useEffect(() => {
+    systemMemory()
+      .then(setTotalMb)
+      .catch(() => setTotalMb(null));
+  }, []);
+
+  // Ползунок — до трёх четвертей памяти компьютера (остальное — системе), но не больше 32 ГБ.
+  // Не знаем, сколько памяти, — до 16 ГБ. Уже выбранное больше — ползунок дотягивается до него.
+  const limit = totalMb ? Math.min(32_768, Math.floor((totalMb * 0.75) / 512) * 512) : 16_384;
+  const max = Math.max(limit, java.memoryMb, 2048);
+  const gigabytes = (mb: number) =>
+    t("settings.gb", { value: mb % 1024 === 0 ? mb / 1024 : (mb / 1024).toFixed(1) });
+  const custom = java.path !== null;
+  const path = java.path?.trim() ?? "";
+
+  async function runCheck() {
+    if (!path) return;
+    setCheck("checking");
+    try {
+      setCheck({ ok: true, text: await checkJava(path) });
+    } catch (err) {
+      setCheck({ ok: false, text: describeError(asAppError(err), t) });
+    }
+  }
+
+  return (
+    <Card>
+      <Row
+        label={t("settings.memory")}
+        hint={
+          totalMb
+            ? `${t("settings.memoryHint")} · ${t("settings.memoryTotal", { total: gigabytes(totalMb) })}`
+            : t("settings.memoryHint")
+        }
+      >
+        <Slider
+          label={t("settings.memory")}
+          value={java.memoryMb}
+          min={1024}
+          max={max}
+          step={512}
+          format={gigabytes}
+          onChange={(memoryMb) => onChange({ memoryMb })}
+        />
+      </Row>
+
+      <Row label={t("settings.java")} hint={t("settings.javaHint")}>
+        <div className="java-choice">
+          <Choice<"auto" | "custom">
+            label={t("settings.java")}
+            value={custom ? "custom" : "auto"}
+            options={[
+              ["auto", t("settings.javaAuto")],
+              ["custom", t("settings.javaCustom")],
+            ]}
+            onChange={(choice) => {
+              setCheck(null);
+              onChange({ path: choice === "custom" ? (java.path ?? "") : null });
+            }}
+          />
+          {custom && (
+            <div className="java-path">
+              <input
+                value={java.path ?? ""}
+                placeholder={t("settings.javaPath")}
+                spellCheck={false}
+                aria-label={t("settings.javaPath")}
+                onChange={(event) => {
+                  setCheck(null);
+                  onChange({ path: event.currentTarget.value });
+                }}
+              />
+              <button
+                type="button"
+                className="button"
+                onClick={runCheck}
+                disabled={!path || check === "checking"}
+              >
+                {check === "checking" ? t("settings.javaChecking") : t("settings.javaCheck")}
+              </button>
+            </div>
+          )}
+          {custom && check && check !== "checking" && (
+            <p className={check.ok ? "java-found" : "form-error"}>{check.text}</p>
+          )}
+        </div>
+      </Row>
+
+      <Row label={t("settings.jvmArgs")} hint={t("settings.jvmArgsHint")}>
+        <input
+          value={java.jvmArgs}
+          placeholder="-XX:+UseZGC"
+          spellCheck={false}
+          aria-label={t("settings.jvmArgs")}
+          onChange={(event) => onChange({ jvmArgs: event.currentTarget.value })}
+        />
+      </Row>
+    </Card>
   );
 }

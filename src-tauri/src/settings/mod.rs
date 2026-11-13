@@ -23,6 +23,10 @@ pub const MAX_BACKGROUND_BLUR: u8 = 20;
 pub const SCALE_RANGE: std::ops::RangeInclusive<u8> = 80..=150;
 /// Непрозрачность панелей поверх картинки фона, проценты: ниже 40 текст уже не читается.
 pub const PANEL_OPACITY_RANGE: std::ops::RangeInclusive<u8> = 40..=100;
+/// Память для игры, МБ: меньше 512 не запустится даже ванилла, больше 64 ГБ — явно ошибка.
+pub const MEMORY_RANGE: std::ops::RangeInclusive<u32> = 512..=65_536;
+/// Длина путей и строки аргументов Java — с запасом, но не бесконечно.
+const MAX_JAVA_TEXT: usize = 2_000;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -57,6 +61,7 @@ pub struct Settings {
     pub layout: Layout,
     pub startup_animation: bool,
     pub appearance: Appearance,
+    pub java: JavaSettings,
 }
 
 impl Default for Settings {
@@ -66,7 +71,50 @@ impl Default for Settings {
             layout: Layout::Cards,
             startup_animation: true,
             appearance: Appearance::default(),
+            java: JavaSettings::default(),
         }
+    }
+}
+
+/// Java для игры — общие для всех инстансов (свои на инстанс — потом).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct JavaSettings {
+    /// Сколько памяти игре можно занять, МБ (`-Xmx`).
+    pub memory_mb: u32,
+    /// Своя Java — путь к `java` (`javaw.exe` на Windows). `None` или пусто — та, что нужна
+    /// версии игры, от Mojang (качается сама).
+    pub path: Option<String>,
+    /// Дополнительные аргументы Java через пробел — для опытных (`-XX:+UseZGC`…).
+    pub jvm_args: String,
+}
+
+impl Default for JavaSettings {
+    fn default() -> Self {
+        Self {
+            // Столько же по умолчанию даёт официальный лаунчер.
+            memory_mb: 2048,
+            path: None,
+            jvm_args: String::new(),
+        }
+    }
+}
+
+impl JavaSettings {
+    /// Своя Java, если она указана (пустое поле — всё равно что не указана).
+    pub fn custom_path(&self) -> Option<&str> {
+        self.path
+            .as_deref()
+            .map(str::trim)
+            .filter(|path| !path.is_empty())
+    }
+
+    /// Дополнительные аргументы Java по одному.
+    pub fn extra_args(&self) -> Vec<String> {
+        self.jvm_args
+            .split_whitespace()
+            .map(str::to_string)
+            .collect()
     }
 }
 
@@ -179,6 +227,25 @@ impl Settings {
             return Err(AppError::Invalid(format!(
                 "затемнение фона 0–{MAX_BACKGROUND_DIM}%, размытие 0–{MAX_BACKGROUND_BLUR} px"
             )));
+        }
+        let java = &self.java;
+        if !MEMORY_RANGE.contains(&java.memory_mb) {
+            return Err(AppError::Invalid(format!(
+                "память для игры {}–{} МБ, а не {}",
+                MEMORY_RANGE.start(),
+                MEMORY_RANGE.end(),
+                java.memory_mb
+            )));
+        }
+        if java
+            .path
+            .as_ref()
+            .is_some_and(|path| path.len() > MAX_JAVA_TEXT)
+            || java.jvm_args.len() > MAX_JAVA_TEXT
+        {
+            return Err(AppError::Invalid(
+                "путь к Java или аргументы Java слишком длинные".to_string(),
+            ));
         }
         if !SCALE_RANGE.contains(&appearance.scale)
             || !PANEL_OPACITY_RANGE.contains(&appearance.panel_opacity)
@@ -334,6 +401,11 @@ mod tests {
             layout: Layout::List,
             startup_animation: false,
             appearance: Appearance::default(),
+            java: JavaSettings {
+                memory_mb: 6144,
+                path: Some("/usr/lib/jvm/java-21/bin/java".to_string()),
+                jvm_args: "-XX:+UseZGC".to_string(),
+            },
         };
         wanted.appearance.accent = "#B05C5C".to_string();
         wanted.appearance.background_blur = 8;
@@ -362,6 +434,32 @@ mod tests {
         assert_eq!(settings.layout, Layout::Cards);
         assert!(settings.startup_animation);
         assert_eq!(settings.appearance, Appearance::default());
+    }
+
+    #[test]
+    fn java_settings_are_checked_and_read() {
+        let (_tmp, store) = store();
+        for memory_mb in [0, 256, 511, 70_000] {
+            let mut settings = Settings::default();
+            settings.java.memory_mb = memory_mb;
+            assert!(store.save_choice(settings).is_err(), "{memory_mb} МБ");
+        }
+        let mut long = Settings::default();
+        long.java.jvm_args = "-X".repeat(MAX_JAVA_TEXT);
+        assert!(store.save_choice(long).is_err());
+
+        let java = JavaSettings {
+            memory_mb: 4096,
+            path: Some("  ".to_string()),
+            jvm_args: "  -XX:+UseZGC   -Dfoo=bar ".to_string(),
+        };
+        assert_eq!(java.custom_path(), None, "пустой путь — Java от Mojang");
+        assert_eq!(java.extra_args(), ["-XX:+UseZGC", "-Dfoo=bar"]);
+        let custom = JavaSettings {
+            path: Some(" /opt/java/bin/java ".to_string()),
+            ..java
+        };
+        assert_eq!(custom.custom_path(), Some("/opt/java/bin/java"));
     }
 
     #[test]
@@ -480,7 +578,8 @@ mod tests {
                 r##""accent":"#4ee38a","background":null,"backgroundDim":55,"backgroundBlur":0,"##,
                 r##""panelOpacity":78,"font":"jetbrains","scale":100,"corners":"sharp","##,
                 r##""railSide":"left","animations":true,"glow":true,"cursorBlink":true,"##,
-                r##""showPlayer":true,"playerPlace":"top","visualizer":true}}"##
+                r##""showPlayer":true,"playerPlace":"top","visualizer":true},"##,
+                r##""java":{"memoryMb":2048,"path":null,"jvmArgs":""}}"##
             )
         );
     }

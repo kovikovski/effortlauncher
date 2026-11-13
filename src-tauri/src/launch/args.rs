@@ -26,6 +26,8 @@ pub struct LaunchPaths {
     pub log_config: Option<PathBuf>,
     /// Java-агент — то, что идёт после `-javaagent:` (authlib-injector для входа через Ely.by).
     pub java_agent: Option<String>,
+    /// Дополнительные аргументы Java из настроек.
+    pub extra_jvm_args: Vec<String>,
 }
 
 pub fn build(
@@ -76,6 +78,7 @@ pub fn build(
     if let Some(agent) = &paths.java_agent {
         result.push(format!("-javaagent:{agent}"));
     }
+    result.extend(paths.extra_jvm_args.iter().cloned());
 
     if let (Some(logging), Some(config)) = (
         meta.logging
@@ -224,6 +227,28 @@ mod tests {
         assert!(!plain.iter().any(|arg| arg.starts_with("-javaagent")));
     }
 
+    #[test]
+    fn extra_java_arguments_go_before_the_main_class() {
+        let mut tuned = paths();
+        tuned.extra_jvm_args = vec!["-XX:+UseZGC".to_string(), "-Dfoo=bar".to_string()];
+        let args = build(
+            &fixtures::modern(),
+            &env(Os::Linux, Arch::X86_64, "6.1"),
+            &account(false),
+            &tuned,
+            6144,
+        );
+        assert_eq!(args[0], "-Xmx6144M");
+        let main = args
+            .iter()
+            .position(|arg| arg == "net.minecraft.client.main.Main")
+            .unwrap();
+        for extra in ["-XX:+UseZGC", "-Dfoo=bar"] {
+            let at = args.iter().position(|arg| arg == extra).expect(extra);
+            assert!(at < main, "{extra} — аргумент Java");
+        }
+    }
+
     fn paths() -> LaunchPaths {
         LaunchPaths {
             game_dir: PathBuf::from("game"),
@@ -234,6 +259,7 @@ mod tests {
             classpath: vec![PathBuf::from("a.jar"), PathBuf::from("b.jar")],
             log_config: Some(PathBuf::from("log.xml")),
             java_agent: None,
+            extra_jvm_args: Vec::new(),
         }
     }
 
