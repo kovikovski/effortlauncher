@@ -240,6 +240,8 @@ pub async fn launch(
             Some(profile) => versions::loader::apply(meta, profile),
             None => meta,
         };
+    // Нужна ли игре программа, которой нет, — говорим сразу, до долгих загрузок.
+    check_system_tools(&meta)?;
 
     // У совсем старых версий нужная Java не указана — им подходит Java 8.
     let (component, major) = meta
@@ -382,6 +384,36 @@ pub async fn launch(
         }));
     });
     Ok(())
+}
+
+/// LWJGL 2 (Minecraft 1.12.2 и старше) на Linux узнаёт режимы экрана у программы `xrandr`.
+/// Без неё игра падает при старте с непонятной ошибкой (ArrayIndexOutOfBoundsException в
+/// LinuxDisplay) — проверяем заранее и говорим, что поставить.
+#[cfg(target_os = "linux")]
+fn check_system_tools(meta: &versions::meta::VersionMeta) -> Result<()> {
+    if uses_lwjgl2(meta) && !on_path("xrandr", std::env::var_os("PATH")) {
+        return Err(AppError::NeedsXrandr);
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn check_system_tools(_meta: &versions::meta::VersionMeta) -> Result<()> {
+    Ok(())
+}
+
+/// LWJGL 2 лежит в группе `org.lwjgl.lwjgl`, LWJGL 3 — в `org.lwjgl`.
+#[cfg(any(target_os = "linux", test))]
+fn uses_lwjgl2(meta: &versions::meta::VersionMeta) -> bool {
+    meta.libraries
+        .iter()
+        .any(|library| library.name.starts_with("org.lwjgl.lwjgl:lwjgl:"))
+}
+
+/// Есть ли программа в одной из папок `PATH`.
+#[cfg(any(target_os = "linux", test))]
+fn on_path(program: &str, path: Option<std::ffi::OsString>) -> bool {
+    path.is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(program).is_file()))
 }
 
 /// Java-агент для стороннего сервера входа: authlib-injector (только отладочная сборка).
@@ -730,5 +762,22 @@ last line without newline";
             .await
             .unwrap();
         assert_eq!(code, Some(3));
+    }
+
+    #[test]
+    fn old_versions_need_xrandr() {
+        use crate::versions::fixtures;
+
+        let modern = fixtures::modern();
+        assert!(!uses_lwjgl2(&modern), "LWJGL 3 xrandr не нужен");
+        let mut old = fixtures::modern();
+        old.libraries[0].name = "org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209".to_string();
+        assert!(uses_lwjgl2(&old));
+
+        let tmp = tempfile::tempdir().unwrap();
+        assert!(!on_path("xrandr", Some(tmp.path().into())));
+        std::fs::write(tmp.path().join("xrandr"), b"").unwrap();
+        assert!(on_path("xrandr", Some(tmp.path().into())));
+        assert!(!on_path("xrandr", None));
     }
 }

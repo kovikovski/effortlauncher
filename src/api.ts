@@ -175,11 +175,12 @@ export interface Instance {
   loader: Loader;
 }
 
-/** Ядро (загрузчик модов). Forge — дальше. */
+/** Ядро (загрузчик модов). */
 export type Loader =
   | { kind: "vanilla" }
   | { kind: "fabric"; version: string }
-  | { kind: "neoForge"; version: string };
+  | { kind: "neoForge"; version: string }
+  | { kind: "forge"; version: string };
 
 /** Ядра со списком версий. */
 export type ModLoaderKind = Exclude<Loader["kind"], "vanilla">;

@@ -268,6 +268,8 @@ const ru = {
   "error.elyTwoFactor": "На аккаунте включена двухфакторная защита — введи код из приложения",
   "error.elySession": "Вход в Ely.by устарел — войди заново на странице «аккаунт»",
   "error.keyring": "Хранилище паролей системы не ответило: {detail}",
+  "error.needsXrandr":
+    "Minecraft 1.12.2 и старше на Linux не запускается без программы xrandr. Установи её: Gentoo — x11-apps/xrandr, Ubuntu/Mint — x11-xserver-utils, Arch — xorg-xrandr, Fedora — xrandr",
   "error.keyringMissing":
     "В хранилище паролей системы нет связки ключей по умолчанию — токену входа некуда лечь. Создай её (например, через Seahorse «Пароли и ключи» или secret-tool) и войди ещё раз",
 };
@@ -529,6 +531,8 @@ const en: Record<Key, string> = {
   "error.elyTwoFactor": "Two-factor protection is on — enter the code from the app",
   "error.elySession": "The Ely.by sign-in has expired — sign in again on the account page",
   "error.keyring": "The system password store didn't respond: {detail}",
+  "error.needsXrandr":
+    "Minecraft 1.12.2 and older won't start on Linux without the xrandr program. Install it: Gentoo — x11-apps/xrandr, Ubuntu/Mint — x11-xserver-utils, Arch — xorg-xrandr, Fedora — xrandr",
   "error.keyringMissing":
     "The system password store has no default keyring, so the sign-in token has nowhere to go. Create one (e.g. with Seahorse “Passwords and Keys” or secret-tool) and sign in again",
 };
@@ -585,6 +589,7 @@ const ERROR_KEYS: Partial<Record<string, Key>> = {
   elySession: "error.elySession",
   keyring: "error.keyring",
   keyringMissing: "error.keyringMissing",
+  needsXrandr: "error.needsXrandr",
 };
 
 export function describeError(error: AppError, t: Translate): string {

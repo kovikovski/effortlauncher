@@ -66,6 +66,10 @@ pub enum AppError {
     Media(String),
 
     // Вход через Ely.by есть только в отладочной сборке; в релизе этих ошибок не бывает.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[error("Minecraft 1.12.2 и старше на Linux не запускается без программы xrandr — установи её")]
+    NeedsXrandr,
+
     #[cfg_attr(not(debug_assertions), allow(dead_code))]
     #[error("Ely.by: неверный логин или пароль")]
     ElyCredentials,
@@ -111,6 +115,7 @@ impl AppError {
             AppError::NotAnImage => "notAnImage",
             AppError::ImageTooLarge { .. } => "imageTooLarge",
             AppError::Media(_) => "media",
+            AppError::NeedsXrandr => "needsXrandr",
             AppError::ElyCredentials => "elyCredentials",
             AppError::ElyTwoFactor => "elyTwoFactor",
             AppError::ElySession => "elySession",
@@ -168,6 +173,7 @@ impl Serialize for AppError {
             AppError::NotSignedIn => map.serialize_entry("devBuild", &cfg!(debug_assertions))?,
             AppError::ImageTooLarge { max_mb } => map.serialize_entry("maxMb", max_mb)?,
             AppError::NotAnImage
+            | AppError::NeedsXrandr
             | AppError::ElyCredentials
             | AppError::ElyTwoFactor
             | AppError::ElySession

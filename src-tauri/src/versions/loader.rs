@@ -1,14 +1,16 @@
-//! Ядра — загрузчики модов поверх обычной игры: Fabric и NeoForge (Forge — дальше).
+//! Ядра — загрузчики модов поверх обычной игры: Fabric, NeoForge и Forge.
 //!
 //! Fabric раздаёт для каждой пары «версия игры + версия загрузчика» готовый профиль запуска:
 //! свой главный класс, аргументы и библиотеки (с SHA-1 и размером — проверяются, как файлы
 //! Mojang). Профиль накладывается на описание ванильной версии (`apply`), и дальше запуск
 //! идёт как обычно: те же загрузки, та же сборка командной строки.
 //!
-//! NeoForge устроен сложнее: профиль лежит внутри его установщика, а после загрузок нужно
-//! ещё подготовить саму игру его процессорами (`install`, модуль `installer`).
+//! NeoForge и Forge устроены сложнее: профиль лежит внутри их установщика, а после загрузок
+//! нужно ещё подготовить саму игру его процессорами (`install`, модуль `installer`).
 
-use std::collections::HashSet;
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +26,12 @@ const FABRIC_META: &str = "https://meta.fabricmc.net/v2";
 const NEOFORGE_MAVEN: &str = "https://maven.neoforged.net/releases";
 const NEOFORGE_VERSIONS: &str =
     "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge";
+const FORGE_MAVEN: &str = "https://maven.minecraftforge.net";
+const FORGE_METADATA: &str =
+    "https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml";
+/// «Рекомендуемая» версия Forge для каждой версии игры — её и предлагаем по умолчанию.
+const FORGE_PROMOTIONS: &str =
+    "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json";
 
 /// Какое ядро — для списка версий в интерфейсе.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -31,6 +39,7 @@ const NEOFORGE_VERSIONS: &str =
 pub enum LoaderKind {
     Fabric,
     NeoForge,
+    Forge,
 }
 
 /// Версия ядра в списке выбора.
@@ -100,6 +109,114 @@ pub async fn versions(
                 })
                 .collect())
         }
+        LoaderKind::Forge => {
+            #[derive(Deserialize)]
+            struct Promotions {
+                promos: HashMap<String, String>,
+            }
+
+            if !forge_supported(mc_version) {
+                return Ok(Vec::new());
+            }
+            let cache = dirs
+                .meta()
+                .join("loaders")
+                .join("forge")
+                .join("maven-metadata.xml");
+            let metadata = fresh_text(client, FORGE_METADATA, &cache).await?;
+            // Без «рекомендуемой» версии (нет сети, её ещё не назначили) всё считаем стабильным.
+            let recommended = net::fresh_json::<Promotions>(
+                client,
+                FORGE_PROMOTIONS,
+                &cache_path(dirs, "forge", "promotions")?,
+            )
+            .await
+            .ok()
+            .and_then(|promotions| {
+                promotions
+                    .promos
+                    .get(&format!("{mc_version}-recommended"))
+                    .cloned()
+            });
+            Ok(forge_versions(
+                &metadata,
+                mc_version,
+                recommended.as_deref(),
+            ))
+        }
+    }
+}
+
+/// Версии Forge для версии игры из `maven-metadata.xml` (там они вида `1.20.1-47.4.28`),
+/// от новых к старым. Стабильные — не новее «рекомендуемой».
+fn forge_versions(
+    metadata: &str,
+    mc_version: &str,
+    recommended: Option<&str>,
+) -> Vec<LoaderVersion> {
+    let prefix = format!("{mc_version}-");
+    let mut versions: Vec<String> = metadata
+        .split("<version>")
+        .skip(1)
+        .filter_map(|chunk| chunk.split_once("</version>"))
+        .filter_map(|(version, _)| version.trim().strip_prefix(&prefix))
+        .map(str::to_string)
+        .collect();
+    versions.sort_by(|a, b| compare_versions(b, a));
+    versions.dedup();
+    versions
+        .into_iter()
+        .map(|version| LoaderVersion {
+            stable: recommended.is_none_or(|recommended| {
+                compare_versions(&version, recommended) != Ordering::Greater
+            }),
+            version,
+        })
+        .collect()
+}
+
+/// Сравнение версий по частям: числа — как числа (`47.4.5` < `47.4.28`), остальное — как текст.
+fn compare_versions(a: &str, b: &str) -> Ordering {
+    let parts =
+        |version: &str| -> Vec<String> { version.split(['.', '-']).map(str::to_string).collect() };
+    let (a, b) = (parts(a), parts(b));
+    for (left, right) in a.iter().zip(&b) {
+        let order = match (left.parse::<u64>(), right.parse::<u64>()) {
+            (Ok(left), Ok(right)) => left.cmp(&right),
+            _ => left.cmp(right),
+        };
+        if order != Ordering::Equal {
+            return order;
+        }
+    }
+    a.len().cmp(&b.len())
+}
+
+/// У Forge для 1.13 и новее установщик того же устройства, что у NeoForge. Для старых версий
+/// он совсем другой — их пока не предлагаем.
+fn forge_supported(mc_version: &str) -> bool {
+    let parts: Vec<&str> = mc_version.split('.').collect();
+    if parts
+        .iter()
+        .any(|part| part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return false;
+    }
+    match parts.as_slice() {
+        ["1", minor, ..] => minor.parse::<u32>().is_ok_and(|minor| minor >= 13),
+        [_year, _release, ..] => true,
+        _ => false,
+    }
+}
+
+/// Текст по ссылке с копией на диске: без сети — последняя скачанная копия.
+async fn fresh_text(client: &reqwest::Client, url: &str, cache: &Path) -> Result<String> {
+    match net::fetch_bytes(client, url).await {
+        Ok(bytes) => {
+            crate::settings::write_atomically(cache, &bytes)?;
+            Ok(String::from_utf8_lossy(&bytes).into_owned())
+        }
+        Err(err) => tokio::fs::read_to_string(cache).await.map_err(|_| err),
     }
 }
 
@@ -153,28 +270,29 @@ pub async fn profile(
             fill_checksums(client, &mut profile).await;
             Ok(Some(profile))
         }
-        Loader::NeoForge { version } => {
-            let installer = neoforge_installer(client, dirs, version).await?;
+        Loader::NeoForge { .. } | Loader::Forge { .. } => {
+            let installer = installer_for(client, dirs, loader, mc_version).await?;
             Ok(Some(installer::profile(&installer)?))
         }
     }
 }
 
-/// Готовит игру для ядра после загрузок — у NeoForge это процессоры установщика (один раз).
+/// Готовит игру для ядра после загрузок — у NeoForge и Forge это процессоры установщика
+/// (один раз).
 /// У ванилы и Fabric делать нечего. `on_step(шаг, всего)` — для интерфейса.
 pub async fn install(
     client: &reqwest::Client,
     dirs: &Dirs,
     loader: &Loader,
     mc_version: &str,
-    java: &std::path::Path,
-    minecraft_jar: &std::path::Path,
+    java: &Path,
+    minecraft_jar: &Path,
     on_step: impl Fn(usize, usize),
 ) -> Result<()> {
     match loader {
         Loader::Vanilla | Loader::Fabric { .. } => Ok(()),
-        Loader::NeoForge { version } => {
-            let installer = neoforge_installer(client, dirs, version).await?;
+        Loader::NeoForge { .. } | Loader::Forge { .. } => {
+            let installer = installer_for(client, dirs, loader, mc_version).await?;
             installer::install(
                 client,
                 dirs,
@@ -189,18 +307,29 @@ pub async fn install(
     }
 }
 
-async fn neoforge_installer(
+/// Установщик ядра (NeoForge, Forge) — скачан и проверен.
+async fn installer_for(
     client: &reqwest::Client,
     dirs: &Dirs,
-    version: &str,
-) -> Result<std::path::PathBuf> {
-    installer::ensure(
-        client,
-        dirs,
-        NEOFORGE_MAVEN,
-        &format!("net.neoforged:neoforge:{version}:installer"),
-    )
-    .await
+    loader: &Loader,
+    mc_version: &str,
+) -> Result<PathBuf> {
+    let (repo, name) = match loader {
+        Loader::NeoForge { version } => (
+            NEOFORGE_MAVEN,
+            format!("net.neoforged:neoforge:{version}:installer"),
+        ),
+        Loader::Forge { version } => (
+            FORGE_MAVEN,
+            format!("net.minecraftforge:forge:{mc_version}-{version}:installer"),
+        ),
+        Loader::Vanilla | Loader::Fabric { .. } => {
+            return Err(AppError::Invalid(
+                "у этого ядра нет установщика".to_string(),
+            ));
+        }
+    };
+    installer::ensure(client, dirs, repo, &name).await
 }
 
 /// У самого загрузчика Fabric и `intermediary` в профиле нет SHA-1 (есть только у сторонних
@@ -370,6 +499,45 @@ mod tests {
             Some("org.lwjgl:lwjgl:natives-linux")
         );
         assert_eq!(artifact_key("strange"), None);
+    }
+
+    #[test]
+    fn forge_versions_are_sorted_and_marked() {
+        let metadata = "<metadata><versioning><versions>
+            <version>1.20.1-47.4.5</version>
+            <version>1.20.1-47.4.29</version>
+            <version>1.20.1-47.4.28</version>
+            <version>1.20.10-99.0.0</version>
+            <version>1.19.4-45.0.0</version>
+        </versions></versioning></metadata>";
+        let versions = forge_versions(metadata, "1.20.1", Some("47.4.28"));
+        let names: Vec<&str> = versions.iter().map(|v| v.version.as_str()).collect();
+        assert_eq!(names, ["47.4.29", "47.4.28", "47.4.5"]);
+        let stable: Vec<bool> = versions.iter().map(|v| v.stable).collect();
+        assert_eq!(stable, [false, true, true], "новее рекомендуемой — бета");
+        assert!(
+            forge_versions(metadata, "1.20.1", None)
+                .iter()
+                .all(|v| v.stable)
+        );
+        assert!(forge_versions(metadata, "1.18.2", None).is_empty());
+    }
+
+    #[test]
+    fn versions_compare_by_numbers() {
+        assert_eq!(compare_versions("47.4.5", "47.4.28"), Ordering::Less);
+        assert_eq!(compare_versions("52.1.20", "52.1.20"), Ordering::Equal);
+        assert_eq!(compare_versions("1.0.0", "1.0"), Ordering::Greater);
+    }
+
+    #[test]
+    fn forge_is_offered_from_1_13() {
+        assert!(forge_supported("1.20.1"));
+        assert!(forge_supported("1.13"));
+        assert!(forge_supported("26.3"));
+        assert!(!forge_supported("1.12.2"));
+        assert!(!forge_supported("1.7.10"));
+        assert!(!forge_supported("25w14craftmine"));
     }
 
     #[test]
@@ -578,5 +746,68 @@ mod tests {
         .await
         .unwrap();
         assert!(again.elapsed() < std::time::Duration::from_secs(10));
+    }
+
+    /// Полная установка Forge для 1.20.1 во временную папку — как `neoforge_installs_for_real`.
+    #[tokio::test]
+    #[ignore = "нужны интернет и Java 17+ в EFFORTLAUNCHER_TEST_JAVA; качает ~150 МБ"]
+    async fn forge_installs_for_real() {
+        use crate::versions::{files, rules::Env};
+
+        let java = PathBuf::from(
+            std::env::var("EFFORTLAUNCHER_TEST_JAVA").expect("EFFORTLAUNCHER_TEST_JAVA"),
+        );
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = Dirs::new(tmp.path().to_path_buf());
+        let client = net::http_client().unwrap();
+        let mc = "1.20.1";
+
+        let list = versions(&client, &dirs, LoaderKind::Forge, mc)
+            .await
+            .unwrap();
+        let stable = list
+            .iter()
+            .find(|version| version.stable)
+            .expect("рекомендуемый Forge");
+        assert!(stable.version.starts_with("47."), "{}", stable.version);
+        let loader = Loader::Forge {
+            version: stable.version.clone(),
+        };
+
+        let vanilla = crate::versions::meta(&client, &dirs, mc).await.unwrap();
+        let profile = profile(&client, &dirs, &loader, mc).await.unwrap().unwrap();
+        let merged = apply(vanilla, profile);
+        let game = files::game_files(&merged, &Env::current(), &dirs).unwrap();
+        net::download_all(&client, game.downloads, 16, |_| {})
+            .await
+            .unwrap();
+
+        let client_jar = dirs.client_jar(mc).unwrap();
+        install(
+            &client,
+            &dirs,
+            &loader,
+            mc,
+            &java,
+            &client_jar,
+            |step, total| {
+                eprintln!("Forge: шаг {step} из {total}");
+            },
+        )
+        .await
+        .unwrap();
+        let patched = dirs.libraries().join(format!(
+            "net/minecraftforge/forge/{mc}-{v}/forge-{mc}-{v}-client.jar",
+            v = stable.version
+        ));
+        assert!(
+            patched.is_file(),
+            "нет пропатченной игры: {}",
+            patched.display()
+        );
+        // Всё, что в classpath, теперь на месте — в том числе то, что сделал установщик.
+        for path in &game.classpath {
+            assert!(path.is_file(), "нет {}", path.display());
+        }
     }
 }

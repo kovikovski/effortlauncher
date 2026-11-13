@@ -12,13 +12,13 @@ import {
 } from "../api";
 import { describeError, useT, versionLabel, type Key } from "../i18n";
 
-/** Ядра в выборе. Forge — следующим шагом. */
+/** Ядра в выборе. */
 type LoaderChoice = "vanilla" | "fabric" | "forge" | "neoForge";
 
 const LOADERS: [LoaderChoice, Key, boolean][] = [
   ["vanilla", "create.loaderVanilla", true],
   ["fabric", "create.loaderFabric", true],
-  ["forge", "create.loaderForge", false],
+  ["forge", "create.loaderForge", true],
   ["neoForge", "create.loaderNeoForge", true],
 ];
 
@@ -71,7 +71,7 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
   const chosenLoader: Loader | null =
     loaderKind === "vanilla"
       ? { kind: "vanilla" }
-      : (loaderKind === "fabric" || loaderKind === "neoForge") && loaderVersion
+      : loaderVersion
         ? { kind: loaderKind, version: loaderVersion }
         : null;
   const visible =
@@ -180,7 +180,7 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
         </div>
       </div>
 
-      {(loaderKind === "fabric" || loaderKind === "neoForge") &&
+      {loaderKind !== "vanilla" &&
         (loader.versions === null ? (
           loader.error ? (
             <p className="form-error">
@@ -232,7 +232,7 @@ function useLoaderVersions(
   useEffect(() => {
     setVersions(null);
     setError(null);
-    if ((kind !== "fabric" && kind !== "neoForge") || !mcVersion) return;
+    if (kind === "vanilla" || !mcVersion) return;
     let cancelled = false;
     loaderVersions(kind satisfies ModLoaderKind, mcVersion)
       .then((list) => {
