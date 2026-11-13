@@ -227,6 +227,14 @@ pub async fn launch(
     let client = net::http_client()?;
     let env = Env::current();
     let meta = versions::meta(&client, dirs, &instance.mc_version).await?;
+    // Ядро (Fabric…) — свой главный класс, библиотеки и аргументы поверх ванильных.
+    let meta =
+        match versions::loader::profile(&client, dirs, &instance.loader, &instance.mc_version)
+            .await?
+        {
+            Some(profile) => versions::loader::apply(meta, profile),
+            None => meta,
+        };
 
     // У совсем старых версий нужная Java не указана — им подходит Java 8.
     let (component, major) = meta
@@ -499,6 +507,7 @@ mod tests {
             name: "Мир".to_string(),
             mc_version: "1.21.4".to_string(),
             created_at: 0,
+            loader: crate::instances::Loader::Vanilla,
         }
     }
 

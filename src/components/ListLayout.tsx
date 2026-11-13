@@ -66,7 +66,11 @@ export function ListLayout({
             <h2>{selected ? selected.name : t("instances.noneSelected")}</h2>
             {selected && (
               <p className="subtitle">
-                {t("instances.minecraft", { version: selected.mcVersion })} ·{" "}
+                {t("instances.minecraft", { version: selected.mcVersion })}
+                {selected.loader.kind === "vanilla"
+                  ? ""
+                  : ` · ${selected.loader.kind} ${selected.loader.version}`}{" "}
+                ·{" "}
                 <InstanceState state={state} />
               </p>
             )}

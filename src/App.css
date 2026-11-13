@@ -1101,6 +1101,25 @@ select {
   white-space: nowrap;
 }
 
+/* --- Ядро в окне создания инстанса --- */
+
+.loader-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.loader-label {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.loader-soon {
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
 /* --- Настройки Java --- */
 
 .java-choice {

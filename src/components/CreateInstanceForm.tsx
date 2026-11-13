@@ -2,17 +2,30 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   asAppError,
   listVersions,
+  loaderVersions,
   type AppError,
   type Instance,
+  type Loader,
+  type LoaderVersion,
   type VersionManifest,
 } from "../api";
-import { describeError, useT, versionLabel } from "../i18n";
+import { describeError, useT, versionLabel, type Key } from "../i18n";
+
+/** Ядра в выборе. Forge и NeoForge — следующим шагом: у них свой установщик. */
+type LoaderChoice = "vanilla" | "fabric" | "forge" | "neoForge";
+
+const LOADERS: [LoaderChoice, Key, boolean][] = [
+  ["vanilla", "create.loaderVanilla", true],
+  ["fabric", "create.loaderFabric", true],
+  ["forge", "create.loaderForge", false],
+  ["neoForge", "create.loaderNeoForge", false],
+];
 
 interface Props {
-  /** Есть — форма меняет этот инстанс: поля заполнены его названием и версией. */
+  /** Есть — форма меняет этот инстанс: поля заполнены его названием, версией и ядром. */
   initial?: Instance;
   /** Должна сама показать ошибку; новая форма очищается только при успехе. */
-  onSubmit: (name: string, mcVersion: string) => Promise<boolean>;
+  onSubmit: (name: string, mcVersion: string, loader: Loader) => Promise<boolean>;
 }
 
 export function CreateInstanceForm({ initial, onSubmit }: Props) {
@@ -22,6 +35,11 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
   const [showAll, setShowAll] = useState(false);
   const [name, setName] = useState(initial?.name ?? "");
   const [mcVersion, setMcVersion] = useState(initial?.mcVersion ?? "");
+  const [loaderKind, setLoaderKind] = useState<LoaderChoice>(initial?.loader.kind ?? "vanilla");
+  const [loaderVersion, setLoaderVersion] = useState(
+    initial?.loader.kind === "fabric" ? initial.loader.version : "",
+  );
+  const loader = useLoaderVersions(loaderKind, mcVersion, setLoaderVersion);
   const [busy, setBusy] = useState(false);
 
   function loadVersions() {
@@ -49,13 +67,20 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
     }
   }
 
+  const chosenLoader: Loader | null =
+    loaderKind === "vanilla"
+      ? { kind: "vanilla" }
+      : loaderKind === "fabric" && loaderVersion
+        ? { kind: "fabric", version: loaderVersion }
+        : null;
   const visible =
     manifest?.versions.filter((version) => showAll || version.type === "release") ?? [];
   const unchanged =
     initial !== undefined &&
     (name.trim() || mcVersion) === initial.name &&
-    mcVersion === initial.mcVersion;
-  const canSubmit = mcVersion !== "" && !busy && !unchanged;
+    mcVersion === initial.mcVersion &&
+    JSON.stringify(chosenLoader) === JSON.stringify(initial.loader);
+  const canSubmit = mcVersion !== "" && chosenLoader !== null && !busy && !unchanged;
 
   // Список от новых к старым: дальше по списку — значит старше.
   const position = (id: string) =>
@@ -67,17 +92,19 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!canSubmit) return;
+    if (!canSubmit || !chosenLoader) return;
     setBusy(true);
     try {
       // Без названия инстанс называется по версии: «26.3».
-      if ((await onSubmit(name.trim() || mcVersion, mcVersion)) && !initial) {
+      if ((await onSubmit(name.trim() || mcVersion, mcVersion, chosenLoader)) && !initial) {
         setName("");
       }
     } finally {
       setBusy(false);
     }
   }
+
+  const loaderName = t(LOADERS.find(([kind]) => kind === loaderKind)?.[1] ?? "create.loaderVanilla");
 
   return (
     <form className="create-form" onSubmit={submit}>
@@ -128,9 +155,99 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
         <span className="versions-loading">{t("create.loadingVersions")}</span>
       )}
 
+      <div className="loader-field">
+        <span className="loader-label">{t("create.loaderLabel")}</span>
+        <div className="choice" role="radiogroup" aria-label={t("create.loaderLabel")}>
+          {LOADERS.map(([kind, label, ready]) => (
+            <button
+              key={kind}
+              type="button"
+              role="radio"
+              aria-checked={kind === loaderKind}
+              disabled={!ready}
+              title={ready ? undefined : t("create.loaderSoon")}
+              className={`choice-option ${kind === loaderKind ? "active" : ""}`}
+              onClick={() => setLoaderKind(kind)}
+            >
+              <span className="mark" aria-hidden="true">
+                {kind === loaderKind ? "●" : "○"}
+              </span>
+              {t(label)}
+              {!ready && <span className="loader-soon">{t("create.loaderSoon")}</span>}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {loaderKind === "fabric" &&
+        (loader.versions === null ? (
+          loader.error ? (
+            <p className="form-error">
+              {t("create.loaderFailed", { loader: loaderName, detail: describeError(loader.error, t) })}
+            </p>
+          ) : (
+            <span className="versions-loading">
+              {t("create.loaderLoading", { loader: loaderName })}
+            </span>
+          )
+        ) : loader.versions.length === 0 ? (
+          <p className="form-warning" role="note">
+            {t("create.loaderUnsupported", { loader: loaderName, version: mcVersion })}
+          </p>
+        ) : (
+          <select
+            value={loaderVersion}
+            onChange={(event) => setLoaderVersion(event.currentTarget.value)}
+            aria-label={t("create.loaderVersionLabel", { loader: loaderName })}
+          >
+            {loader.versions.map((version) => (
+              <option key={version.version} value={version.version}>
+                {loaderName} {version.version}
+                {version.stable ? "" : ` · ${t("create.loaderBeta")}`}
+              </option>
+            ))}
+          </select>
+        ))}
+
       <button type="submit" disabled={!canSubmit}>
         {initial ? t("create.save") : t("create.submit")}
       </button>
     </form>
   );
+}
+
+/**
+ * Версии ядра под выбранную версию игры. Сменилась версия игры или ядро — список заново;
+ * выбранная версия ядра остаётся, если она есть в новом списке, иначе — последняя стабильная.
+ */
+function useLoaderVersions(
+  kind: LoaderChoice,
+  mcVersion: string,
+  setVersion: (update: (current: string) => string) => void,
+) {
+  const [versions, setVersions] = useState<LoaderVersion[] | null>(null);
+  const [error, setError] = useState<AppError | null>(null);
+
+  useEffect(() => {
+    setVersions(null);
+    setError(null);
+    if (kind !== "fabric" || !mcVersion) return;
+    let cancelled = false;
+    loaderVersions("fabric", mcVersion)
+      .then((list) => {
+        if (cancelled) return;
+        setVersions(list);
+        setVersion((current) =>
+          list.some((version) => version.version === current)
+            ? current
+            : ((list.find((version) => version.stable) ?? list[0])?.version ?? ""),
+        );
+      })
+      .catch((err) => !cancelled && setError(asAppError(err)));
+    return () => {
+      cancelled = true;
+    };
+  }, [kind, mcVersion, setVersion]);
+
+  return { versions, error };
 }

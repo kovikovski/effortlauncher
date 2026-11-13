@@ -27,6 +27,32 @@ pub struct Instance {
     pub mc_version: String,
     /// Секунды с 1970 года.
     pub created_at: u64,
+    /// На каком ядре запускается игра. У инстансов из старых версий лаунчера поля нет —
+    /// значит, ванилла.
+    #[serde(default)]
+    pub loader: Loader,
+}
+
+/// Ядро (загрузчик модов), на котором запускается игра.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Loader {
+    /// Чистая игра, без модов.
+    #[default]
+    Vanilla,
+    /// Fabric — лёгкий загрузчик модов; `version` — версия загрузчика (`0.16.14`).
+    Fabric { version: String },
+}
+
+impl Loader {
+    /// Проверяет то, что пришло из интерфейса: версия ядра пойдёт в адреса и имена файлов.
+    fn checked(self) -> Result<Self> {
+        match &self {
+            Loader::Vanilla => {}
+            Loader::Fabric { version } => crate::versions::loader::check_version(version)?,
+        }
+        Ok(self)
+    }
 }
 
 /// Какую папку инстанса открыть.
@@ -113,9 +139,10 @@ impl InstanceStore {
         }
     }
 
-    pub fn create(&self, name: &str, mc_version: &str) -> Result<Instance> {
+    pub fn create(&self, name: &str, mc_version: &str, loader: Loader) -> Result<Instance> {
         let name = checked_field(name, "название")?;
         let mc_version = checked_field(mc_version, "версия игры")?;
+        let loader = loader.checked()?;
         let (id, dir) = self.claim_folder(name)?;
 
         let instance = Instance {
@@ -123,6 +150,7 @@ impl InstanceStore {
             name: name.to_string(),
             mc_version: mc_version.to_string(),
             created_at: unix_now(),
+            loader,
         };
         if let Err(err) = write_instance(&dir, &instance) {
             // Не оставляем после себя пустую папку без instance.json.
@@ -132,12 +160,19 @@ impl InstanceStore {
         Ok(instance)
     }
 
-    /// Новое название и версия. Папка остаётся прежней: на неё могут ссылаться ярлыки
+    /// Новое название, версия и ядро. Папка остаётся прежней: на неё могут ссылаться ярлыки
     /// и привычки человека, а миры внутри никуда не переезжают.
-    pub fn update(&self, id: &str, name: &str, mc_version: &str) -> Result<Instance> {
+    pub fn update(
+        &self,
+        id: &str,
+        name: &str,
+        mc_version: &str,
+        loader: Loader,
+    ) -> Result<Instance> {
         let mut instance = self.get(id)?;
         instance.name = checked_field(name, "название")?.to_string();
         instance.mc_version = checked_field(mc_version, "версия игры")?.to_string();
+        instance.loader = loader.checked()?;
         write_instance(&self.dir(&instance), &instance)?;
         Ok(instance)
     }
@@ -154,6 +189,7 @@ impl InstanceStore {
             name: name.to_string(),
             mc_version: source.mc_version.clone(),
             created_at: unix_now(),
+            loader: source.loader.clone(),
         };
         let result = copy_dir(&self.game_dir(&source), &self.game_dir(&copy))
             .and_then(|()| write_instance(&dir, &copy));
@@ -304,7 +340,9 @@ mod tests {
     #[test]
     fn created_instance_is_saved_and_listed() {
         let (tmp, store) = store();
-        let created = store.create("  My World  ", " 1.21.4 ").unwrap();
+        let created = store
+            .create("  My World  ", " 1.21.4 ", Loader::Vanilla)
+            .unwrap();
 
         assert_eq!(created.id, "my-world");
         assert_eq!(created.name, "My World");
@@ -323,9 +361,9 @@ mod tests {
     #[test]
     fn same_name_gets_a_numbered_folder() {
         let (_tmp, store) = store();
-        let first = store.create("Мир", "1.21.4").unwrap();
-        let second = store.create("Мир", "1.20.1").unwrap();
-        let third = store.create("мир", "1.20.1").unwrap();
+        let first = store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
+        let second = store.create("Мир", "1.20.1", Loader::Vanilla).unwrap();
+        let third = store.create("мир", "1.20.1", Loader::Vanilla).unwrap();
 
         assert_eq!(first.id, "мир");
         assert_eq!(second.id, "мир-2");
@@ -337,12 +375,15 @@ mod tests {
     fn empty_and_too_long_fields_are_rejected() {
         let (_tmp, store) = store();
         assert!(matches!(
-            store.create("   ", "1.21.4"),
+            store.create("   ", "1.21.4", Loader::Vanilla),
             Err(AppError::Invalid(_))
         ));
-        assert!(matches!(store.create("Мир", ""), Err(AppError::Invalid(_))));
         assert!(matches!(
-            store.create(&"я".repeat(MAX_FIELD_LEN + 1), "1.21.4"),
+            store.create("Мир", "", Loader::Vanilla),
+            Err(AppError::Invalid(_))
+        ));
+        assert!(matches!(
+            store.create(&"я".repeat(MAX_FIELD_LEN + 1), "1.21.4", Loader::Vanilla),
             Err(AppError::Invalid(_))
         ));
         assert!(store.list().unwrap().is_empty());
@@ -363,7 +404,7 @@ mod tests {
     #[test]
     fn get_does_not_escape_the_instances_folder() {
         let (tmp, store) = store();
-        store.create("Мир", "1.21.4").unwrap();
+        store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
         // Приманка: валидный instance.json на уровень выше папки инстансов.
         fs::write(
             tmp.path().join(INSTANCE_FILE),
@@ -382,7 +423,7 @@ mod tests {
     #[test]
     fn broken_instance_does_not_hide_the_rest() {
         let (tmp, store) = store();
-        let good = store.create("Мир", "1.21.4").unwrap();
+        let good = store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
         let broken = tmp.path().join("instances").join("broken");
         fs::create_dir(&broken).unwrap();
         fs::write(broken.join(INSTANCE_FILE), "{ это не json").unwrap();
@@ -394,9 +435,11 @@ mod tests {
     #[test]
     fn update_changes_name_and_version_but_keeps_the_folder() {
         let (_tmp, store) = store();
-        let created = store.create("Мир", "1.21.4").unwrap();
+        let created = store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
 
-        let updated = store.update("мир", " Выживание ", "1.20.1").unwrap();
+        let updated = store
+            .update("мир", " Выживание ", "1.20.1", Loader::Vanilla)
+            .unwrap();
         assert_eq!(updated.id, "мир");
         assert_eq!(updated.name, "Выживание");
         assert_eq!(updated.mc_version, "1.20.1");
@@ -404,11 +447,11 @@ mod tests {
         assert_eq!(store.get("мир").unwrap(), updated);
 
         assert!(matches!(
-            store.update("мир", " ", "1.20.1"),
+            store.update("мир", " ", "1.20.1", Loader::Vanilla),
             Err(AppError::Invalid(_))
         ));
         assert!(matches!(
-            store.update("нет-такого", "x", "1"),
+            store.update("нет-такого", "x", "1", Loader::Vanilla),
             Err(AppError::InstanceNotFound(_))
         ));
     }
@@ -416,7 +459,7 @@ mod tests {
     #[test]
     fn duplicate_copies_the_game_folder_but_not_natives() {
         let (_tmp, store) = store();
-        let source = store.create("Мир", "1.21.4").unwrap();
+        let source = store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
         let level = store.game_dir(&source).join("saves").join("дом");
         fs::create_dir_all(&level).unwrap();
         fs::write(level.join("level.dat"), "мир").unwrap();
@@ -443,7 +486,7 @@ mod tests {
         assert_eq!(store.list().unwrap().len(), 2);
 
         // Ни разу не запускавшийся инстанс тоже копируется — просто без папки игры.
-        let fresh = store.create("Новый", "1.21.4").unwrap();
+        let fresh = store.create("Новый", "1.21.4", Loader::Vanilla).unwrap();
         let fresh_copy = store.duplicate(&fresh.id, "Новый 2").unwrap();
         assert!(store.get(&fresh_copy.id).is_ok());
     }
@@ -451,7 +494,7 @@ mod tests {
     #[test]
     fn id_follows_the_folder_name() {
         let (tmp, store) = store();
-        store.create("Мир", "1.21.4").unwrap();
+        store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
         let root = tmp.path().join("instances");
         fs::rename(root.join("мир"), root.join("renamed")).unwrap();
 
@@ -464,11 +507,43 @@ mod tests {
     #[test]
     fn mods_live_inside_the_game_folder() {
         let (_tmp, store) = store();
-        let instance = store.create("Моды", "1.20.1").unwrap();
+        let instance = store.create("Моды", "1.20.1", Loader::Vanilla).unwrap();
         let game = store.game_dir(&instance);
         assert_eq!(store.folder(&instance, Folder::Game), game);
         assert_eq!(store.folder(&instance, Folder::Mods), game.join("mods"));
         let folder: Folder = serde_json::from_str(r#""mods""#).unwrap();
         assert_eq!(folder, Folder::Mods);
+    }
+
+    #[test]
+    fn loader_is_kept_and_old_files_mean_vanilla() {
+        let (_tmp, store) = store();
+        let fabric = Loader::Fabric {
+            version: "0.16.14".to_string(),
+        };
+        let created = store.create("Моды", "1.21.1", fabric.clone()).unwrap();
+        assert_eq!(store.get(&created.id).unwrap().loader, fabric);
+        let copy = store.duplicate(&created.id, "Моды 2").unwrap();
+        assert_eq!(copy.loader, fabric, "копия — на том же ядре");
+        let back = store
+            .update(&created.id, "Моды", "1.21.1", Loader::Vanilla)
+            .unwrap();
+        assert_eq!(back.loader, Loader::Vanilla);
+
+        let bad = Loader::Fabric {
+            version: "../../x".to_string(),
+        };
+        assert!(store.create("Плохо", "1.21.1", bad).is_err());
+
+        // Так instance.json записывали версии лаунчера до появления ядер.
+        let old: Instance = serde_json::from_str(
+            r#"{"id": "мир", "name": "Мир", "mcVersion": "1.20.1", "createdAt": 1}"#,
+        )
+        .unwrap();
+        assert_eq!(old.loader, Loader::Vanilla);
+        assert_eq!(
+            serde_json::to_value(&fabric).unwrap(),
+            serde_json::json!({"kind": "fabric", "version": "0.16.14"})
+        );
     }
 }

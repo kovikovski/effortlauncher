@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Instance, Status } from "../api";
+import { loaderFlag, type Instance, type Status } from "../api";
 import { useT } from "../i18n";
 import { isBusy, runState } from "../runState";
 import { MoreIcon, PlusIcon } from "./icons";
@@ -96,6 +96,7 @@ export function FocusLayout({
             </h2>
             <code className="focus-command">
               <span className="sign">$</span> minecraft --version {selected.mcVersion}
+              {loaderFlag(selected.loader)}
             </code>
             <InstanceState state={state} />
             <div className="focus-actions">
@@ -141,7 +142,10 @@ export function FocusLayout({
               {/* Точка: играет, готовится, упала (в покое её не видно). */}
               <span className={`focus-dot ${tileState.kind}`} aria-hidden="true" />
               <span className="focus-tile-name">{instance.name}</span>
-              <code className="focus-tile-version">{instance.mcVersion}</code>
+              <code className="focus-tile-version">
+                {instance.mcVersion}
+                {instance.loader.kind === "vanilla" ? "" : ` · ${instance.loader.kind}`}
+              </code>
             </button>
           );
         })}

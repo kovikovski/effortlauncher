@@ -171,6 +171,28 @@ export interface Instance {
   mcVersion: string;
   /** Секунды с 1970 года. */
   createdAt: number;
+  /** На каком ядре запускается игра. */
+  loader: Loader;
+}
+
+/** Ядро (загрузчик модов). Forge и NeoForge — дальше. */
+export type Loader = { kind: "vanilla" } | { kind: "fabric"; version: string };
+
+/** Версия ядра в списке выбора. */
+export interface LoaderVersion {
+  version: string;
+  /** Стабильная, не бета. */
+  stable: boolean;
+}
+
+/** Версии ядра для версии игры, от новых к старым; пусто — ядро её не поддерживает. */
+export function loaderVersions(kind: "fabric", mcVersion: string): Promise<LoaderVersion[]> {
+  return invoke("loader_versions", { kind, mcVersion });
+}
+
+/** « --fabric 0.16.14» для «командной строки» на карточке; у ваниллы — пусто. */
+export function loaderFlag(loader: Loader): string {
+  return loader.kind === "vanilla" ? "" : ` --${loader.kind} ${loader.version}`;
 }
 
 export type VersionType = "release" | "snapshot" | "old_beta" | "old_alpha";
@@ -198,13 +220,18 @@ export function listVersions(): Promise<VersionManifest> {
   return invoke("list_versions");
 }
 
-export function createInstance(name: string, mcVersion: string): Promise<Instance> {
-  return invoke("create_instance", { name, mcVersion });
+export function createInstance(name: string, mcVersion: string, loader: Loader): Promise<Instance> {
+  return invoke("create_instance", { name, mcVersion, loader });
 }
 
 /** Новое название и версия; папка инстанса не меняется. Запущенный инстанс не изменить. */
-export function updateInstance(id: string, name: string, mcVersion: string): Promise<Instance> {
-  return invoke("update_instance", { id, name, mcVersion });
+export function updateInstance(
+  id: string,
+  name: string,
+  mcVersion: string,
+  loader: Loader,
+): Promise<Instance> {
+  return invoke("update_instance", { id, name, mcVersion, loader });
 }
 
 /** Копия со всеми мирами и модами. */

@@ -122,8 +122,9 @@ impl Artifact {
         Self {
             url: format!("{}/{relative}", repo.trim_end_matches('/')),
             relative,
-            sha1: None,
-            size: None,
+            // Есть у библиотек ядер (Fabric) — тогда и они проверяются при загрузке.
+            sha1: library.sha1.clone(),
+            size: library.size,
         }
     }
 

@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, State};
 use crate::auth;
 use crate::desktop;
 use crate::error::{AppError, Result};
-use crate::instances::{Folder, Instance, InstanceStore};
+use crate::instances::{Folder, Instance, InstanceStore, Loader};
 use crate::java;
 use crate::launch::{self, Event, Running};
 use crate::media::visualizer::Visualizer;
@@ -23,6 +23,7 @@ use crate::paths::Dirs;
 use crate::settings::{Settings, SettingsStore, background};
 use crate::system;
 use crate::versions::installed::{self, InstalledVersion};
+use crate::versions::loader::{LoaderKind, LoaderVersion};
 use crate::versions::{self, VersionManifest};
 
 #[tauri::command]
@@ -195,6 +196,16 @@ pub fn list_instances(store: State<'_, InstanceStore>) -> Result<Vec<Instance>> 
     store.list()
 }
 
+/// Версии ядра (Fabric…) для версии игры, от новых к старым. Пусто — ядро её не поддерживает.
+#[tauri::command]
+pub async fn loader_versions(
+    dirs: State<'_, Dirs>,
+    kind: LoaderKind,
+    mc_version: String,
+) -> Result<Vec<LoaderVersion>> {
+    versions::loader::versions(&net::http_client()?, &dirs, kind, &mc_version).await
+}
+
 /// Все версии игры от Mojang. Без интернета — последняя скачанная копия списка.
 #[tauri::command]
 pub async fn list_versions(dirs: State<'_, Dirs>) -> Result<VersionManifest> {
@@ -206,8 +217,9 @@ pub fn create_instance(
     store: State<'_, InstanceStore>,
     name: String,
     mc_version: String,
+    loader: Loader,
 ) -> Result<Instance> {
-    store.create(&name, &mc_version)
+    store.create(&name, &mc_version, loader)
 }
 
 /// `async`: подготовка к первому запуску — это скачивание сотен мегабайт, окно в это время
@@ -249,9 +261,10 @@ pub fn update_instance(
     id: String,
     name: String,
     mc_version: String,
+    loader: Loader,
 ) -> Result<Instance> {
     let _busy = running.claim(&store.get(&id)?)?;
-    store.update(&id, &name, &mc_version)
+    store.update(&id, &name, &mc_version, loader)
 }
 
 /// `async`: в инстансе могут быть гигабайты миров, копирование не должно вешать окно.

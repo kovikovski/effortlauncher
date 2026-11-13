@@ -31,7 +31,10 @@ export function InstanceList({ instances, selectedId, onSelect, onMenu }: Props)
             }}
           >
             <span className="instance-name">{instance.name}</span>
-            <span className="instance-version">{instance.mcVersion}</span>
+            <span className="instance-version">
+              {instance.mcVersion}
+              {instance.loader.kind === "vanilla" ? "" : ` · ${instance.loader.kind}`}
+            </span>
           </button>
         </li>
       ))}

@@ -92,7 +92,10 @@ export function CompactLayout({
                   <span className="compact-name" title={instance.name}>
                     {instance.name}
                   </span>
-                  <code className="compact-version">{instance.mcVersion}</code>
+                  <code className="compact-version">
+                    {instance.mcVersion}
+                    {instance.loader.kind === "vanilla" ? "" : ` · ${instance.loader.kind}`}
+                  </code>
                   <span className="compact-state">
                     <InstanceState state={state} />
                   </span>

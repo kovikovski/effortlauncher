@@ -17,6 +17,7 @@ import {
   updateInstance,
   type AppError,
   type Instance,
+  type Loader,
   type Settings,
   type Status,
 } from "./api";
@@ -240,9 +241,9 @@ function App() {
     }
   }
 
-  async function handleCreate(name: string, mcVersion: string): Promise<boolean> {
+  async function handleCreate(name: string, mcVersion: string, loader: Loader): Promise<boolean> {
     try {
-      const created = await createInstance(name, mcVersion);
+      const created = await createInstance(name, mcVersion, loader);
       setInstances((current) => [...current, created]);
       setSelectedId(created.id);
       setError(null);
@@ -253,9 +254,14 @@ function App() {
     }
   }
 
-  async function handleEdit(id: string, name: string, mcVersion: string): Promise<boolean> {
+  async function handleEdit(
+    id: string,
+    name: string,
+    mcVersion: string,
+    loader: Loader,
+  ): Promise<boolean> {
     try {
-      const updated = await updateInstance(id, name, mcVersion);
+      const updated = await updateInstance(id, name, mcVersion, loader);
       setInstances((current) => current.map((instance) => (instance.id === id ? updated : instance)));
       setError(null);
       return true;
@@ -449,7 +455,7 @@ function App() {
           <CreateDialog
             instance={editing}
             onClose={() => setEditing(null)}
-            onSubmit={(name, mcVersion) => handleEdit(editing.id, name, mcVersion)}
+            onSubmit={(name, mcVersion, loader) => handleEdit(editing.id, name, mcVersion, loader)}
           />
         )}
         {deleting && (

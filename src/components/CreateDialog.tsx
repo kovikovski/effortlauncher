@@ -1,5 +1,5 @@
 import { useEffect, useId, type ReactNode } from "react";
-import type { Instance } from "../api";
+import type { Instance, Loader } from "../api";
 import { useT } from "../i18n";
 import { CreateInstanceForm } from "./CreateInstanceForm";
 import { CloseIcon } from "./icons";
@@ -56,7 +56,7 @@ interface Props {
   instance?: Instance;
   onClose: () => void;
   /** Должна сама показать ошибку; окно закрывается только при успехе. */
-  onSubmit: (name: string, mcVersion: string) => Promise<boolean>;
+  onSubmit: (name: string, mcVersion: string, loader: Loader) => Promise<boolean>;
 }
 
 /** Окно с формой инстанса: новый или изменить существующий. */
@@ -67,8 +67,8 @@ export function CreateDialog({ instance, onClose, onSubmit }: Props) {
     <Dialog title={instance ? t("instances.editTitle") : t("instances.newTitle")} onClose={onClose}>
       <CreateInstanceForm
         initial={instance}
-        onSubmit={async (name, mcVersion) => {
-          const done = await onSubmit(name, mcVersion);
+        onSubmit={async (name, mcVersion, loader) => {
+          const done = await onSubmit(name, mcVersion, loader);
           if (done) onClose();
           return done;
         }}

@@ -45,6 +45,7 @@ pub fn run() {
             commands::stop_visualizer,
             commands::list_instances,
             commands::list_versions,
+            commands::loader_versions,
             commands::create_instance,
             commands::launch_instance,
             commands::stop_instance,

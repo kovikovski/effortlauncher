@@ -1,4 +1,4 @@
-import type { Instance } from "../api";
+import { loaderFlag, type Instance } from "../api";
 import { useT } from "../i18n";
 import type { RunState } from "../runState";
 import { MoreIcon } from "./icons";
@@ -57,6 +57,7 @@ export function InstanceCard({
       <div className="card-body">
         <code className="card-command">
           <span className="sign">$</span> minecraft --version {instance.mcVersion}
+          {loaderFlag(instance.loader)}
         </code>
         <InstanceState state={state} />
       </div>

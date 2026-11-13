@@ -110,6 +110,7 @@ mod tests {
             name: name.to_string(),
             mc_version: version.to_string(),
             created_at: 0,
+            loader: crate::instances::Loader::Vanilla,
         }
     }
 
