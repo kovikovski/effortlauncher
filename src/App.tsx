@@ -313,10 +313,7 @@ function App() {
     if (action === "edit") setEditing(instance);
     else if (action === "delete") setDeleting(instance);
     else if (action === "duplicate") void handleDuplicate(instance);
-    else
-      openInstanceFolder(id, action === "mods" ? "mods" : "game").catch((err) =>
-        setError(asAppError(err)),
-      );
+    else openInstanceFolder(id).catch((err) => setError(asAppError(err)));
   }
 
   function openMenu(id: string, x: number, y: number, toggle = false) {

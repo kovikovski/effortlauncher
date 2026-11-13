@@ -261,12 +261,9 @@ export function deleteInstance(id: string): Promise<void> {
   return invoke("delete_instance", { id });
 }
 
-/** Папка игры инстанса в файловом менеджере системы. */
-/** Какую папку инстанса открыть: папку игры (миры, настройки) или `mods` в ней. */
-export type InstanceFolder = "game" | "mods";
-
-export function openInstanceFolder(id: string, folder: InstanceFolder): Promise<void> {
-  return invoke("open_instance_folder", { id, folder });
+/** Папка игры инстанса (миры, моды, настройки) в файловом менеджере системы. */
+export function openInstanceFolder(id: string): Promise<void> {
+  return invoke("open_instance_folder", { id });
 }
 
 /** Версия игры, скачанная на диск. */

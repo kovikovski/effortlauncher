@@ -61,15 +61,11 @@ impl Loader {
     }
 }
 
-/// Какую папку инстанса открыть.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Folder {
-    /// Папка игры — то, что у обычного лаунчера `.minecraft`: миры, настройки, скриншоты.
-    Game,
-    /// Моды: `mods` в папке игры — туда их кладут Fabric, Forge и NeoForge.
-    Mods,
-}
+/// Папки, которые человек ищет в папке игры. Игра заводит их сама, но только при первом
+/// запуске — а до него папка пустая, и непонятно, куда класть миры и ресурспаки.
+const GAME_FOLDERS: [&str; 3] = ["saves", "resourcepacks", "screenshots"];
+/// …и у сборки с ядром: моды (их ищут Fabric, Forge и NeoForge), их настройки, шейдеры.
+const MODDED_FOLDERS: [&str; 3] = ["mods", "config", "shaderpacks"];
 
 #[derive(Debug, Clone)]
 pub struct InstanceStore {
@@ -136,13 +132,17 @@ impl InstanceStore {
         self.root.join(&instance.id)
     }
 
-    /// Папка, которую человек открывает из меню инстанса.
-    pub fn folder(&self, instance: &Instance, folder: Folder) -> PathBuf {
+    /// Папка игры со стандартными папками внутри — её человек открывает из меню инстанса.
+    pub fn prepare_game_dir(&self, instance: &Instance) -> Result<PathBuf> {
         let game = self.game_dir(instance);
-        match folder {
-            Folder::Game => game,
-            Folder::Mods => game.join("mods"),
+        let modded = !matches!(instance.loader, Loader::Vanilla);
+        let folders = GAME_FOLDERS
+            .iter()
+            .chain(MODDED_FOLDERS.iter().filter(|_| modded));
+        for folder in folders {
+            fs::create_dir_all(game.join(folder))?;
         }
+        Ok(game)
     }
 
     pub fn create(&self, name: &str, mc_version: &str, loader: Loader) -> Result<Instance> {
@@ -511,14 +511,24 @@ mod tests {
     }
 
     #[test]
-    fn mods_live_inside_the_game_folder() {
+    fn opened_game_folder_is_not_empty() {
         let (_tmp, store) = store();
-        let instance = store.create("Моды", "1.20.1", Loader::Vanilla).unwrap();
-        let game = store.game_dir(&instance);
-        assert_eq!(store.folder(&instance, Folder::Game), game);
-        assert_eq!(store.folder(&instance, Folder::Mods), game.join("mods"));
-        let folder: Folder = serde_json::from_str(r#""mods""#).unwrap();
-        assert_eq!(folder, Folder::Mods);
+        let vanilla = store.create("Ванила", "1.20.1", Loader::Vanilla).unwrap();
+        let game = store.prepare_game_dir(&vanilla).unwrap();
+        assert_eq!(game, store.game_dir(&vanilla));
+        assert!(game.join("saves").is_dir() && game.join("resourcepacks").is_dir());
+        assert!(!game.join("mods").exists(), "ваниле папка модов ни к чему");
+
+        let fabric = Loader::Fabric {
+            version: "0.16.14".to_string(),
+        };
+        let modded = store.create("Моды", "1.20.1", fabric).unwrap();
+        let game = store.prepare_game_dir(&modded).unwrap();
+        assert!(game.join("mods").is_dir() && game.join("config").is_dir());
+        // Второй раз — ничего не ломается: папки уже есть.
+        std::fs::write(game.join("mods").join("sodium.jar"), b"jar").unwrap();
+        store.prepare_game_dir(&modded).unwrap();
+        assert!(game.join("mods").join("sodium.jar").is_file());
     }
 
     #[test]

@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, State};
 use crate::auth;
 use crate::desktop;
 use crate::error::{AppError, Result};
-use crate::instances::{Folder, Instance, InstanceStore, Loader};
+use crate::instances::{Instance, InstanceStore, Loader};
 use crate::java;
 use crate::launch::{self, Event, Running};
 use crate::media::visualizer::Visualizer;
@@ -298,15 +298,10 @@ pub async fn delete_instance(
 
 /// Открывает папку игры инстанса (миры, моды, скриншоты) в файловом менеджере системы.
 #[tauri::command]
-pub async fn open_instance_folder(
-    store: State<'_, InstanceStore>,
-    id: String,
-    folder: Folder,
-) -> Result<()> {
+pub async fn open_instance_folder(store: State<'_, InstanceStore>, id: String) -> Result<()> {
     let instance = store.get(&id)?;
-    let dir = store.folder(&instance, folder);
-    // У ни разу не запущенного инстанса папок ещё нет — создаём, чтобы было что открыть.
-    std::fs::create_dir_all(&dir)?;
+    // У ни разу не запущенного инстанса папка пустая — заводим в ней миры, моды и прочее.
+    let dir = store.prepare_game_dir(&instance)?;
     // Сначала — файловый менеджер напрямую (на Linux xdg-open бывает настроен на терминал).
     if desktop::show_folder(&dir).await {
         return Ok(());
