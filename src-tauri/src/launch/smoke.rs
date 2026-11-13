@@ -4,9 +4,13 @@
 //!
 //! ```sh
 //! env -u DISPLAY -u WAYLAND_DISPLAY WLR_BACKENDS=headless cage -- \
-//!   env EFFORTLAUNCHER_SMOKE="1.20.1,1.21.1:fabric,1.12.2:forge" \
+//!   env EFFORTLAUNCHER_SMOKE="1.20.1,1.21.1:fabric,1.12.2:forge" SDL_VIDEO_DRIVER=wayland \
 //!   cargo test smoke -- --ignored --nocapture
 //! ```
+//!
+//! `SDL_VIDEO_DRIVER=wayland` — чтобы было как в настоящей сессии: окно Minecraft 26.x (SDL)
+//! в cage без протокола fifo-v1 само уходит в XWayland, а в Hyprland и других — нет.
+//! Вариант «как в X11»: `XDG_SESSION_TYPE=x11 SDL_VIDEO_DRIVER=x11` и без WAYLAND_DISPLAY.
 //!
 //! Случай — `версия[:ядро[:версия ядра]]` (ядро — fabric, forge, neoForge); без версии ядра
 //! берётся свежая стабильная. Данные — в EFFORTLAUNCHER_SMOKE_ROOT (иначе во временной

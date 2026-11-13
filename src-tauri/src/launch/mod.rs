@@ -356,10 +356,12 @@ pub async fn launch(
         std::env::var_os("WAYLAND_DISPLAY").is_some(),
         std::env::var_os("DISPLAY").is_some(),
     ) {
-        // GLFW 3.4 берёт Wayland, если так говорят XDG_SESSION_TYPE и WAYLAND_DISPLAY, —
-        // поправляем обе, только для игры.
+        // GLFW 3.4 (ранний экран) берёт Wayland, если так говорят XDG_SESSION_TYPE и
+        // WAYLAND_DISPLAY, а SDL (окно самой игры с 26.x) — ещё и по SDL_VIDEO_DRIVER.
+        // Поправляем все, только для игры.
         command
             .env("XDG_SESSION_TYPE", "x11")
+            .env("SDL_VIDEO_DRIVER", "x11")
             .env_remove("WAYLAND_DISPLAY");
     }
     let mut child = command
@@ -402,13 +404,16 @@ pub async fn launch(
     Ok(())
 }
 
-/// Ранний экран загрузки Forge (FML early display — своё окно, пока грузятся моды) на
-/// нативном Wayland падает: его поток отрисовки не получает контекст OpenGL («There is no
-/// OpenGL context current in the current thread»), и игра закрывается ещё до меню — с модами
-/// и без. Через XWayland тот же Forge работает: туда его и отправляем, если X-сервер есть.
+/// Ранний экран загрузки Forge и NeoForge (FML early display — своё окно, пока грузятся
+/// моды) на нативном Wayland падает: его поток отрисовки не получает контекст OpenGL
+/// («There is no OpenGL context current in the current thread»), и игра закрывается ещё до
+/// меню — с модами и без. Проверено на Forge 26.2 и NeoForge 26.3 (окно игры с 26.x — SDL,
+/// оно идёт на Wayland). Через XWayland оба работают: туда их и отправляем, если X-сервер
+/// есть. Старые версии и так шли через X11 — им это ничего не меняет.
 #[cfg(any(target_os = "linux", test))]
 fn prefers_xwayland(loader: &crate::instances::Loader, wayland: bool, x11: bool) -> bool {
-    wayland && x11 && matches!(loader, crate::instances::Loader::Forge { .. })
+    use crate::instances::Loader;
+    wayland && x11 && matches!(loader, Loader::Forge { .. } | Loader::NeoForge { .. })
 }
 
 /// LWJGL 2 (Minecraft 1.12.2 и старше) на Linux узнаёт режимы экрана у программы `xrandr`.
@@ -808,7 +813,7 @@ last line without newline";
     }
 
     #[test]
-    fn forge_goes_through_xwayland_on_wayland() {
+    fn forge_and_neoforge_go_through_xwayland_on_wayland() {
         let forge = Loader::Forge {
             version: "65.1.5".to_string(),
         };
@@ -821,6 +826,10 @@ last line without newline";
             !prefers_xwayland(&forge, false, true),
             "на X11 менять нечего"
         );
+        let neoforge = Loader::NeoForge {
+            version: "26.3.0.103".to_string(),
+        };
+        assert!(prefers_xwayland(&neoforge, true, true));
         assert!(!prefers_xwayland(&Loader::Vanilla, true, true));
         let fabric = Loader::Fabric {
             version: "0.20.1".to_string(),
