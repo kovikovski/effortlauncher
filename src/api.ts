@@ -75,7 +75,7 @@ export interface Appearance {
   playerAutoHide: boolean;
 }
 
-export type Font = "jetbrains" | "iosevka" | "system";
+export type Font = "jetbrains" | "iosevka" | "plex" | "fira" | "sourcecode" | "system";
 export type Corners = "sharp" | "rounded";
 export type RailSide = "left" | "right";
 /** Стиль элементов: `classic` — как в первых версиях. */

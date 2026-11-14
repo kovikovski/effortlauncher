@@ -2241,6 +2241,18 @@ input[type="range"]::-webkit-slider-thumb {
   --mono: "Iosevka", "Effort Symbols", ui-monospace, monospace;
 }
 
+:root[data-font="plex"] {
+  --mono: "IBM Plex Mono", "Effort Symbols", ui-monospace, monospace;
+}
+
+:root[data-font="fira"] {
+  --mono: "Fira Code", "Effort Symbols", ui-monospace, monospace;
+}
+
+:root[data-font="sourcecode"] {
+  --mono: "Source Code Pro", "Effort Symbols", ui-monospace, monospace;
+}
+
 :root[data-font="system"] {
   --mono: ui-monospace, "Cascadia Mono", Consolas, "Effort Symbols", monospace, monospace;
 }
@@ -2251,6 +2263,18 @@ input[type="range"]::-webkit-slider-thumb {
 
 .font-sample.font-iosevka {
   font-family: "Iosevka", monospace;
+}
+
+.font-sample.font-plex {
+  font-family: "IBM Plex Mono", monospace;
+}
+
+.font-sample.font-fira {
+  font-family: "Fira Code", monospace;
+}
+
+.font-sample.font-sourcecode {
+  font-family: "Source Code Pro", monospace;
 }
 
 .font-sample.font-system {

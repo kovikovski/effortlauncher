@@ -203,6 +203,12 @@ pub enum Font {
     #[default]
     Jetbrains,
     Iosevka,
+    /// IBM Plex Mono.
+    Plex,
+    /// Fira Code.
+    Fira,
+    /// Source Code Pro.
+    SourceCode,
     System,
 }
 
@@ -659,6 +665,17 @@ mod tests {
                 r##""java":{"memoryMb":2048,"path":null,"jvmArgs":""},"tidyGameFolder":true}"##
             )
         );
+    }
+
+    #[test]
+    fn new_fonts_have_the_names_the_interface_uses() {
+        for (font, name) in [
+            (Font::Plex, "plex"),
+            (Font::Fira, "fira"),
+            (Font::SourceCode, "sourcecode"),
+        ] {
+            assert_eq!(serde_json::to_value(font).unwrap(), name);
+        }
     }
 
     #[test]

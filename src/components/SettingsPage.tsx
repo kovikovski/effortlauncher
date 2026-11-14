@@ -332,6 +332,9 @@ export function SettingsPage({
                   // Названия шрифтов — их же шрифтом: сразу видно, как выглядит.
                   ["jetbrains", "JetBrains Mono"],
                   ["iosevka", "Iosevka"],
+                  ["plex", "IBM Plex Mono"],
+                  ["fira", "Fira Code"],
+                  ["sourcecode", "Source Code Pro"],
                   ["system", t("settings.fontSystem")],
                 ]}
                 optionClass={(font) => `font-sample font-${font}`}
