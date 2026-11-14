@@ -2,7 +2,8 @@
 //! разработчика (заголовок `x-api-key`); ключ — свой, чужие брать нельзя (см. CLAUDE.md).
 //! Ключ не хранится в коде: его дают при сборке или запуске ([`key`]).
 //!
-//! У Minecraft в CurseForge номер игры 432, у модов — класс 6. Ядра — числами
+//! У Minecraft в CurseForge номер игры 432; раздел — «класс»: моды 6, ресурспаки 12,
+//! шейдеры 6552 ([`super::Kind::curseforge_class`]). Ядра — числами
 //! (`modLoaderType`): Forge 1, Fabric 4, Quilt 5, NeoForge 6. Часть авторов запрещает
 //! скачивание из сторонних лаунчеров — тогда у файла нет `downloadUrl`, и такой мод
 //! можно только открыть на сайте.
@@ -13,7 +14,6 @@ use crate::error::{AppError, Result};
 
 pub const API: &str = "https://api.curseforge.com";
 const GAME_MINECRAFT: &str = "432";
-const CLASS_MODS: u32 = 6;
 /// CurseForge не отдаёт дальше 10 000-го результата.
 pub const MAX_RESULTS: u32 = 10_000;
 
@@ -107,6 +107,8 @@ struct One<T> {
 
 /// Что искать — те же поля, что у Modrinth, только жанры здесь — номера категорий.
 pub struct Search<'a> {
+    /// Раздел: моды, ресурспаки, шейдеры.
+    pub class_id: u32,
     pub query: &'a str,
     pub game_version: Option<&'a str>,
     pub loader: Option<&'a str>,
@@ -126,7 +128,7 @@ pub async fn search(
 ) -> Result<(Vec<Mod>, Pagination)> {
     let mut params = vec![
         ("gameId", GAME_MINECRAFT.to_string()),
-        ("classId", CLASS_MODS.to_string()),
+        ("classId", search.class_id.to_string()),
         ("sortField", search.sort_field.to_string()),
         ("sortOrder", "desc".to_string()),
         ("index", search.offset.to_string()),
@@ -157,15 +159,20 @@ pub async fn search(
     Ok((page.data, pagination))
 }
 
-/// Категории модов верхнего уровня («Технологии», «Магия»…).
-pub async fn categories(client: &reqwest::Client, api: &str, key: &str) -> Result<Vec<Category>> {
+/// Категории раздела верхнего уровня («Технологии», «Магия»…).
+pub async fn categories(
+    client: &reqwest::Client,
+    api: &str,
+    key: &str,
+    class_id: u32,
+) -> Result<Vec<Category>> {
     let page: One<Vec<Category>> = get(
         client,
         key,
         &format!("{api}/v1/categories"),
         &[
             ("gameId", GAME_MINECRAFT.to_string()),
-            ("classId", CLASS_MODS.to_string()),
+            ("classId", class_id.to_string()),
         ],
     )
     .await?;
@@ -173,7 +180,7 @@ pub async fn categories(client: &reqwest::Client, api: &str, key: &str) -> Resul
         .data
         .into_iter()
         .filter(|category| {
-            category.is_class != Some(true) && category.parent_category_id == Some(CLASS_MODS)
+            category.is_class != Some(true) && category.parent_category_id == Some(class_id)
         })
         .collect())
 }
@@ -221,20 +228,20 @@ impl File {
     }
 }
 
-/// Файлы мода под версию игры и ядро — свежие первыми.
+/// Файлы проекта — под версию игры и ядро, если они заданы; свежие первыми.
 pub async fn files(
     client: &reqwest::Client,
     api: &str,
     key: &str,
     mod_id: &str,
-    game_version: &str,
-    loader: &str,
+    game_version: Option<&str>,
+    loader: Option<&str>,
 ) -> Result<Vec<File>> {
-    let mut params = vec![
-        ("gameVersion", game_version.to_string()),
-        ("pageSize", "50".to_string()),
-    ];
-    if let Some(loader) = loader_type(loader) {
+    let mut params = vec![("pageSize", "50".to_string())];
+    if let Some(game_version) = game_version {
+        params.push(("gameVersion", game_version.to_string()));
+    }
+    if let Some(loader) = loader.and_then(loader_type) {
         params.push(("modLoaderType", loader.to_string()));
     }
     let url = format!("{api}/v1/mods/{}/files", number(mod_id)?);
@@ -310,14 +317,21 @@ mod tests {
     async fn real_curseforge_gives_mod_files_and_info() {
         let key = key().expect("нужен ключ CurseForge");
         let client = crate::net::http_client().unwrap();
-        let genres = categories(&client, API, &key).await.unwrap();
+        let genres = categories(&client, API, &key, 6).await.unwrap();
         assert!(genres.len() > 5, "{genres:?}");
         // JEI — 238222: файлы под NeoForge 1.21.1, с адресом скачивания и SHA1.
         let info = mod_info(&client, API, &key, "238222").await.unwrap();
         assert_eq!(info.slug, "jei");
-        let found = files(&client, API, &key, "238222", "1.21.1", "neoforge")
-            .await
-            .unwrap();
+        let found = files(
+            &client,
+            API,
+            &key,
+            "238222",
+            Some("1.21.1"),
+            Some("neoforge"),
+        )
+        .await
+        .unwrap();
         let file = &found[0];
         assert!(file.file_name.ends_with(".jar"), "{}", file.file_name);
         assert!(file.download_url.is_some(), "JEI разрешает скачивание");
@@ -325,7 +339,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "нужен интернет и ключ с доступом к поиску"]
+    #[ignore = "нужен интернет и ключ: EFFORTLAUNCHER_CURSEFORGE_KEY"]
     async fn real_curseforge_search_finds_jei() {
         let key = key().expect("нужен ключ CurseForge");
         let client = crate::net::http_client().unwrap();
@@ -334,6 +348,7 @@ mod tests {
             API,
             &key,
             &Search {
+                class_id: 6,
                 query: "jei",
                 game_version: Some("1.21.1"),
                 loader: Some("neoforge"),

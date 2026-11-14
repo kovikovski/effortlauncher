@@ -112,6 +112,7 @@ mod tests {
             created_at: 0,
             loader: crate::instances::Loader::Vanilla,
             icon: None,
+            description: String::new(),
         }
     }
 

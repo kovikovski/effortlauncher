@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::Kind;
 use crate::error::{AppError, Result};
 
 pub const API: &str = "https://api.modrinth.com/v2";
@@ -39,10 +40,13 @@ impl Sort {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Search {
+    /// Что ищем: моды, ресурспаки или шейдеры.
+    pub kind: Kind,
     pub query: String,
     /// Версия игры (`1.21.1`); пусто — любая.
     pub game_version: Option<String>,
     /// Ядро так, как его зовёт Modrinth: `fabric`, `forge`, `neoforge`, `quilt`.
+    /// Только для модов: у ресурспаков и шейдеров ядра нет.
     pub loader: Option<String>,
     /// Категории («жанры»): мод должен быть во всех выбранных — как на сайте Modrinth.
     pub categories: Vec<String>,
@@ -79,11 +83,18 @@ pub struct SearchPage {
 }
 
 pub async fn search(client: &reqwest::Client, api: &str, search: &Search) -> Result<SearchPage> {
-    let mut facets = vec![vec!["project_type:mod".to_string()]];
+    let mut facets = vec![vec![format!(
+        "project_type:{}",
+        search.kind.modrinth_type()
+    )]];
     if let Some(version) = search.game_version.as_deref().filter(|v| !v.is_empty()) {
         facets.push(vec![format!("versions:{version}")]);
     }
-    if let Some(loader) = search.loader.as_deref().filter(|l| !l.is_empty()) {
+    if let Some(loader) = search
+        .loader
+        .as_deref()
+        .filter(|l| !l.is_empty() && search.kind == Kind::Mod)
+    {
         facets.push(vec![format!("categories:{loader}")]);
     }
     for category in &search.categories {
@@ -106,22 +117,28 @@ pub async fn search(client: &reqwest::Client, api: &str, search: &Search) -> Res
 }
 
 /// Категория Modrinth («жанр»): `adventure`, `optimization`… `icon` — SVG-картинка.
+/// `header` — группа: `categories` (жанры), а у ресурспаков и шейдеров ещё `features`,
+/// `resolutions`, `performance impact`.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 pub struct Category {
     pub name: String,
     pub icon: String,
     #[serde(default, skip_serializing)]
     project_type: String,
-    #[serde(default, skip_serializing)]
-    header: String,
+    #[serde(default)]
+    pub header: String,
 }
 
-/// Жанры модов — без ядер и прочих служебных категорий.
-pub async fn categories(client: &reqwest::Client, api: &str) -> Result<Vec<Category>> {
+/// Жанры под тип: у модов — только `categories` (ядра и «клиент/сервер» — не жанры),
+/// у ресурспаков и шейдеров — все группы.
+pub async fn categories(client: &reqwest::Client, api: &str, kind: Kind) -> Result<Vec<Category>> {
     let all: Vec<Category> = json(client.get(format!("{api}/tag/category"))).await?;
     Ok(all
         .into_iter()
-        .filter(|category| category.project_type == "mod" && category.header == "categories")
+        .filter(|category| {
+            category.project_type == kind.modrinth_type()
+                && (kind != Kind::Mod || category.header == "categories")
+        })
         .collect())
 }
 
@@ -171,22 +188,26 @@ impl Version {
     }
 }
 
-/// Выпуски мода под версию игры и ядро, от новых к старым.
+/// Выпуски проекта от новых к старым — под версию игры и ядро, если они заданы
+/// (у ресурспаков и шейдеров ядра нет).
 pub async fn versions(
     client: &reqwest::Client,
     api: &str,
     project: &str,
-    game_version: &str,
-    loader: &str,
+    game_version: Option<&str>,
+    loader: Option<&str>,
 ) -> Result<Vec<Version>> {
-    let loaders = serde_json::to_string(&[loader])?;
-    let game_versions = serde_json::to_string(&[game_version])?;
+    let mut params = Vec::new();
+    if let Some(loader) = loader {
+        params.push(("loaders", serde_json::to_string(&[loader])?));
+    }
+    if let Some(game_version) = game_version {
+        params.push(("game_versions", serde_json::to_string(&[game_version])?));
+    }
+    let params: Vec<(&str, &str)> = params.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let url = with_params(
         &format!("{api}/project/{}/version", path_part(project)?),
-        &[
-            ("loaders", loaders.as_str()),
-            ("game_versions", game_versions.as_str()),
-        ],
+        &params,
     )?;
     json(client.get(url)).await
 }
@@ -257,7 +278,7 @@ pub mod tests {
     #[ignore = "нужен интернет: настоящий Modrinth"]
     async fn real_modrinth_answers_our_queries() {
         let client = crate::net::http_client().unwrap();
-        let genres = categories(&client, API).await.unwrap();
+        let genres = categories(&client, API, Kind::Mod).await.unwrap();
         let names: Vec<_> = genres.iter().map(|c| c.name.as_str()).collect();
         assert!(
             names.contains(&"adventure") && names.contains(&"optimization"),
@@ -269,6 +290,7 @@ pub mod tests {
             &client,
             API,
             &Search {
+                kind: Kind::Mod,
                 query: "sodium".into(),
                 game_version: Some("1.21.1".into()),
                 loader: Some("fabric".into()),
@@ -285,9 +307,15 @@ pub mod tests {
             .find(|hit| hit.slug == "sodium")
             .expect("sodium найден");
 
-        let found = versions(&client, API, &sodium.project_id, "1.21.1", "fabric")
-            .await
-            .unwrap();
+        let found = versions(
+            &client,
+            API,
+            &sodium.project_id,
+            Some("1.21.1"),
+            Some("fabric"),
+        )
+        .await
+        .unwrap();
         let file = found[0].primary_file().unwrap();
         assert!(file.filename.ends_with(".jar"), "{}", file.filename);
         assert_eq!(file.hashes.sha1.len(), 40);

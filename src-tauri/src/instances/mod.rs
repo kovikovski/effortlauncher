@@ -20,6 +20,8 @@ use crate::settings::background::image_format;
 
 const INSTANCE_FILE: &str = "instance.json";
 const MAX_FIELD_LEN: usize = 64;
+/// Описание — пара абзацев, не роман.
+const MAX_DESCRIPTION_LEN: usize = 1000;
 /// Картинка сборки приходит уже ужатой (256×256) — больше ей быть незачем.
 const MAX_ICON_BYTES: usize = 2 * 1024 * 1024;
 const ICON_PREFIX: &str = "icon-";
@@ -42,6 +44,9 @@ pub struct Instance {
     /// Нет — интерфейс показывает всё как без неё.
     #[serde(default)]
     pub icon: Option<String>,
+    /// Описание сборки своими словами — для себя или для друзей; может быть пустым.
+    #[serde(default)]
+    pub description: String,
 }
 
 /// Ядро (загрузчик модов), на котором запускается игра.
@@ -169,6 +174,7 @@ impl InstanceStore {
             created_at: unix_now(),
             loader,
             icon: None,
+            description: String::new(),
         };
         if let Err(err) = write_instance(&dir, &instance) {
             // Не оставляем после себя пустую папку без instance.json.
@@ -195,6 +201,21 @@ impl InstanceStore {
         Ok(instance)
     }
 
+    /// Новое название и описание — то, что меняется прямо на странице «сборки».
+    pub fn describe(&self, id: &str, name: &str, description: &str) -> Result<Instance> {
+        let mut instance = self.get(id)?;
+        instance.name = checked_field(name, "название")?.to_string();
+        let description = description.trim();
+        if description.chars().count() > MAX_DESCRIPTION_LEN {
+            return Err(AppError::Invalid(format!(
+                "слишком длинное описание (максимум {MAX_DESCRIPTION_LEN} символов)"
+            )));
+        }
+        instance.description = description.to_string();
+        write_instance(&self.dir(&instance), &instance)?;
+        Ok(instance)
+    }
+
     /// Копия инстанса со всем содержимым: миры, моды, настройки игры.
     /// Распакованные natives не копируются — они пересоздаются при запуске.
     pub fn duplicate(&self, id: &str, name: &str) -> Result<Instance> {
@@ -209,6 +230,7 @@ impl InstanceStore {
             created_at: unix_now(),
             loader: source.loader.clone(),
             icon: source.icon.clone(),
+            description: source.description.clone(),
         };
         let result = copy_dir(&self.game_dir(&source), &self.game_dir(&copy))
             .and_then(|()| copy_icon(&self.dir(&source), &dir, copy.icon.as_deref()))
@@ -548,6 +570,25 @@ mod tests {
             store.update("нет-такого", "x", "1", Loader::Vanilla),
             Err(AppError::InstanceNotFound(_))
         ));
+    }
+
+    #[test]
+    fn describe_sets_name_and_description_and_old_files_read_without_it() {
+        let (_tmp, store) = store();
+        store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
+        assert_eq!(store.get("мир").unwrap().description, "");
+
+        let described = store
+            .describe("мир", "Мир с друзьями", "  Сервер по пятницам \n")
+            .unwrap();
+        assert_eq!(described.name, "Мир с друзьями");
+        assert_eq!(described.description, "Сервер по пятницам");
+        assert_eq!(described.mc_version, "1.21.4");
+        assert_eq!(store.get("мир").unwrap(), described);
+
+        let long = "а".repeat(MAX_DESCRIPTION_LEN + 1);
+        assert!(store.describe("мир", "Мир", &long).is_err());
+        assert!(store.describe("мир", " ", "").is_err());
     }
 
     #[test]

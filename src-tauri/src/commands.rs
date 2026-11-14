@@ -292,17 +292,26 @@ pub async fn instance_icon(store: State<'_, InstanceStore>, id: String) -> Resul
     Ok(Response::new(store.icon(&id)?))
 }
 
-// --- Моды (Modrinth) ---
+/// Новое название и описание — их правят прямо на странице «сборки».
+#[tauri::command]
+pub fn describe_instance(
+    store: State<'_, InstanceStore>,
+    id: String,
+    name: String,
+    description: String,
+) -> Result<Instance> {
+    store.describe(&id, &name, &description)
+}
 
-/// Ядро сборки так, как его зовёт Modrinth. В ванильную сборку моды не ставятся.
-fn modrinth_loader(loader: &Loader) -> Result<&'static str> {
+// --- Моды, ресурспаки, шейдеры (Modrinth, CurseForge) ---
+
+/// Ядро сборки так, как его зовут каталоги; у ваниллы ядра нет.
+fn catalog_loader(loader: &Loader) -> Option<&'static str> {
     match loader {
-        Loader::Fabric { .. } => Ok("fabric"),
-        Loader::NeoForge { .. } => Ok("neoforge"),
-        Loader::Forge { .. } => Ok("forge"),
-        Loader::Vanilla => Err(AppError::Invalid(
-            "в ванильную сборку моды не ставятся — выбери сборку с ядром".to_string(),
-        )),
+        Loader::Fabric { .. } => Some("fabric"),
+        Loader::NeoForge { .. } => Some("neoforge"),
+        Loader::Forge { .. } => Some("forge"),
+        Loader::Vanilla => None,
     }
 }
 
@@ -319,10 +328,13 @@ pub fn mod_sources() -> ModSources {
     }
 }
 
-/// Жанры модов источника — для плашек на странице «моды».
+/// Жанры источника под тип (моды, ресурспаки, шейдеры) — для фильтров на странице «моды».
 #[tauri::command]
-pub async fn mod_categories(source: mods::Source) -> Result<Vec<mods::ModCategory>> {
-    mods::categories(&net::http_client()?, &mods::Api::real(source)?).await
+pub async fn mod_categories(
+    source: mods::Source,
+    kind: mods::Kind,
+) -> Result<Vec<mods::ModCategory>> {
+    mods::categories(&net::http_client()?, &mods::Api::real(source)?, kind).await
 }
 
 #[tauri::command]
@@ -337,12 +349,15 @@ pub fn installed_mods(store: State<'_, InstanceStore>, id: String) -> Result<Vec
     mods::installed(&store.dir(&instance), &store.game_dir(&instance))
 }
 
-/// Ставит мод с обязательными зависимостями — под версию игры и ядро сборки.
+/// Ставит мод с обязательными зависимостями (ресурспак, шейдер) — под версию игры и ядро
+/// сборки.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)] // у команды Tauri аргументы — поля вызова из JS
 pub async fn install_mod(
     store: State<'_, InstanceStore>,
     running: State<'_, Running>,
     id: String,
+    kind: mods::Kind,
     source: mods::Source,
     project_id: String,
     title: String,
@@ -356,11 +371,11 @@ pub async fn install_mod(
         instance_dir: &instance_dir,
         game_dir: &game_dir,
         game_version: &instance.mc_version,
-        loader: modrinth_loader(&instance.loader)?,
+        loader: catalog_loader(&instance.loader),
     };
     let client = net::http_client()?;
     let api = mods::Api::real(source)?;
-    mods::install(&client, &api, &target, &project_id, &title, icon_url).await
+    mods::install(&client, &api, &target, kind, &project_id, &title, icon_url).await
 }
 
 #[tauri::command]
@@ -368,6 +383,7 @@ pub fn remove_mod(
     store: State<'_, InstanceStore>,
     running: State<'_, Running>,
     id: String,
+    kind: mods::Kind,
     source: mods::Source,
     project_id: String,
 ) -> Result<Vec<InstalledMod>> {
@@ -376,9 +392,60 @@ pub fn remove_mod(
     mods::remove(
         &store.dir(&instance),
         &store.game_dir(&instance),
+        kind,
         source,
         &project_id,
     )
+}
+
+/// Всё содержимое сборки — и поставленное лаунчером, и положенное руками.
+#[tauri::command]
+pub async fn instance_content(
+    store: State<'_, InstanceStore>,
+    id: String,
+) -> Result<Vec<mods::content::Item>> {
+    let instance = store.get(&id)?;
+    let (instance_dir, game_dir) = (store.dir(&instance), store.game_dir(&instance));
+    tauri::async_runtime::spawn_blocking(move || mods::content::list(&instance_dir, &game_dir))
+        .await?
+}
+
+/// Включает или выключает мод (ресурспак, шейдер). Пока игра идёт — нельзя: она уже всё
+/// загрузила, а на Windows ещё и держит файлы открытыми.
+#[tauri::command]
+pub fn set_content_enabled(
+    store: State<'_, InstanceStore>,
+    running: State<'_, Running>,
+    id: String,
+    kind: mods::Kind,
+    name: String,
+    enabled: bool,
+) -> Result<()> {
+    let instance = store.get(&id)?;
+    let _busy = running.claim(&instance)?;
+    mods::content::set_enabled(&store.game_dir(&instance), kind, &name, enabled)
+}
+
+/// Убирает мод (ресурспак, шейдер) из сборки в системную корзину — передумал, можно
+/// достать. Поставленный лаунчером забывается и в mods.json.
+#[tauri::command]
+pub async fn delete_content(
+    store: State<'_, InstanceStore>,
+    running: State<'_, Running>,
+    id: String,
+    kind: mods::Kind,
+    name: String,
+) -> Result<()> {
+    let instance = store.get(&id)?;
+    let _busy = running.claim(&instance)?;
+    crate::paths::safe_name(&name)?;
+    let (instance_dir, game_dir) = (store.dir(&instance), store.game_dir(&instance));
+    let path = mods::content::locate(&game_dir, kind, &name)
+        .ok_or_else(|| AppError::ContentMissing(name.clone()))?;
+    tauri::async_runtime::spawn_blocking(move || trash::delete(path))
+        .await?
+        .map_err(|err| AppError::Trash(err.to_string()))?;
+    mods::forget(&instance_dir, kind, &name)
 }
 
 /// Страница мода на сайте — для модов, которые автор запретил качать из лаунчеров.
