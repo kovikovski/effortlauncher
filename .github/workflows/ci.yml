@@ -92,3 +92,19 @@ jobs:
           path: src-tauri/target/debug/effortlauncher.exe
           if-no-files-found: error
           retention-days: 7
+
+      # То же для Linux: собран на Ubuntu, поэтому запускается и на других дистрибутивах
+      # (на Gentoo glibc новее — оттуда бинарник не выкладываем). В архиве — чтобы не
+      # потерялся флаг «исполняемый».
+      - name: Упаковать бинарник для Linux
+        if: runner.os == 'Linux'
+        run: tar -czf effortlauncher-linux-x86_64.tar.gz -C src-tauri/target/debug effortlauncher
+
+      - name: Выложить бинарник для проверки на Linux
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: effortlauncher-linux-debug
+          path: effortlauncher-linux-x86_64.tar.gz
+          if-no-files-found: error
+          retention-days: 7
