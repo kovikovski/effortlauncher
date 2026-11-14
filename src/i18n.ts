@@ -275,6 +275,8 @@ const ru = {
     "Minecraft 1.12.2 и старше на Linux не запускается без программы xrandr. Установи её: Gentoo — x11-apps/xrandr, Ubuntu/Mint — x11-xserver-utils, Arch — xorg-xrandr, Fedora — xrandr",
   "error.keyringMissing":
     "В хранилище паролей системы нет связки ключей по умолчанию — токену входа некуда лечь. Создай её (например, через Seahorse «Пароли и ключи» или secret-tool) и войди ещё раз",
+  "error.keyringLocked":
+    "Хранилище паролей системы заперто, а окно с паролем закрыли. Открой страницу ещё раз и введи пароль от связки ключей (проверь раскладку). Если пароль забыт — удали связку в Seahorse «Пароли и ключи», создай новую и войди ещё раз",
 };
 
 export type Key = keyof typeof ru;
@@ -541,6 +543,8 @@ const en: Record<Key, string> = {
     "Minecraft 1.12.2 and older won't start on Linux without the xrandr program. Install it: Gentoo — x11-apps/xrandr, Ubuntu/Mint — x11-xserver-utils, Arch — xorg-xrandr, Fedora — xrandr",
   "error.keyringMissing":
     "The system password store has no default keyring, so the sign-in token has nowhere to go. Create one (e.g. with Seahorse “Passwords and Keys” or secret-tool) and sign in again",
+  "error.keyringLocked":
+    "The system password store is locked and the password window was closed. Open the page again and enter the keyring password (check your keyboard layout). Forgot it? Delete the keyring in Seahorse “Passwords and Keys”, create a new one and sign in again",
 };
 
 const dictionaries: Record<Language, Record<Key, string>> = { ru, en };
@@ -595,6 +599,7 @@ const ERROR_KEYS: Partial<Record<string, Key>> = {
   elySession: "error.elySession",
   keyring: "error.keyring",
   keyringMissing: "error.keyringMissing",
+  keyringLocked: "error.keyringLocked",
   needsXrandr: "error.needsXrandr",
 };
 

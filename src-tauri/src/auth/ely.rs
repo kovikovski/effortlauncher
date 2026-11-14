@@ -243,11 +243,16 @@ async fn keyring<T: Send + 'static>(
 
 /// Самый частый случай — на Linux без GNOME (Hyprland и т.п.): gnome-keyring запущен, но
 /// связки ключей «по умолчанию» нет, а сама библиотека её не создаёт и отвечает
-/// «result not returned». Такое объясняем отдельно, остальное — как есть.
+/// «result not returned». Второй — связка заперта (после перезагрузки, если вход в систему её
+/// не отпирает), а окно с паролем закрыли: «prompt dismissed». Неверный пароль окно не закрывает,
+/// а спрашивает снова — так что и забытый пароль приходит сюда же.
+/// Такое объясняем отдельно, остальное — как есть.
 fn keyring_error(err: keyring::Error) -> AppError {
     let text = err.to_string();
     if text.contains("result not returned") {
         AppError::KeyringMissing
+    } else if text.contains("prompt dismissed") {
+        AppError::KeyringLocked
     } else {
         AppError::Keyring(text)
     }
@@ -371,6 +376,17 @@ mod tests {
             matches!(result, Err(AppError::ElyCredentials)),
             "{result:?}"
         );
+    }
+
+    #[test]
+    fn keyring_errors_get_their_own_explanations() {
+        // Тексты — как на Hyprland: связки нет / связка заперта, а окно с паролем закрыли.
+        let missing = keyring::Error::PlatformFailure("SS error: result not returned".into());
+        assert!(matches!(keyring_error(missing), AppError::KeyringMissing));
+        let locked = keyring::Error::NoStorageAccess("SS error: prompt dismissed".into());
+        assert!(matches!(keyring_error(locked), AppError::KeyringLocked));
+        let other = keyring::Error::PlatformFailure("D-Bus is down".into());
+        assert!(matches!(keyring_error(other), AppError::Keyring(_)));
     }
 
     #[test]
