@@ -18,7 +18,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   corners: "sharp",
   railSide: "left",
   uiStyle: "modern",
-  railStyle: "full",
+  railStyle: "auto",
   icons: true,
   animations: true,
   pageAnimation: "rise",

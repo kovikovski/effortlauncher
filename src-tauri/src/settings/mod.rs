@@ -181,7 +181,7 @@ impl Default for Appearance {
             corners: Corners::Sharp,
             rail_side: RailSide::Left,
             ui_style: UiStyle::Modern,
-            rail_style: RailStyle::Full,
+            rail_style: RailStyle::Auto,
             icons: true,
             animations: true,
             page_animation: PageAnimation::Rise,
@@ -248,10 +248,12 @@ pub enum UiStyle {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RailStyle {
+    /// Узкая, одни значки; под мышью выезжает поверх страницы — значки с надписями.
+    #[default]
+    Auto,
     /// Только надписи, строки разделены линиями — как в первых версиях.
     Text,
     /// Значок и надпись.
-    #[default]
     Full,
     /// Одни значки: панель узкая, надпись — во всплывающей подсказке.
     Icons,
@@ -648,7 +650,7 @@ mod tests {
                 r##"{"language":"auto","layout":"cards","startupAnimation":true,"appearance":{"##,
                 r##""accent":"#4ee38a","background":null,"backgroundDim":55,"backgroundBlur":0,"##,
                 r##""panelOpacity":78,"font":"jetbrains","scale":100,"corners":"sharp","##,
-                r##""railSide":"left","uiStyle":"modern","railStyle":"full","icons":true,"##,
+                r##""railSide":"left","uiStyle":"modern","railStyle":"auto","icons":true,"##,
                 r##""animations":true,"pageAnimation":"rise","animationSpeed":"normal","##,
                 r##""glow":true,"cursorBlink":true,"##,
                 r##""showPlayer":true,"playerPlace":"top","visualizer":true,"##,

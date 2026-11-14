@@ -354,6 +354,7 @@ export function SettingsPage({
                 label={t("settings.railStyle")}
                 value={appearance.railStyle}
                 options={[
+                  ["auto", t("settings.railStyleAuto")],
                   ["full", t("settings.railStyleFull")],
                   ["icons", t("settings.railStyleIcons")],
                   ["text", t("settings.railStyleText")],

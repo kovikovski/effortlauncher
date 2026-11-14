@@ -349,6 +349,64 @@ button:disabled {
   left: 8px;
 }
 
+/* «Выезжает»: в покое узкая, одни значки; под мышью (или когда фокус внутри — с клавиатуры)
+   раскрывается до полной ширины поверх страницы, и появляются надписи. Колонка сетки
+   остаётся узкой, панель просто шире своей клетки — страница под ней не двигается.
+   Раскрывается с небольшой задержкой: мышь, пролетевшая мимо, её не дёргает; сворачивается
+   сразу. Значки и логотип в обоих состояниях на одном месте — выезжают только надписи. */
+:root[data-rail-style="auto"] {
+  --rail-width: 64px;
+}
+
+.rail.auto {
+  position: relative;
+  z-index: 30;
+  width: var(--rail-width);
+  overflow: hidden;
+  transition:
+    width calc(0.32s * var(--speed)) var(--ease-swipe),
+    box-shadow calc(0.32s * var(--speed)) ease;
+}
+
+.rail.auto:is(:hover, :focus-within) {
+  width: 168px;
+  box-shadow: 10px 0 32px rgba(0, 0, 0, 0.5);
+  transition-delay: 0.12s;
+}
+
+/* Поверх страницы полупрозрачная (с картинкой фона) панель читалась бы плохо. */
+.app.has-backdrop .rail.auto:is(:hover, :focus-within) {
+  background: rgba(17, 17, 17, 0.97);
+}
+
+:root[data-rail="right"] .rail.auto {
+  justify-self: end;
+}
+
+:root[data-rail="right"] .rail.auto:is(:hover, :focus-within) {
+  box-shadow: -10px 0 32px rgba(0, 0, 0, 0.5);
+}
+
+/* Значок ровно по центру узкой панели: (44 − 18) / 2 = 13. */
+.rail.auto .rail-item {
+  padding: 0 13px;
+}
+
+.rail.auto .rail-logo {
+  place-items: center start;
+  padding: 0 7px;
+}
+
+.rail.auto .rail-label {
+  opacity: 0;
+  transition: opacity calc(0.18s * var(--speed)) ease;
+}
+
+.rail.auto:is(:hover, :focus-within) .rail-label {
+  opacity: 1;
+  transition-delay: 0.18s;
+}
+
 .main {
   display: flex;
   flex-direction: column;

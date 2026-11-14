@@ -21,7 +21,10 @@ const ITEMS: [Page, Key, IconComponent][] = [
 
 interface Props {
   page: Page;
-  /** `text` — одни надписи (как в первых версиях), `full` — значок и надпись, `icons` — одни значки. */
+  /**
+   * `auto` — узкая, под мышью выезжает со значками и надписями; `full` — значок и надпись;
+   * `icons` — одни значки; `text` — одни надписи (как в первых версиях).
+   */
   variant: RailStyle;
   onNavigate: (page: Page) => void;
 }

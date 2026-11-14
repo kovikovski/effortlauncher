@@ -80,8 +80,11 @@ export type Corners = "sharp" | "rounded";
 export type RailSide = "left" | "right";
 /** Стиль элементов: `classic` — как в первых версиях. */
 export type UiStyle = "modern" | "classic";
-/** Пункты панели разделов: одни надписи, значок с надписью или одни значки. */
-export type RailStyle = "text" | "full" | "icons";
+/**
+ * Пункты панели разделов: `auto` — узкая, выезжает под мышью; `full` — значок с надписью;
+ * `icons` — одни значки; `text` — одни надписи (как в первых версиях).
+ */
+export type RailStyle = "auto" | "full" | "icons" | "text";
 /** Переход между страницами; `swipe` — вертикальный, как в первых версиях. */
 export type PageAnimation = "rise" | "fade" | "slide" | "swipe";
 export type AnimationSpeed = "slow" | "normal" | "fast";
