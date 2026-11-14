@@ -17,6 +17,7 @@ import {
   setBackground,
   updateInstance,
   type AppError,
+  type ContentKind,
   type Instance,
   type Loader,
   type Settings,
@@ -36,17 +37,17 @@ import { CardsLayout } from "./components/CardsLayout";
 import { CompactLayout } from "./components/CompactLayout";
 import { ConfirmDialog, CreateDialog } from "./components/CreateDialog";
 import { CrashContext, CrashDialog } from "./components/CrashDialog";
-import { BoxIcon, CloseIcon } from "./components/icons";
+import { CloseIcon } from "./components/icons";
 import { InstanceMenu, type InstanceAction, type MenuAnchor } from "./components/InstanceMenu";
 import { FocusLayout } from "./components/FocusLayout";
 import { ListLayout } from "./components/ListLayout";
 import { ModsPage } from "./components/ModsPage";
+import { PacksPage } from "./components/PacksPage";
 import { Player } from "./components/Player";
 import { shouldLog, type LogEntry } from "./components/LogPanel";
 import { PageStack, SWIPE_MS } from "./components/PageStack";
 import { Rail, type Page } from "./components/Rail";
 import { SettingsPage, type SettingsTab } from "./components/SettingsPage";
-import { SoonPage } from "./components/SoonPage";
 import { Splash } from "./components/Splash";
 import { I18nContext, describeError, resolveLanguage, translator } from "./i18n";
 import { isBusy, runState } from "./runState";
@@ -95,6 +96,8 @@ function App() {
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   /** Инстанс, который сейчас меняют или собираются удалить (открыто окно). */
   const [editing, setEditing] = useState<Instance | null>(null);
+  /** «Добавить из каталога» со страницы «сборки»: в какую сборку и что искать. */
+  const [browse, setBrowse] = useState<{ id: string; kind: ContentKind } | null>(null);
   const [deleting, setDeleting] = useState<Instance | null>(null);
   const [instances, setInstances] = useState<Instance[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -337,6 +340,11 @@ function App() {
     }
   }
 
+  /** Бэкенд вернул сборку с новыми названием, описанием или картинкой. */
+  function replaceInstance(updated: Instance) {
+    setInstances((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+  }
+
   function handleAction(id: string, action: InstanceAction) {
     const instance = instances.find((item) => item.id === id);
     if (!instance) return;
@@ -384,7 +392,8 @@ function App() {
         return (
           <ModsPage
             instances={instances}
-            selectedId={selectedId}
+            selectedId={browse?.id ?? selectedId}
+            initialKind={browse?.kind}
             busyIds={instances
               .filter((item) => isBusy(runState(statuses[item.id])))
               .map((item) => item.id)}
@@ -393,11 +402,20 @@ function App() {
         );
       case "packs":
         return (
-          <SoonPage
-            title="packs.title"
-            command="effort packs"
-            text="packs.text"
-            icon={appearance.icons ? BoxIcon : undefined}
+          <PacksPage
+            instances={instances}
+            selectedId={selectedId}
+            busyIds={instances
+              .filter((item) => isBusy(runState(statuses[item.id])))
+              .map((item) => item.id)}
+            onInstanceChange={replaceInstance}
+            onEdit={setEditing}
+            onOpenFolder={(instance) => handleAction(instance.id, "folder")}
+            onBrowse={(instance, kind) => {
+              setBrowse({ id: instance.id, kind });
+              setPage("mods");
+            }}
+            onError={showError}
           />
         );
       case "settings":
@@ -467,7 +485,12 @@ function App() {
       )}
 
       <div className={backgroundUrl ? "app has-backdrop" : "app"}>
-        <Rail page={page} variant={appearance.railStyle} onNavigate={setPage} />
+        <Rail page={page} variant={appearance.railStyle} onNavigate={(next) => {
+            // Пришли в «моды» с панели, а не из «сборки» — каталог как обычно.
+            setBrowse(null);
+            setPage(next);
+          }}
+        />
 
         <main className="main">
           {/* Островок — у самого края окна, поэтому раньше ошибок. */}
@@ -522,11 +545,7 @@ function App() {
             instance={instances.find((item) => item.id === editing.id) ?? editing}
             onClose={() => setEditing(null)}
             onSubmit={(name, mcVersion, loader) => handleEdit(editing.id, name, mcVersion, loader)}
-            onIconChange={(updated) =>
-              setInstances((current) =>
-                current.map((item) => (item.id === updated.id ? updated : item)),
-              )
-            }
+            onIconChange={replaceInstance}
           />
         )}
         {deleting && (

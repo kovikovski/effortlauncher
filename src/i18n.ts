@@ -72,7 +72,7 @@ const ru = {
     "Автор этого мода запретил скачивать его из лаунчеров — скачай его на сайте: {url}",
   "error.curseForgeKeyMissing": "CurseForge недоступен: лаунчер собран без ключа API",
   "error.curseForgeForbidden":
-    "CurseForge пока не дал нашему ключу доступ к поиску. Его нужно запросить в консоли CurseForge (console.curseforge.com) — после одобрения поиск заработает сам. А пока ищи в Modrinth.",
+    "CurseForge отказал нашему ключу в доступе к этому запросу. Попробуй позже, а пока ищи в Modrinth.",
   "mods.targetHint": "моды ставятся под её версию и ядро",
   "mods.noTarget":
     "Сначала создай сборку с ядром — Fabric, Forge или NeoForge: моды ставятся в неё. А посмотреть каталог можно и так.",
@@ -91,6 +91,93 @@ const ru = {
   "mods.empty": "Ничего не нашлось — попробуй другое название или сними часть жанров.",
   "mods.found": "найдено: {count}",
   "mods.by": "от {author}",
+  "mods.kindLabel": "что ищем",
+  "mods.kind.mod": "моды",
+  "mods.kind.resourcepack": "ресурспаки",
+  "mods.kind.shader": "шейдеры",
+  "mods.filters": "фильтры",
+  "mods.genreFind": "найти…",
+  "mods.reset": "сбросить",
+  "mods.resetAll": "сбросить фильтры",
+  "mods.noGenres": "ничего похожего",
+  "mods.targetHintPacks": "ставятся под её версию игры",
+  "mods.noTargetAny":
+    "Сначала создай сборку — ставить будет некуда. А посмотреть каталог можно и так.",
+  "mods.shaderHint":
+    "Шейдерам в сборке нужен мод Iris (Fabric, NeoForge) или Oculus (Forge) — без него игра их не увидит.",
+  "mods.vanillaTarget": "в ванильную сборку ставятся только ресурспаки и шейдеры",
+  "mods.group.categories": "жанр",
+  "mods.group.features": "особенности",
+  "mods.group.resolutions": "разрешение",
+  "mods.group.performance impact": "нагрузка",
+  "genre.combat": "бой",
+  "genre.modded": "для модов",
+  "genre.realistic": "реализм",
+  "genre.simplistic": "минимализм",
+  "genre.themed": "тематические",
+  "genre.tweaks": "доработки",
+  "genre.vanilla-like": "как в ванилле",
+  "genre.audio": "звуки",
+  "genre.blocks": "блоки",
+  "genre.core-shaders": "core-шейдеры",
+  "genre.entities": "существа",
+  "genre.environment": "окружение",
+  "genre.fonts": "шрифты",
+  "genre.gui": "интерфейс",
+  "genre.items": "предметы",
+  "genre.locale": "язык",
+  "genre.models": "модели",
+  "genre.cartoon": "мультяшные",
+  "genre.fantasy": "фэнтези",
+  "genre.semi-realistic": "полуреализм",
+  "genre.atmosphere": "атмосфера",
+  "genre.bloom": "свечение",
+  "genre.colored-lighting": "цветной свет",
+  "genre.foliage": "листва",
+  "genre.path-tracing": "трассировка пути",
+  "genre.pbr": "PBR",
+  "genre.reflections": "отражения",
+  "genre.shadows": "тени",
+  "genre.high": "тяжёлые",
+  "genre.medium": "средние",
+  "genre.low": "лёгкие",
+  "genre.potato": "для слабых ПК",
+  "genre.screenshot": "для скриншотов",
+  "packs.empty": "Сборок пока нет — создай первую на странице «играть».",
+  "packs.list": "сборки",
+  "packs.name": "название",
+  "packs.description": "описание",
+  "packs.descriptionPlaceholder": "о чём эта сборка — для себя или для друзей…",
+  "packs.save": "сохранить",
+  "packs.saved": "сохранено",
+  "packs.versionLoader": "версия и ядро…",
+  "packs.add": "добавить из каталога",
+  "packs.filter": "фильтр по названию…",
+  "packs.refresh": "перечитать папку",
+  "packs.manual": "вручную",
+  "packs.manualHint": "положено в папку руками — лаунчер это не ставил",
+  "packs.dependency": "зависимость",
+  "packs.dependencyHint": "поставилось само — его требует другой мод",
+  "packs.folder": "папка",
+  "packs.folderHint": "распакованная папка, а не архив",
+  "packs.enable": "включить",
+  "packs.disable": "выключить",
+  "packs.delete": "убрать в корзину",
+  "packs.count": "включено {on} из {total}",
+  "packs.emptyKind":
+    "Пусто. Добавь из каталога или положи файлы в папку {folder} — они появятся здесь.",
+  "packs.nothingFound": "Ничего не подходит под фильтр.",
+  "packs.busy": "Сборка запущена — менять содержимое можно после выхода из игры.",
+  "packs.vanillaMods":
+    "У этой сборки нет ядра, и моды из папки не загрузятся. Поставь Fabric, Forge или NeoForge в «версия и ядро».",
+  "packs.noShaderMod":
+    "Для шейдеров нужен мод Iris (Fabric, NeoForge) или Oculus (Forge) — в сборке его не видно.",
+  "packs.showAll": "все",
+  "packs.showOn": "включённые",
+  "packs.showOff": "выключенные",
+  "error.contentMissing": "«{name}» больше нет в папке сборки — список обновлён.",
+  "error.contentClash":
+    "«{name}» лежит в сборке дважды — и включённым, и выключенным. Убери лишний файл руками.",
   "error.modUnavailable": "У этого мода нет версии для Minecraft {version} на {loader}",
   "genre.adventure": "приключения",
   "genre.cursed": "странное",
@@ -211,8 +298,6 @@ const ru = {
   "mods.text":
     "Здесь будут поиск и установка модов с Modrinth и CurseForge прямо из лаунчера — с проверкой, что мод подходит к сборке.",
   "packs.title": "сборки",
-  "packs.text":
-    "Здесь будет управление сборками: версия игры, загрузчик модов, моды и настройки каждой сборки в одном месте.",
 
   "settings.title": "настройки",
   "settings.language": "язык",
@@ -417,6 +502,7 @@ const ru = {
   "status.lost": "Не удалось дождаться завершения игры: {detail}",
 
   "size.mb": "{value} МБ",
+  "size.kb": "{value} КБ",
 
   "error.io": "Ошибка файловой системы: {detail}",
   "error.json": "Битый JSON: {detail}",
@@ -452,6 +538,11 @@ const ru = {
 };
 
 export type Key = keyof typeof ru;
+
+/** Есть ли такой ключ в словаре — для текстов по данным извне (жанры каталогов). */
+export function isKey(key: string): key is Key {
+  return Object.prototype.hasOwnProperty.call(ru, key);
+}
 
 const en: Record<Key, string> = {
   "boot.settings": "settings",
@@ -514,7 +605,7 @@ const en: Record<Key, string> = {
   "error.curseForgeKeyMissing":
     "CurseForge is unavailable: the launcher was built without an API key",
   "error.curseForgeForbidden":
-    "CurseForge hasn't given our key access to search yet. It has to be requested in the CurseForge console (console.curseforge.com) — once approved, search will just work. Meanwhile, search on Modrinth.",
+    "CurseForge refused our key access to this request. Try again later — meanwhile, search Modrinth.",
   "mods.targetHint": "mods are installed for its version and loader",
   "mods.noTarget":
     "First create an instance with a loader — Fabric, Forge or NeoForge: mods go into it. You can still browse the catalogue.",
@@ -533,6 +624,94 @@ const en: Record<Key, string> = {
   "mods.empty": "Nothing found — try another name or deselect some genres.",
   "mods.found": "found: {count}",
   "mods.by": "by {author}",
+  "mods.kindLabel": "looking for",
+  "mods.kind.mod": "mods",
+  "mods.kind.resourcepack": "resource packs",
+  "mods.kind.shader": "shaders",
+  "mods.filters": "filters",
+  "mods.genreFind": "find…",
+  "mods.reset": "reset",
+  "mods.resetAll": "reset filters",
+  "mods.noGenres": "nothing like that",
+  "mods.targetHintPacks": "installed for its game version",
+  "mods.noTargetAny":
+    "Create an instance first — there's nowhere to install yet. You can still browse the catalogue.",
+  "mods.shaderHint":
+    "Shaders need the Iris mod (Fabric, NeoForge) or Oculus (Forge) in the instance — without it the game won't see them.",
+  "mods.vanillaTarget": "a vanilla instance only takes resource packs and shaders",
+  "mods.group.categories": "genre",
+  "mods.group.features": "features",
+  "mods.group.resolutions": "resolution",
+  "mods.group.performance impact": "performance",
+  "genre.combat": "combat",
+  "genre.modded": "modded",
+  "genre.realistic": "realistic",
+  "genre.simplistic": "simplistic",
+  "genre.themed": "themed",
+  "genre.tweaks": "tweaks",
+  "genre.vanilla-like": "vanilla-like",
+  "genre.audio": "audio",
+  "genre.blocks": "blocks",
+  "genre.core-shaders": "core shaders",
+  "genre.entities": "entities",
+  "genre.environment": "environment",
+  "genre.fonts": "fonts",
+  "genre.gui": "GUI",
+  "genre.items": "items",
+  "genre.locale": "locale",
+  "genre.models": "models",
+  "genre.cartoon": "cartoon",
+  "genre.fantasy": "fantasy",
+  "genre.semi-realistic": "semi-realistic",
+  "genre.atmosphere": "atmosphere",
+  "genre.bloom": "bloom",
+  "genre.colored-lighting": "colored lighting",
+  "genre.foliage": "foliage",
+  "genre.path-tracing": "path tracing",
+  "genre.pbr": "PBR",
+  "genre.reflections": "reflections",
+  "genre.shadows": "shadows",
+  "genre.high": "heavy",
+  "genre.medium": "medium",
+  "genre.low": "light",
+  "genre.potato": "potato PCs",
+  "genre.screenshot": "screenshots",
+  "packs.empty": "No instances yet — create one on the “play” page.",
+  "packs.list": "instances",
+  "packs.name": "name",
+  "packs.description": "description",
+  "packs.descriptionPlaceholder": "what this instance is about — for you or your friends…",
+  "packs.save": "save",
+  "packs.saved": "saved",
+  "packs.versionLoader": "version and loader…",
+  "packs.add": "add from catalogue",
+  "packs.filter": "filter by name…",
+  "packs.refresh": "re-read the folder",
+  "packs.manual": "manual",
+  "packs.manualHint": "put into the folder by hand — the launcher didn't install it",
+  "packs.dependency": "dependency",
+  "packs.dependencyHint": "installed automatically — another mod requires it",
+  "packs.folder": "folder",
+  "packs.folderHint": "an unpacked folder, not an archive",
+  "packs.enable": "enable",
+  "packs.disable": "disable",
+  "packs.delete": "move to trash",
+  "packs.count": "{on} of {total} enabled",
+  "packs.emptyKind":
+    "Empty. Add something from the catalogue or drop files into the {folder} folder — they'll show up here.",
+  "packs.nothingFound": "Nothing matches the filter.",
+  "packs.busy": "The instance is running — you can change its contents after quitting the game.",
+  "packs.vanillaMods":
+    "This instance has no loader, so mods in the folder won't load. Pick Fabric, Forge or NeoForge in “version and loader”.",
+  "packs.noShaderMod":
+    "Shaders need the Iris mod (Fabric, NeoForge) or Oculus (Forge) — the instance doesn't seem to have it.",
+  "packs.showAll": "all",
+  "packs.showOn": "enabled",
+  "packs.showOff": "disabled",
+  "error.contentMissing":
+    "“{name}” is no longer in the instance folder — the list has been refreshed.",
+  "error.contentClash":
+    "“{name}” is in the instance twice — both enabled and disabled. Remove the extra file by hand.",
   "error.modUnavailable": "This mod has no version for Minecraft {version} on {loader}",
   "genre.adventure": "adventure",
   "genre.cursed": "cursed",
@@ -654,8 +833,6 @@ const en: Record<Key, string> = {
   "mods.text":
     "Search and install mods from Modrinth and CurseForge right in the launcher — with a check that the mod fits the modpack.",
   "packs.title": "modpacks",
-  "packs.text":
-    "Modpack management will live here: game version, mod loader, mods and settings of every modpack in one place.",
 
   "settings.title": "settings",
   "settings.language": "language",
@@ -860,6 +1037,7 @@ const en: Record<Key, string> = {
   "status.lost": "Lost track of the game process: {detail}",
 
   "size.mb": "{value} MB",
+  "size.kb": "{value} KB",
 
   "error.io": "File system error: {detail}",
   "error.json": "Broken JSON: {detail}",
@@ -944,6 +1122,8 @@ const ERROR_KEYS: Partial<Record<string, Key>> = {
   curseForgeForbidden: "error.curseForgeForbidden",
   media: "error.media",
   versionInUse: "error.versionInUse",
+  contentMissing: "error.contentMissing",
+  contentClash: "error.contentClash",
   trash: "error.trash",
   elyCredentials: "error.elyCredentials",
   elyTwoFactor: "error.elyTwoFactor",
@@ -972,6 +1152,16 @@ export function describeError(error: AppError, t: Translate): string {
 
 export function megabytes(bytes: number, t: Translate): string {
   return t("size.mb", { value: Math.round(bytes / (1024 * 1024)) });
+}
+
+/** Размер файла: меньше мегабайта — в килобайтах, чтобы мелкие моды не были «0 МБ». */
+export function fileSize(bytes: number, t: Translate): string {
+  if (bytes >= 1024 * 1024) {
+    return t("size.mb", {
+      value: (bytes / (1024 * 1024)).toFixed(bytes >= 10 * 1024 * 1024 ? 0 : 1),
+    });
+  }
+  return t("size.kb", { value: Math.max(1, Math.round(bytes / 1024)) });
 }
 
 /** Процент загрузки: 0…100. */
