@@ -4,6 +4,8 @@
 //! Здесь нет ничего от Tauri: модуль работает с обычной папкой, поэтому его можно
 //! тестировать без окна и без WebView.
 
+pub mod tidy;
+
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};

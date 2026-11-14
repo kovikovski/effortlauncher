@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, State};
 use crate::auth;
 use crate::desktop;
 use crate::error::{AppError, Result};
-use crate::instances::{Instance, InstanceStore, Loader};
+use crate::instances::{Instance, InstanceStore, Loader, tidy};
 use crate::java;
 use crate::launch::{self, Event, Running};
 use crate::media::visualizer::Visualizer;
@@ -239,6 +239,7 @@ pub async fn launch_instance(
         natives_dir: store.natives_dir(&instance),
         account: auth::current_account().await?,
         java: settings.get().java,
+        tidy_game_folder: settings.get().tidy_game_folder,
         instance,
     };
     let events: launch::EventSink = Arc::new(move |event| {
@@ -298,10 +299,17 @@ pub async fn delete_instance(
 
 /// Открывает папку игры инстанса (миры, моды, скриншоты) в файловом менеджере системы.
 #[tauri::command]
-pub async fn open_instance_folder(store: State<'_, InstanceStore>, id: String) -> Result<()> {
+pub async fn open_instance_folder(
+    store: State<'_, InstanceStore>,
+    settings: State<'_, SettingsStore>,
+    id: String,
+) -> Result<()> {
     let instance = store.get(&id)?;
     // У ни разу не запущенного инстанса папка пустая — заводим в ней миры, моды и прочее.
     let dir = store.prepare_game_dir(&instance)?;
+    // Настройку «порядок в папке игры» могли поменять с прошлого запуска — папку человек
+    // видит сразу такой, как выбрано.
+    tidy::apply(&dir, settings.get().tidy_game_folder);
     // Сначала — файловый менеджер напрямую (на Linux xdg-open бывает настроен на терминал).
     if desktop::show_folder(&dir).await {
         return Ok(());

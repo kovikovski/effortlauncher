@@ -12,6 +12,8 @@ use crate::versions::rules::{Env, Os};
 
 const LAUNCHER_NAME: &str = "effortlauncher";
 const LAUNCHER_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// authlib-injector не пишет `authlib-injector.log` в папку игры (свойство из его Logging).
+const INJECTOR_NO_LOG_FILE: &str = "-Dauthlibinjector.noLogFile=true";
 
 /// Пути, которые подставляются в аргументы.
 #[derive(Debug, Clone)]
@@ -74,9 +76,12 @@ pub fn build(
     let fill = |template: &str| substitute(template, &values);
 
     let mut result = vec![format!("-Xmx{max_memory_mb}M")];
-    // Агент — среди аргументов Java, то есть раньше главного класса игры.
+    // Агент — среди аргументов Java, то есть раньше главного класса игры. Свой файл лога
+    // (authlib-injector.log в папке игры) ему не нужен: те же строки он пишет в вывод игры,
+    // а его лаунчер и так показывает.
     if let Some(agent) = &paths.java_agent {
         result.push(format!("-javaagent:{agent}"));
+        result.push(INJECTOR_NO_LOG_FILE.to_string());
     }
     result.extend(paths.extra_jvm_args.iter().cloned());
 
@@ -216,6 +221,11 @@ mod tests {
             .position(|arg| arg == "net.minecraft.client.main.Main")
             .unwrap();
         assert!(agent < main, "агент — аргумент Java, а не игры");
+        assert_eq!(
+            args[agent + 1],
+            INJECTOR_NO_LOG_FILE,
+            "без лога в папке игры"
+        );
 
         let plain = build(
             &fixtures::modern(),
@@ -225,6 +235,7 @@ mod tests {
             2048,
         );
         assert!(!plain.iter().any(|arg| arg.starts_with("-javaagent")));
+        assert!(!plain.iter().any(|arg| arg == INJECTOR_NO_LOG_FILE));
     }
 
     #[test]

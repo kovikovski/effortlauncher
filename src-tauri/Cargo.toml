@@ -54,7 +54,8 @@ zbus = { version = "6", default-features = false, features = ["tokio", "proxy"] 
 # Win32_Media_Audio* и Com — громкость системы и звук для визуализатора (WASAPI loopback);
 # StructuredStorage и Variant нужны для IMMDevice::Activate. WindowsAndMessaging и Foundation —
 # «остановить игру»: окнам игры шлётся WM_CLOSE, как от крестика. SystemInformation — сколько
-# в компьютере памяти (ползунок памяти в настройках Java).
+# в компьютере памяти (ползунок памяти в настройках Java). Storage_FileSystem — атрибут
+# «скрытый» у служебных папок в папке игры (instances/tidy.rs).
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
   "Media_Control",
@@ -69,6 +70,7 @@ windows = { version = "0.62", features = [
   "Win32_Foundation",
   "Win32_UI_WindowsAndMessaging",
   "Win32_System_SystemInformation",
+  "Win32_Storage_FileSystem",
 ] }
 
 [dev-dependencies]

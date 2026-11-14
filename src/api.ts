@@ -17,6 +17,8 @@ export interface Settings {
   startupAnimation: boolean;
   appearance: Appearance;
   java: JavaSettings;
+  /** Порядок в папке игры: служебное спрятано, старые логи чистятся. */
+  tidyGameFolder: boolean;
 }
 
 /** Java для игры — общие для всех сборок. */

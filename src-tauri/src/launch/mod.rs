@@ -34,7 +34,7 @@ use tokio::sync::Notify;
 
 use crate::auth::Account;
 use crate::error::{AppError, Result};
-use crate::instances::Instance;
+use crate::instances::{Instance, tidy};
 use crate::java;
 use crate::net::{self, Progress};
 use crate::paths::Dirs;
@@ -202,6 +202,8 @@ pub struct Request {
     pub account: Account,
     /// Память, своя Java и аргументы Java — из настроек.
     pub java: JavaSettings,
+    /// Навести порядок в папке игры до запуска и после (`instances::tidy`).
+    pub tidy_game_folder: bool,
 }
 
 /// Готовит всё нужное и запускает игру. Возвращается, как только процесс стартовал:
@@ -219,6 +221,7 @@ pub async fn launch(
         natives_dir,
         account,
         java: java_settings,
+        tidy_game_folder,
     } = request;
     let report = |status: Status| {
         events(Event::Status(StatusEvent {
@@ -316,6 +319,7 @@ pub async fn launch(
         let index_id = meta.asset_index.id.clone();
         tokio::task::spawn_blocking(move || {
             std::fs::create_dir_all(&game_dir)?;
+            tidy::apply(&game_dir, tidy_game_folder);
             files::extract_natives(&natives, &natives_dir)?;
             files::place_legacy_assets(&asset_index, &index_id, &dirs, &game_dir)
         })
@@ -375,6 +379,7 @@ pub async fn launch(
     let stdout = child.stdout.take().expect("stdout перехвачен выше");
     let stderr = child.stderr.take().expect("stderr перехвачен выше");
     let id = instance.id;
+    let game_dir = paths.game_dir;
     tokio::spawn(async move {
         // Инстанс считается запущенным, пока жива эта задача.
         let stop = Arc::clone(&guard.stop);
@@ -396,6 +401,9 @@ pub async fn launch(
                 detail: err.to_string(),
             },
         };
+        // Игра за время работы завела свои папки и логи — прибираем и их (на Windows
+        // спрятать можно только то, что уже есть).
+        let _ = tokio::task::spawn_blocking(move || tidy::apply(&game_dir, tidy_game_folder)).await;
         events(Event::Status(StatusEvent {
             instance_id: id,
             status,

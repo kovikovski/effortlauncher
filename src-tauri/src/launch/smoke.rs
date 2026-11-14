@@ -153,6 +153,7 @@ async fn run_case(
             auth_server: None,
         },
         java: JavaSettings::default(),
+        tidy_game_folder: true,
         instance: instance.clone(),
     };
     if let Err(err) = launch(dirs, request, running, sink).await {

@@ -169,6 +169,10 @@ const ru = {
   "settings.languageHint": "«как в системе» — по языку твоей ОС",
   "settings.layoutHint": "как показывать инстансы на странице «играть»",
   "settings.startupHint": "логотип рисуется, пока лаунчер загружается",
+  "settings.gameFolder": "папка игры",
+  "settings.gameFolderHint":
+    "логи, options.txt и прочее служебное прячутся (Ctrl+H — показать), от старых логов остаются 10 последних",
+  "settings.gameFolderTidy": "наводить порядок",
   "settings.accentHint": "цвет кнопок, курсора и всего выбранного",
   "settings.backgroundHint": "своя картинка под интерфейсом: PNG, JPEG, WebP или GIF",
   "settings.backgroundDimHint": "чтобы текст читался поверх яркой картинки",
@@ -469,6 +473,10 @@ const en: Record<Key, string> = {
   "settings.languageHint": "“system” follows your OS language",
   "settings.layoutHint": "how instances are shown on the “play” page",
   "settings.startupHint": "the logo draws itself while the launcher loads",
+  "settings.gameFolder": "game folder",
+  "settings.gameFolderHint":
+    "logs, options.txt and other service files are hidden (Ctrl+H shows them), only the 10 latest old logs are kept",
+  "settings.gameFolderTidy": "keep it tidy",
   "settings.accentHint": "color of buttons, the cursor and everything selected",
   "settings.backgroundHint": "your own picture under the interface: PNG, JPEG, WebP or GIF",
   "settings.backgroundDimHint": "keeps text readable on a bright picture",

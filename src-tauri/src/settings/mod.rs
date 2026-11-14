@@ -62,6 +62,8 @@ pub struct Settings {
     pub startup_animation: bool,
     pub appearance: Appearance,
     pub java: JavaSettings,
+    /// Порядок в папке игры: служебное прячется, старые логи чистятся (instances::tidy).
+    pub tidy_game_folder: bool,
 }
 
 impl Default for Settings {
@@ -72,6 +74,7 @@ impl Default for Settings {
             startup_animation: true,
             appearance: Appearance::default(),
             java: JavaSettings::default(),
+            tidy_game_folder: true,
         }
     }
 }
@@ -473,6 +476,7 @@ mod tests {
                 path: Some("/usr/lib/jvm/java-21/bin/java".to_string()),
                 jvm_args: "-XX:+UseZGC".to_string(),
             },
+            tidy_game_folder: false,
         };
         wanted.appearance.accent = "#B05C5C".to_string();
         wanted.appearance.background_blur = 8;
@@ -649,7 +653,7 @@ mod tests {
                 r##""glow":true,"cursorBlink":true,"##,
                 r##""showPlayer":true,"playerPlace":"top","visualizer":true,"##,
                 r##""playerAutoHide":true},"##,
-                r##""java":{"memoryMb":2048,"path":null,"jvmArgs":""}}"##
+                r##""java":{"memoryMb":2048,"path":null,"jvmArgs":""},"tidyGameFolder":true}"##
             )
         );
     }

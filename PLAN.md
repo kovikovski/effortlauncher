@@ -117,6 +117,11 @@
       xdg-open у разработчика открывал терминал kitty). Чтобы до первого запуска она не была
       пустой, в ней сразу заводятся saves, resourcepacks, screenshots, а у сборки с ядром —
       ещё mods, config, shaderpacks
+- [x] Порядок в папке игры (настройка, по умолчанию вкл.): служебное — logs, crash-reports,
+      options.txt, servers.dat и т.п. — прячется, но лежит на месте (Linux — файл `.hidden`,
+      его понимают Thunar/Nautilus/Dolphin; Windows — атрибут «скрытый», только у папок:
+      скрытый файл Java не перезапишет); из старых `logs/*.log.gz` остаются 10 свежих;
+      authlib-injector больше не пишет `authlib-injector.log` (`-Dauthlibinjector.noLogFile`)
 - [ ] Свои настройки Java на инстанс, импорт/экспорт инстанса
 - [ ] Автоподбор JVM-аргументов и RAM под железо
 - [ ] Linux-фишки: корректная работа на Wayland, NVIDIA, подсказки при типичных проблемах

@@ -163,6 +163,16 @@ export function SettingsPage({
                 }
               />
             </Row>
+
+            <Row label={t("settings.gameFolder")} hint={t("settings.gameFolderHint")}>
+              <Check
+                label={t("settings.gameFolderTidy")}
+                checked={settings.tidyGameFolder}
+                onChange={(tidyGameFolder) =>
+                  onChange((current) => ({ ...current, tidyGameFolder }))
+                }
+              />
+            </Row>
           </Card>
         )}
 
