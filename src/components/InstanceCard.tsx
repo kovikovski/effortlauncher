@@ -67,13 +67,13 @@ export function InstanceCard({
           <InstanceIcon instance={instance} className="card-icon" />
           <div className="card-text">
             {command}
-            <InstanceState state={state} loader={instance.loader} />
+            <InstanceState state={state} loader={instance.loader} instanceId={instance.id} />
           </div>
         </div>
       ) : (
         <div className="card-body">
           {command}
-          <InstanceState state={state} loader={instance.loader} />
+          <InstanceState state={state} loader={instance.loader} instanceId={instance.id} />
         </div>
       )}
       <PlayButton state={state} onPlay={onPlay} onStop={onStop} iconSize={14} />

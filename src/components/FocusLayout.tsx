@@ -103,7 +103,7 @@ export function FocusLayout({
             <code className="focus-command">
               <span className="sign">$</span> {selected.mcVersion} {loaderTag(selected.loader)}
             </code>
-            <InstanceState state={state} loader={selected.loader} />
+            <InstanceState state={state} loader={selected.loader} instanceId={selected.id} />
             <div className="focus-actions">
               <PlayButton
                 state={state}

@@ -69,7 +69,7 @@ export function ListLayout({
                 {t("instances.minecraft", { version: selected.mcVersion })}
                 {loaderFlag(selected.loader).replace(" --", " · ")}{" "}
                 ·{" "}
-                <InstanceState state={state} />
+                <InstanceState state={state} instanceId={selected.id} />
               </p>
             )}
           </div>

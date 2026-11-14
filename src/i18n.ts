@@ -62,6 +62,82 @@ const ru = {
   "step.loader": "ядро",
   "step.start": "запуск",
   "state.exitedCode": "упала с кодом {code}",
+  "state.why": "почему?",
+  "crash.title": "игра вылетела — {name}",
+  "crash.foundOne": "Лаунчер нашёл причину.",
+  "crash.foundMany": "Лаунчер нашёл несколько причин — начни с первой.",
+  "crash.unknown":
+    "Лаунчер не смог узнать причину по известным признакам. Ниже — последние строки с ошибкой: их можно показать автору сборки или мода.",
+  "crash.code": "код {code}",
+  "crash.range.atLeast": "{v} или новее",
+  "crash.range.between": "от {a} до {b}",
+  "crash.whatToDo": "Что сделать:",
+  "crash.noOutput": "Игра ничего не успела написать.",
+  "crash.action.folder": "открыть папку сборки",
+  "crash.action.java": "открыть настройки Java",
+  "crash.step.openMods": "Открой папку сборки, а в ней — папку mods.",
+  "crash.step.again": "Запусти игру снова.",
+  "crash.wrongLoader.title": "Моды не для этого ядра",
+  "crash.wrongLoader.text":
+    "Сборка работает на {loader}, а эти моды сделаны для {madeFor}: {files}. Моды для разных ядер между собой не дружат — игра не может их загрузить.",
+  "crash.wrongLoader.step":
+    "Удали эти файлы или скачай вместо них версии для {loader} — на странице мода обычно можно выбрать ядро.",
+  "crash.missing.title": "Не хватает мода «{needs}»",
+  "crash.missing.text":
+    "Моду «{mod}» для работы нужен ещё один мод — «{needs}», а его нет в сборке.",
+  "crash.missing.textVersion":
+    "Моду «{mod}» для работы нужен ещё один мод — «{needs}» (версия {version}), а его нет в сборке.",
+  "crash.missing.step1":
+    "Найди «{needs}» на Modrinth или CurseForge — для своей версии игры и своего ядра.",
+  "crash.missing.step2": "Положи скачанный файл в папку mods сборки и запусти игру снова.",
+  "crash.outdated.title": "Мод «{needs}» устарел",
+  "crash.outdated.text":
+    "Моду «{mod}» нужен «{needs}» версии {version}, а в сборке стоит {installed}.",
+  "crash.outdated.step1": "Скачай более новую версию «{needs}» — для своей версии игры и ядра.",
+  "crash.outdated.step2": "Замени старый файл в папке mods на новый и запусти игру снова.",
+  "crash.duplicate.title": "Мод «{id}» установлен дважды",
+  "crash.duplicate.text":
+    "В папке mods лежат два файла одного и того же мода: {files}. Из-за этого игра не запускается.",
+  "crash.duplicate.step": "Удали лишний файл — обычно тот, где версия старше.",
+  "crash.java.title": "Нужна другая версия Java",
+  "crash.java.text": "Игре или одному из модов нужна Java {needs}.",
+  "crash.java.textHas":
+    "Игре или одному из модов нужна Java {needs}, а игра запущена на Java {has}.",
+  "crash.java.step1":
+    "Если в настройках → java выбрана своя Java — переключи на «от Mojang»: лаунчер сам возьмёт подходящую.",
+  "crash.java.step2":
+    "Если не помогло — какой-то мод сделан для другой версии Minecraft: проверь, что все моды для твоей версии игры.",
+  "crash.memory.title": "Игре не хватило памяти",
+  "crash.memory.text":
+    "Игре выделено {gb} ГБ оперативной памяти, и ей этого мало. Сборкам с модами обычно нужно 4–8 ГБ.",
+  "crash.memory.step1":
+    "Открой настройки → java и сдвинь ползунок «память для игры» вправо — например, до 6 ГБ.",
+  "crash.config.title": "Повреждён файл настроек мода",
+  "crash.config.text":
+    "Файл «{file}» в папке config испорчен — например, игра закрылась, пока его записывала.",
+  "crash.config.step1": "Открой папку сборки → config и удали «{file}».",
+  "crash.config.step2": "Запусти игру — мод создаст этот файл заново, с настройками по умолчанию.",
+  "crash.conflict.title": "Мод не смог встроиться в игру",
+  "crash.conflict.text":
+    "Один из модов не смог изменить игру (его файл — «{source}»). Обычно это значит, что два мода мешают друг другу или мод сделан для другой версии игры.",
+  "crash.conflict.step1":
+    "Если недавно добавлял моды — убери последний добавленный и проверь, запускается ли игра.",
+  "crash.conflict.step2":
+    "Проверь, что этот мод для твоей версии игры и ядра, и обнови его до последней версии.",
+  "crash.gpu.title": "Проблема с видеокартой",
+  "crash.gpu.text": "Видеокарта или её драйвер не справились с окном игры.",
+  "crash.gpu.step1": "Обнови драйвер видеокарты — с официального сайта NVIDIA, AMD или Intel.",
+  "crash.gpu.step2": "Если у ноутбука две видеокарты — запусти игру на мощной (дискретной).",
+  "crash.native.title": "Java упала сама",
+  "crash.native.text":
+    "Игра упала не из-за ошибки в моде, а глубже — на уровне системы. Чаще всего виноват драйвер видеокарты или моды для графики.",
+  "crash.native.step2":
+    "Попробуй убрать моды на шейдеры и ускорение графики (Iris, Oculus, Sodium, Embeddium) и запусти снова.",
+  "crash.suspected.title": "Под подозрением мод: {name}",
+  "crash.suspected.text": "Отчёт игры о падении указывает на мод {name}.",
+  "crash.suspected.step1": "Обнови этот мод до последней версии для твоей версии игры.",
+  "crash.suspected.step2":
+    "Не помогло — убери его из папки mods и проверь, запускается ли игра без него.",
 
   "log.title": "лог",
   "log.of": "лог · {name}",
@@ -379,6 +455,84 @@ const en: Record<Key, string> = {
   "step.loader": "loader",
   "step.start": "starting",
   "state.exitedCode": "crashed with code {code}",
+  "state.why": "why?",
+  "crash.title": "the game crashed — {name}",
+  "crash.foundOne": "The launcher found the cause.",
+  "crash.foundMany": "The launcher found several causes — start with the first one.",
+  "crash.unknown":
+    "The launcher couldn't recognise the cause. Below are the last error lines — you can show them to the author of the modpack or mod.",
+  "crash.code": "code {code}",
+  "crash.range.atLeast": "{v} or newer",
+  "crash.range.between": "from {a} to {b}",
+  "crash.whatToDo": "What to do:",
+  "crash.noOutput": "The game didn't manage to write anything.",
+  "crash.action.folder": "open the instance folder",
+  "crash.action.java": "open Java settings",
+  "crash.step.openMods": "Open the instance folder, then the mods folder inside it.",
+  "crash.step.again": "Start the game again.",
+  "crash.wrongLoader.title": "Mods for a different loader",
+  "crash.wrongLoader.text":
+    "This instance runs on {loader}, but these mods are made for {madeFor}: {files}. Mods for different loaders don't mix — the game can't load them.",
+  "crash.wrongLoader.step":
+    "Delete these files or download {loader} versions instead — the mod page usually lets you pick the loader.",
+  "crash.missing.title": "Missing mod: {needs}",
+  "crash.missing.text":
+    "The mod “{mod}” needs another mod — “{needs}”, and it isn't in the instance.",
+  "crash.missing.textVersion":
+    "The mod “{mod}” needs another mod — “{needs}” (version {version}), and it isn't in the instance.",
+  "crash.missing.step1":
+    "Find “{needs}” on Modrinth or CurseForge — for your game version and loader.",
+  "crash.missing.step2":
+    "Put the downloaded file into the instance's mods folder and start the game again.",
+  "crash.outdated.title": "“{needs}” is outdated",
+  "crash.outdated.text":
+    "The mod “{mod}” needs “{needs}” version {version}, but the instance has {installed}.",
+  "crash.outdated.step1": "Download a newer “{needs}” — for your game version and loader.",
+  "crash.outdated.step2": "Replace the old file in the mods folder and start the game again.",
+  "crash.duplicate.title": "“{id}” is installed twice",
+  "crash.duplicate.text":
+    "The mods folder has two files of the same mod: {files}. The game won't start because of it.",
+  "crash.duplicate.step": "Delete the extra file — usually the one with the older version.",
+  "crash.java.title": "A different Java is needed",
+  "crash.java.text": "The game or one of the mods needs Java {needs}.",
+  "crash.java.textHas": "The game or one of the mods needs Java {needs}, but it ran on Java {has}.",
+  "crash.java.step1":
+    "If settings → java uses your own Java, switch to “from Mojang” — the launcher picks the right one.",
+  "crash.java.step2":
+    "If that doesn't help, some mod is made for another Minecraft version: check that every mod is for your game version.",
+  "crash.memory.title": "The game ran out of memory",
+  "crash.memory.text":
+    "The game has {gb} GB of memory and that isn't enough. Modpacks usually need 4–8 GB.",
+  "crash.memory.step1":
+    "Open settings → java and move the “game memory” slider to the right — for example, to 6 GB.",
+  "crash.config.title": "A mod's settings file is broken",
+  "crash.config.text":
+    "The file “{file}” in the config folder is damaged — for example, the game closed while writing it.",
+  "crash.config.step1": "Open the instance folder → config and delete “{file}”.",
+  "crash.config.step2":
+    "Start the game — the mod will create the file again with default settings.",
+  "crash.conflict.title": "A mod couldn't hook into the game",
+  "crash.conflict.text":
+    "One of the mods failed to change the game (its file is “{source}”). Usually two mods get in each other's way, or the mod is for a different game version.",
+  "crash.conflict.step1":
+    "If you recently added mods, remove the last one and check whether the game starts.",
+  "crash.conflict.step2":
+    "Check that this mod is for your game version and loader, and update it to the latest version.",
+  "crash.gpu.title": "A graphics card problem",
+  "crash.gpu.text": "The graphics card or its driver couldn't handle the game window.",
+  "crash.gpu.step1": "Update your graphics driver from the official NVIDIA, AMD or Intel website.",
+  "crash.gpu.step2":
+    "If your laptop has two graphics cards, run the game on the powerful (discrete) one.",
+  "crash.native.title": "Java itself crashed",
+  "crash.native.text":
+    "The game didn't crash because of a mod error but deeper, at the system level. Most often it's the graphics driver or graphics mods.",
+  "crash.native.step2":
+    "Try removing shader and graphics speed-up mods (Iris, Oculus, Sodium, Embeddium) and start again.",
+  "crash.suspected.title": "Suspected mod: {name}",
+  "crash.suspected.text": "The game's crash report points to the mod {name}.",
+  "crash.suspected.step1": "Update this mod to the latest version for your game version.",
+  "crash.suspected.step2":
+    "If that doesn't help, remove it from the mods folder and check whether the game starts without it.",
 
   "log.title": "log",
   "log.of": "log · {name}",

@@ -99,7 +99,7 @@ export function CompactLayout({
                     {loaderSuffix(instance.loader)}
                   </code>
                   <span className="compact-state">
-                    <InstanceState state={state} />
+                    <InstanceState state={state} instanceId={instance.id} />
                   </span>
                   <span className="compact-actions">
                     <PlayButton

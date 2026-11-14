@@ -11,6 +11,7 @@ import {
   stopInstance,
   onLaunchLog,
   onLaunchStatus,
+  onLaunchCrash,
   openInstanceFolder,
   saveSettings,
   setBackground,
@@ -20,6 +21,7 @@ import {
   type Loader,
   type Settings,
   type Status,
+  type CrashReport,
 } from "./api";
 import {
   DEFAULT_APPEARANCE,
@@ -33,6 +35,7 @@ import { AccountPage } from "./components/AccountPage";
 import { CardsLayout } from "./components/CardsLayout";
 import { CompactLayout } from "./components/CompactLayout";
 import { ConfirmDialog, CreateDialog } from "./components/CreateDialog";
+import { CrashContext, CrashDialog } from "./components/CrashDialog";
 import { BoxIcon, CloseIcon, PuzzleIcon } from "./components/icons";
 import { InstanceMenu, type InstanceAction, type MenuAnchor } from "./components/InstanceMenu";
 import { FocusLayout } from "./components/FocusLayout";
@@ -98,6 +101,9 @@ function App() {
   /** Последний статус запуска каждого инстанса — из него видно, готовится он, играет или упал. */
   const [statuses, setStatuses] = useState<Record<string, Status>>({});
   const [error, setError] = useState<AppError | null>(null);
+  /** Разбор последнего падения каждой сборки; открытое окно разбора — чьё. */
+  const [crashes, setCrashes] = useState<Record<string, CrashReport>>({});
+  const [crashShown, setCrashShown] = useState<string | null>(null);
   const nextSeq = useRef(0);
 
   const language = resolveLanguage(settings.language);
@@ -207,6 +213,11 @@ function App() {
         }
       }),
       onLaunchLog((line) => push({ seq: nextSeq.current++, source: "output", ...line })),
+      // Игра упала — разбор приходит раньше статуса «упала»: окно открывается сразу.
+      onLaunchCrash(({ instanceId, report }) => {
+        setCrashes((current) => ({ ...current, [instanceId]: report }));
+        setCrashShown(instanceId);
+      }),
     ])
       .then((stops) => {
         if (cancelled) stops.forEach((stop) => stop());
@@ -341,8 +352,19 @@ function App() {
   const closeMenu = useCallback(() => setMenu(null), []);
   const showError = useCallback((err: AppError) => setError(err), []);
 
+  /** Для «почему?» у состояния упавшей сборки. */
+  const crashContext = useMemo(
+    () => ({
+      has: (id: string) => id in crashes,
+      open: (id: string) => setCrashShown(id),
+    }),
+    [crashes],
+  );
+
   async function handlePlay(id: string) {
     setSelectedId(id);
+    // Новый запуск — старый разбор падения больше не про него.
+    setCrashes(({ [id]: _old, ...rest }) => rest);
     try {
       await launchInstance(id);
       setError(null);
@@ -429,6 +451,7 @@ function App() {
 
   return (
     <I18nContext.Provider value={t}>
+      <CrashContext.Provider value={crashContext}>
       {backdrop && (
         // Картинка под интерфейсом — обычно уже затемнённая и размытая (useBackdrop).
         // Пока она готовится (и у живого GIF) затемнение — отдельным слоем.
@@ -520,11 +543,27 @@ function App() {
             onClose={closeMenu}
           />
         )}
+        {crashShown && crashes[crashShown] && instances.some((item) => item.id === crashShown) && (
+          <CrashDialog
+            instance={instances.find((item) => item.id === crashShown)!}
+            report={crashes[crashShown]}
+            onOpenFolder={() =>
+              openInstanceFolder(crashShown).catch((err) => setError(asAppError(err)))
+            }
+            onOpenJava={() => {
+              setCrashShown(null);
+              setSettingsTab("java");
+              setPage("settings");
+            }}
+            onClose={() => setCrashShown(null)}
+          />
+        )}
         {showSplash && <Splash ready={ready} lines={bootLines} onDone={finishSplash} />}
         {relaunch > 0 && !showSplash && (
           <Splash key={relaunch} fast ready lines={bootLines} onDone={finishRelaunch} />
         )}
       </div>
+      </CrashContext.Provider>
     </I18nContext.Provider>
   );
 }

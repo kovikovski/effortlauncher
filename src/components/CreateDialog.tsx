@@ -9,10 +9,12 @@ interface DialogProps {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** Пошире — для окон с текстом (разбор краша). */
+  wide?: boolean;
 }
 
 /** Окно поверх лаунчера. Закрывается Esc, крестиком и кликом мимо. */
-export function Dialog({ title, onClose, children }: DialogProps) {
+export function Dialog({ title, onClose, children, wide = false }: DialogProps) {
   const t = useT();
   const titleId = useId();
 
@@ -31,7 +33,7 @@ export function Dialog({ title, onClose, children }: DialogProps) {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <div className={wide ? "dialog wide" : "dialog"} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="dialog-header">
           <h2 id={titleId} className="prompt">
             {title}

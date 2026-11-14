@@ -417,6 +417,49 @@ export function onLaunchLog(handler: (line: LogLine) => void): Promise<UnlistenF
   return listen<LogLine>("launch-log", (event) => handler(event.payload));
 }
 
+// --- Разбор крашей (повторяет src-tauri/src/crash) ---
+
+/** Одна найденная причина падения. Тексты для человека — в i18n (`crash.*`). */
+export type Finding =
+  /** Моды для другого ядра: `madeFor` — для какого, `instanceLoader` — на чём сборка. */
+  | { kind: "wrongLoader"; files: string[]; madeFor: string; instanceLoader: string }
+  /** Моду `modName` нужен `needs`; `installed: null` — его нет вовсе. */
+  | {
+      kind: "missingDependency";
+      modName: string;
+      needs: string;
+      version: string | null;
+      installed: string | null;
+    }
+  | { kind: "duplicateMod"; id: string; files: string[] }
+  | { kind: "wrongJava"; needs: number; has: number | null }
+  | { kind: "outOfMemory"; memoryMb: number }
+  | { kind: "brokenConfig"; file: string }
+  | { kind: "modConflict"; source: string }
+  | { kind: "graphicsDriver" }
+  | { kind: "nativeCrash" }
+  | { kind: "suspectedMod"; name: string };
+
+export interface CrashReport {
+  exitCode: number | null;
+  /** Сначала самые вероятные; пусто — причина не узнана. */
+  findings: Finding[];
+  /** crash-report игры, если появился. */
+  reportFile: string | null;
+  /** Последние строки с ошибкой. */
+  excerpt: string[];
+}
+
+export interface CrashEvent {
+  instanceId: string;
+  report: CrashReport;
+}
+
+/** Игра упала — что лаунчер понял о причине. Приходит раньше статуса «закрылась с ошибкой». */
+export function onLaunchCrash(handler: (event: CrashEvent) => void): Promise<UnlistenFn> {
+  return listen<CrashEvent>("launch-crash", (event) => handler(event.payload));
+}
+
 // --- Ошибки ---
 
 /**

@@ -1,6 +1,7 @@
 import type { Loader } from "../api";
 import { describeStatus, percentOf, useT, type Key } from "../i18n";
 import { asciiBar, launchSteps, type RunState, type StepId } from "../runState";
+import { useCrash } from "./CrashDialog";
 
 const STEP_LABELS: Record<StepId, Key> = {
   java: "step.java",
@@ -16,11 +17,14 @@ interface Props {
    * (карточка, витрина); нет — одна строка (таблица, список).
    */
   loader?: Loader;
+  /** Чья это сборка — для «почему?» у упавшей, если лаунчер разобрал падение. */
+  instanceId?: string;
 }
 
 /** О том, что с инстансом: «готов», шаги подготовки или полоска загрузки, «игра запущена»… */
-export function InstanceState({ state, loader }: Props) {
+export function InstanceState({ state, loader, instanceId }: Props) {
   const t = useT();
+  const crash = useCrash();
 
   switch (state.kind) {
     case "idle":
@@ -66,6 +70,26 @@ export function InstanceState({ state, loader }: Props) {
     case "stopping":
       return <span className="state preparing">{t("state.stopping")}</span>;
     case "crashed":
-      return <span className="state crashed">{t("state.exitedCode", { code: state.code })}</span>;
+      return (
+        <span className="state crashed">
+          {t("state.exitedCode", { code: state.code })}
+          {instanceId && crash.has(instanceId) && (
+            <>
+              {" · "}
+              <button
+                type="button"
+                className="state-why"
+                onClick={(event) => {
+                  // Внутри карточки или строки: клик не должен ещё и выбирать их.
+                  event.stopPropagation();
+                  crash.open(instanceId);
+                }}
+              >
+                {t("state.why")}
+              </button>
+            </>
+          )}
+        </span>
+      );
   }
 }
