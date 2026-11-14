@@ -559,6 +559,108 @@ button:disabled {
   }
 }
 
+/* --- Свой выпадающий список (Dropdown.tsx) ---
+   Вместо системного списка <select>: тот рисует ОС, и он не похож на лаунчер. */
+
+.dropdown {
+  position: relative;
+}
+
+/* `.dropdown .…` — сильнее общих правил кнопок форм (`.create-form button`). */
+.dropdown .dropdown-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-width: 150px;
+  height: 100%;
+  min-height: 36px;
+  padding: 0 10px 0 12px;
+  text-align: left;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  transition: border-color 0.15s;
+}
+
+.dropdown .dropdown-button:hover,
+.dropdown.open .dropdown-button {
+  border-color: var(--accent);
+}
+
+.dropdown-button svg {
+  flex-shrink: 0;
+  color: var(--text-dim);
+}
+
+.dropdown-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dropdown-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  min-width: 100%;
+  max-height: 300px;
+  padding: 4px;
+  overflow-y: auto;
+  background: var(--bg-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+  transform-origin: top;
+}
+
+/* Список у правого края окна раскрывается влево, внутрь окна. */
+.dropdown.align-right .dropdown-list {
+  right: 0;
+  left: auto;
+}
+
+.dropdown .dropdown-option {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 10px 6px 8px;
+  font-weight: 400;
+  color: var(--text);
+  text-align: left;
+  white-space: nowrap;
+  background: none;
+  border: none;
+  border-radius: var(--radius);
+}
+
+.dropdown .dropdown-option.active {
+  color: var(--accent);
+  background: var(--surface-hover);
+}
+
+.dropdown .dropdown-option[aria-selected="true"] {
+  color: var(--accent);
+}
+
+.dropdown-check {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 14px;
+}
+
+:root[data-style="modern"] .dropdown-list {
+  animation: pop-in calc(0.16s * var(--speed)) var(--ease-swipe);
+}
+
 /* --- Моды: каталог Modrinth --- */
 
 .mods-target {
@@ -569,10 +671,6 @@ button:disabled {
   color: var(--text-dim);
 }
 
-.mods-target select {
-  width: auto;
-  max-width: 320px;
-}
 
 .mods-scroll {
   display: flex;
@@ -595,9 +693,6 @@ button:disabled {
   gap: 8px;
 }
 
-.mods-filters select {
-  width: auto;
-}
 
 .mods-search {
   display: flex;

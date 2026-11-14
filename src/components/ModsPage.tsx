@@ -15,6 +15,7 @@ import {
   type ModSort,
 } from "../api";
 import { useT, type Key } from "../i18n";
+import { Dropdown } from "./Dropdown";
 import { CheckIcon, DownloadIcon, PuzzleIcon, SearchIcon, TrashIcon } from "./icons";
 
 /** Ждём, пока человек допечатает, — не ищем на каждую букву. */
@@ -226,16 +227,19 @@ export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
       <header className="page-header">
         <h1 className="prompt">{t("mods.title")}</h1>
         {modded.length > 0 && (
-          <label className="mods-target" title={t("mods.targetHint")}>
+          <div className="mods-target" title={t("mods.targetHint")}>
             <span>{t("mods.target")}</span>
-            <select value={targetId ?? ""} onChange={(event) => setTargetId(event.target.value)}>
-              {modded.map((instance) => (
-                <option key={instance.id} value={instance.id}>
-                  {instance.name} · {instance.mcVersion} {modrinthLoader(instance.loader)}
-                </option>
-              ))}
-            </select>
-          </label>
+            <Dropdown<string>
+              value={targetId ?? ""}
+              label={t("mods.target")}
+              options={modded.map((instance) => [
+                instance.id,
+                `${instance.name} · ${instance.mcVersion} ${modrinthLoader(instance.loader)}`,
+              ])}
+              onChange={setTargetId}
+              className="align-right"
+            />
+          </div>
         )}
       </header>
 
@@ -252,18 +256,12 @@ export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
-          <select
+          <Dropdown<ModSort>
             value={sort}
-            aria-label={t("mods.sort")}
-            title={t("mods.sort")}
-            onChange={(event) => setSort(event.target.value as ModSort)}
-          >
-            {SORTS.map((item) => (
-              <option key={item} value={item}>
-                {t(`mods.sort.${item}`)}
-              </option>
-            ))}
-          </select>
+            label={t("mods.sort")}
+            options={SORTS.map((item) => [item, t(`mods.sort.${item}`)])}
+            onChange={setSort}
+          />
           <input
             className="mods-version"
             value={gameVersion}
@@ -273,17 +271,17 @@ export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
             spellCheck={false}
             onChange={(event) => setGameVersion(event.target.value)}
           />
-          <select
+          <Dropdown<string>
             value={loader}
-            aria-label={t("mods.loader")}
-            title={t("mods.loader")}
-            onChange={(event) => setLoader(event.target.value)}
-          >
-            <option value="">{t("mods.anyLoader")}</option>
-            <option value="fabric">fabric</option>
-            <option value="forge">forge</option>
-            <option value="neoforge">neoforge</option>
-          </select>
+            label={t("mods.loader")}
+            options={[
+              ["", t("mods.anyLoader")],
+              ["fabric", "fabric"],
+              ["forge", "forge"],
+              ["neoforge", "neoforge"],
+            ]}
+            onChange={setLoader}
+          />
         </div>
 
         {categories.length > 0 && (

@@ -11,6 +11,7 @@ import {
   type VersionManifest,
 } from "../api";
 import { describeError, useT, versionLabel, type Key } from "../i18n";
+import { Dropdown } from "./Dropdown";
 
 /** Ядра в выборе. */
 type LoaderChoice = "vanilla" | "fabric" | "forge" | "neoForge";
@@ -128,17 +129,12 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
 
       {manifest ? (
         <>
-          <select
+          <Dropdown<string>
             value={mcVersion}
-            onChange={(event) => setMcVersion(event.currentTarget.value)}
-            aria-label={t("create.versionLabel")}
-          >
-            {visible.map((version) => (
-              <option key={version.id} value={version.id}>
-                {versionLabel(version, manifest, t)}
-              </option>
-            ))}
-          </select>
+            label={t("create.versionLabel")}
+            options={visible.map((version) => [version.id, versionLabel(version, manifest, t)])}
+            onChange={setMcVersion}
+          />
           <label className="checkbox">
             <input
               type="checkbox"
@@ -205,18 +201,15 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
           </p>
         ) : (
           <>
-            <select
+            <Dropdown<string>
               value={loaderVersion}
-              onChange={(event) => setLoaderVersion(event.currentTarget.value)}
-              aria-label={t("create.loaderVersionLabel", { loader: loaderName })}
-            >
-              {loader.versions.map((version) => (
-                <option key={version.version} value={version.version}>
-                  {loaderName} {version.version}
-                  {version.stable ? "" : ` · ${t("create.loaderBeta")}`}
-                </option>
-              ))}
-            </select>
+              label={t("create.loaderVersionLabel", { loader: loaderName })}
+              options={loader.versions.map((version) => [
+                version.version,
+                `${loaderName} ${version.version}${version.stable ? "" : ` · ${t("create.loaderBeta")}`}`,
+              ])}
+              onChange={setLoaderVersion}
+            />
             {newestStable === undefined && (
               <p className="form-warning" role="note">
                 {t("create.loaderOnlyBeta", { loader: loaderName, version: mcVersion })}
