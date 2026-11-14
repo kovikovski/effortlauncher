@@ -2277,11 +2277,6 @@ select,
   pointer-events: none;
 }
 
-/* В скруглённой теме у островка «ушки» — полоски не должны на них налезать. */
-:root[data-corners="rounded"] .island-row {
-  gap: 15px;
-}
-
 .island-dock.bottom .island-row {
   top: auto;
   bottom: 0;
@@ -2325,61 +2320,6 @@ select,
 
   width: var(--island-full-width);
   height: var(--island-full-height);
-}
-
-/* «Ушки»: вогнутые углы, которыми островок врастает в край окна. Только в скруглённой
-   теме. Заходят на 1px внутрь — закрывают боковую рамку там, где её продолжает дуга. */
-:root[data-corners="rounded"] .island::before,
-:root[data-corners="rounded"] .island::after {
-  position: absolute;
-  top: 0;
-  width: 13px;
-  height: 12px;
-  content: "";
-}
-
-:root[data-corners="rounded"] .island::before {
-  right: calc(100% - 1px);
-  background: radial-gradient(
-    circle at 0 100%,
-    transparent 11.5px,
-    var(--border) 12px,
-    var(--island-bg) 12.6px
-  );
-}
-
-:root[data-corners="rounded"] .island::after {
-  left: calc(100% - 1px);
-  background: radial-gradient(
-    circle at 100% 100%,
-    transparent 11.5px,
-    var(--border) 12px,
-    var(--island-bg) 12.6px
-  );
-}
-
-:root[data-corners="rounded"] .island-dock.bottom .island::before,
-:root[data-corners="rounded"] .island-dock.bottom .island::after {
-  top: auto;
-  bottom: 0;
-}
-
-:root[data-corners="rounded"] .island-dock.bottom .island::before {
-  background: radial-gradient(
-    circle at 0 0,
-    transparent 11.5px,
-    var(--border) 12px,
-    var(--island-bg) 12.6px
-  );
-}
-
-:root[data-corners="rounded"] .island-dock.bottom .island::after {
-  background: radial-gradient(
-    circle at 100% 0,
-    transparent 11.5px,
-    var(--border) 12px,
-    var(--island-bg) 12.6px
-  );
 }
 
 .island-body {
