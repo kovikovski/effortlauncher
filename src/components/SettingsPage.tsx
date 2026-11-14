@@ -161,7 +161,7 @@ export function SettingsPage({
                   ["compact", t("settings.layoutCompact")],
                   ["focus", t("settings.layoutFocus")],
                 ]}
-                onChange={(layout) => ask(() => onChange((current) => ({ ...current, layout })))}
+                onChange={(layout) => onChange((current) => ({ ...current, layout }))}
               />
             </Row>
 
