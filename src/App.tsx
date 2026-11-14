@@ -36,10 +36,11 @@ import { CardsLayout } from "./components/CardsLayout";
 import { CompactLayout } from "./components/CompactLayout";
 import { ConfirmDialog, CreateDialog } from "./components/CreateDialog";
 import { CrashContext, CrashDialog } from "./components/CrashDialog";
-import { BoxIcon, CloseIcon, PuzzleIcon } from "./components/icons";
+import { BoxIcon, CloseIcon } from "./components/icons";
 import { InstanceMenu, type InstanceAction, type MenuAnchor } from "./components/InstanceMenu";
 import { FocusLayout } from "./components/FocusLayout";
 import { ListLayout } from "./components/ListLayout";
+import { ModsPage } from "./components/ModsPage";
 import { Player } from "./components/Player";
 import { shouldLog, type LogEntry } from "./components/LogPanel";
 import { PageStack, SWIPE_MS } from "./components/PageStack";
@@ -381,11 +382,13 @@ function App() {
         return <AccountPage icons={appearance.icons} />;
       case "mods":
         return (
-          <SoonPage
-            title="mods.title"
-            command="effort mods"
-            text="mods.text"
-            icon={appearance.icons ? PuzzleIcon : undefined}
+          <ModsPage
+            instances={instances}
+            selectedId={selectedId}
+            busyIds={instances
+              .filter((item) => isBusy(runState(statuses[item.id])))
+              .map((item) => item.id)}
+            onError={showError}
           />
         );
       case "packs":

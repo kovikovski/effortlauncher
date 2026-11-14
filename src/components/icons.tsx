@@ -291,6 +291,34 @@ export function ResetIcon(props: Props) {
   );
 }
 
+/** Лупа — поиск. */
+export function SearchIcon(props: Props) {
+  return (
+    <Icon {...props}>
+      <circle cx="10.5" cy="10.5" r="6" />
+      <path d="M15 15l5 5" />
+    </Icon>
+  );
+}
+
+/** Стрелка в лоток — скачать, установить. */
+export function DownloadIcon(props: Props) {
+  return (
+    <Icon {...props}>
+      <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4.5 19.5h15" />
+    </Icon>
+  );
+}
+
+/** Галочка — сделано, установлено. */
+export function CheckIcon(props: Props) {
+  return (
+    <Icon {...props}>
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </Icon>
+  );
+}
+
 export function ChevronIcon({ up, ...props }: Props & { up: boolean }) {
   return (
     <Icon {...props}>

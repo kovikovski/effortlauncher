@@ -417,6 +417,85 @@ export function onLaunchLog(handler: (line: LogLine) => void): Promise<UnlistenF
   return listen<LogLine>("launch-log", (event) => handler(event.payload));
 }
 
+// --- Моды из Modrinth (повторяет src-tauri/src/mods) ---
+
+export type ModSort = "relevance" | "downloads" | "follows" | "newest" | "updated";
+
+export interface ModSearch {
+  query: string;
+  /** Версия игры; `null` — любая. */
+  gameVersion: string | null;
+  /** Ядро как у Modrinth: `fabric`, `forge`, `neoforge`; `null` — любое. */
+  loader: string | null;
+  /** Жанры: мод должен быть во всех выбранных. */
+  categories: string[];
+  sort: ModSort;
+  offset: number;
+}
+
+export interface ModHit {
+  projectId: string;
+  slug: string;
+  title: string;
+  description: string;
+  author: string;
+  displayCategories: string[];
+  downloads: number;
+  follows: number;
+  iconUrl: string | null;
+}
+
+export interface ModPage {
+  hits: ModHit[];
+  offset: number;
+  limit: number;
+  totalHits: number;
+}
+
+/** Жанр (категория Modrinth); `icon` — SVG-картинка. */
+export interface ModCategory {
+  name: string;
+  icon: string;
+}
+
+/** Мод, который поставил лаунчер. */
+export interface InstalledMod {
+  projectId: string;
+  versionId: string;
+  versionNumber: string;
+  title: string;
+  fileName: string;
+  iconUrl: string | null;
+  /** Поставился сам — как обязательная зависимость. */
+  dependency: boolean;
+}
+
+export function modCategories(): Promise<ModCategory[]> {
+  return invoke("mod_categories");
+}
+
+export function searchMods(search: ModSearch): Promise<ModPage> {
+  return invoke("search_mods", { search });
+}
+
+export function installedMods(id: string): Promise<InstalledMod[]> {
+  return invoke("installed_mods", { id });
+}
+
+/** Ставит мод с обязательными зависимостями; возвращает всё, что теперь стоит. */
+export function installMod(
+  id: string,
+  projectId: string,
+  title: string,
+  iconUrl: string | null,
+): Promise<InstalledMod[]> {
+  return invoke("install_mod", { id, projectId, title, iconUrl });
+}
+
+export function removeMod(id: string, projectId: string): Promise<InstalledMod[]> {
+  return invoke("remove_mod", { id, projectId });
+}
+
 // --- Разбор крашей (повторяет src-tauri/src/crash) ---
 
 /** Одна найденная причина падения. Тексты для человека — в i18n (`crash.*`). */
@@ -475,6 +554,8 @@ export interface AppError {
   detail?: string;
   devBuild?: boolean;
   maxMb?: number;
+  /** Ядро — у «нет версии мода под сборку». */
+  loader?: string;
 }
 
 export function asAppError(error: unknown): AppError {
