@@ -182,7 +182,7 @@ async fn run_case(
                 status: Status::Exited { code },
                 ..
             }))) => break Outcome::Exited(code),
-            Ok(Some(Event::Status(_))) => {}
+            Ok(Some(Event::Status(_) | Event::Crash(_))) => {}
             Ok(None) => break Outcome::Exited(None),
             // Тишина: у старых версий это нормально — главное, что процесс жив.
             Err(_) if started.elapsed() >= QUIET_ALIVE && tail.len() < 30 && !saw_error => {

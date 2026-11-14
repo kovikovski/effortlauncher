@@ -33,6 +33,7 @@ use tokio::process::Child;
 use tokio::sync::Notify;
 
 use crate::auth::Account;
+use crate::crash;
 use crate::error::{AppError, Result};
 use crate::instances::{Instance, tidy};
 use crate::java;
@@ -47,6 +48,8 @@ use log4j::{Level, LogParser, Parsed};
 /// Имена событий, под которыми всё это уходит во фронтенд.
 pub const LOG_EVENT: &str = "launch-log";
 pub const STATUS_EVENT: &str = "launch-status";
+/// Разбор падения игры (`CrashEvent`) — приходит раньше статуса «закрылась с ошибкой».
+pub const CRASH_EVENT: &str = "launch-crash";
 
 const PARALLEL_DOWNLOADS: usize = 16;
 /// Сколько ждать, пока игра закроется сама после просьбы «остановить», прежде чем
@@ -135,6 +138,15 @@ pub enum Stage {
 pub enum Event {
     Status(StatusEvent),
     Output(LogLine),
+    Crash(CrashEvent),
+}
+
+/// Игра упала — что лаунчер понял о причине.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CrashEvent {
+    pub instance_id: String,
+    pub report: crash::CrashReport,
 }
 
 /// Куда отправлять события. `Arc` — потому что вывод игры читает фоновая задача,
@@ -378,7 +390,13 @@ pub async fn launch(
 
     let stdout = child.stdout.take().expect("stdout перехвачен выше");
     let stderr = child.stderr.take().expect("stderr перехвачен выше");
+    // Для разбора падения: что было в выводе, когда стартовали, на чём играли.
+    let started = std::time::SystemTime::now();
+    let tail = crash::Tail::default();
     let id = instance.id;
+    let loader = instance.loader;
+    let mc_version = instance.mc_version;
+    let memory_mb = java_settings.memory_mb;
     let game_dir = paths.game_dir;
     tokio::spawn(async move {
         // Инстанс считается запущенным, пока жива эта задача.
@@ -391,8 +409,8 @@ pub async fn launch(
             }))
         };
         let (_, _, exit) = tokio::join!(
-            forward(stdout, LogStream::Stdout, &id, &events),
-            forward(stderr, LogStream::Stderr, &id, &events),
+            forward(stdout, LogStream::Stdout, &id, &events, &tail),
+            forward(stderr, LogStream::Stderr, &id, &events, &tail),
             wait_or_stop(&mut child, &stop, STOP_GRACE, stopping),
         );
         let status = match exit {
@@ -401,6 +419,31 @@ pub async fn launch(
                 detail: err.to_string(),
             },
         };
+        // Упала (код не 0; None — остановили мы) — разбираем, почему, пока отчёты свежие.
+        // Раньше уборки: она чистит старые логи, а разбору нужен свежий вывод.
+        if let Status::Exited { code: Some(code) } = status
+            && code != 0
+        {
+            let output = tail.lines();
+            let dir = game_dir.clone();
+            let analysis = tokio::task::spawn_blocking(move || {
+                let context = crash::Context {
+                    game_dir: &dir,
+                    loader: &loader,
+                    mc_version: &mc_version,
+                    memory_mb,
+                    started,
+                };
+                crash::analyze(Some(code), &output, &context)
+            })
+            .await;
+            if let Ok(report) = analysis {
+                events(Event::Crash(CrashEvent {
+                    instance_id: id.clone(),
+                    report,
+                }));
+            }
+        }
         // Игра за время работы завела свои папки и логи — прибираем и их (на Windows
         // спрятать можно только то, что уже есть).
         let _ = tokio::task::spawn_blocking(move || tidy::apply(&game_dir, tidy_game_folder)).await;
@@ -532,8 +575,10 @@ async fn forward(
     stream: LogStream,
     instance_id: &str,
     events: &EventSink,
+    tail: &crash::Tail,
 ) {
     let send = |parsed: Parsed| {
+        tail.push(&parsed.text);
         events(Event::Output(LogLine {
             instance_id: instance_id.to_string(),
             stream,
@@ -637,10 +682,16 @@ last line without newline";
             Arc::new(move |event| match event {
                 Event::Output(line) => lines.lock().unwrap().push(line),
                 Event::Status(status) => panic!("лишнее событие: {status:?}"),
+                Event::Crash(crash) => panic!("лишнее событие: {crash:?}"),
             })
         };
 
-        forward(output, LogStream::Stdout, "мир", &sink).await;
+        let tail = crate::crash::Tail::default();
+        forward(output, LogStream::Stdout, "мир", &sink, &tail).await;
+        assert!(
+            !tail.lines().is_empty(),
+            "вывод попадает и в хвост для разбора крашей"
+        );
 
         let lines = lines.lock().unwrap();
         let texts: Vec<_> = lines.iter().map(|line| line.line.as_str()).collect();

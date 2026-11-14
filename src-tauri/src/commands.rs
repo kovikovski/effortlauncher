@@ -246,6 +246,7 @@ pub async fn launch_instance(
         let sent = match event {
             Event::Status(status) => app.emit(launch::STATUS_EVENT, status),
             Event::Output(line) => app.emit(launch::LOG_EVENT, line),
+            Event::Crash(crash) => app.emit(launch::CRASH_EVENT, crash),
         };
         if let Err(err) = sent {
             eprintln!("не удалось отправить событие запуска в окно: {err}");
