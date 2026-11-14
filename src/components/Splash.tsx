@@ -1,11 +1,16 @@
 import { useEffect, useState } from "react";
 import { Logo } from "./Logo";
 
-/** Анимация сама по себе длится примерно столько; раньше заставку не убираем. */
-const MIN_DURATION_MS = 2000;
-/** Строки загрузки выходят после того, как допечаталось название (см. `.typed` в App.css). */
-const LINES_DELAY_MS = 1300;
-const LINE_STEP_MS = 120;
+/**
+ * Тайминги заставки. Анимация сама по себе длится примерно `minMs`, раньше заставку не
+ * убираем; строки загрузки выходят, когда допечаталось название (см. `.typed` в App.css).
+ * `fast` — при «перезапуске» после крупной смены настроек: то же, но почти вдвое быстрее
+ * (ускоренные времена анимаций — `.splash.fast` в App.css).
+ */
+const TIMINGS = {
+  normal: { minMs: 2000, linesDelayMs: 1300, lineStepMs: 120 },
+  fast: { minMs: 1100, linesDelayMs: 750, lineStepMs: 60 },
+};
 /** Столько длится исчезновение заставки (то же время — в App.css, `.splash`). */
 const LEAVE_MS = 350;
 
@@ -15,25 +20,28 @@ interface Props {
   /** Строки загрузки: каждая показывается как `[ ok ] текст`. */
   lines: string[];
   onDone: () => void;
+  /** Ускоренная — для «перезапуска» после крупной смены настроек. */
+  fast?: boolean;
 }
 
 /**
  * Заставка при запуске: прорисовка логотипа, печать названия и строки загрузки
  * с настоящими данными. Лаунчер уже работает под ней; клик или клавиша — пропустить.
  */
-export function Splash({ ready, lines, onDone }: Props) {
+export function Splash({ ready, lines, onDone, fast = false }: Props) {
+  const timing = TIMINGS[fast ? "fast" : "normal"];
   const [minimumPassed, setMinimumPassed] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
-    const timer = setTimeout(() => setMinimumPassed(true), MIN_DURATION_MS);
+    const timer = setTimeout(() => setMinimumPassed(true), timing.minMs);
     const skip = () => setLeaving(true);
     window.addEventListener("keydown", skip);
     return () => {
       clearTimeout(timer);
       window.removeEventListener("keydown", skip);
     };
-  }, []);
+  }, [timing.minMs]);
 
   useEffect(() => {
     if (ready && minimumPassed) setLeaving(true);
@@ -47,7 +55,7 @@ export function Splash({ ready, lines, onDone }: Props) {
 
   return (
     <div
-      className={leaving ? "splash leaving" : "splash"}
+      className={`splash${fast ? " fast" : ""}${leaving ? " leaving" : ""}`}
       onClick={() => setLeaving(true)}
       aria-hidden="true"
     >
@@ -64,7 +72,7 @@ export function Splash({ ready, lines, onDone }: Props) {
             <div
               key={index}
               className="splash-line"
-              style={{ animationDelay: `${LINES_DELAY_MS + index * LINE_STEP_MS}ms` }}
+              style={{ animationDelay: `${timing.linesDelayMs + index * timing.lineStepMs}ms` }}
             >
               <span className="ok">[ ok ]</span> {line}
             </div>

@@ -31,6 +31,7 @@ import {
   SparkIcon,
   type IconComponent,
 } from "./icons";
+import { ConfirmDialog } from "./CreateDialog";
 import { VersionsList } from "./VersionsList";
 
 /** Вкладки настроек — по смыслу: так в каждой немного пунктов и сразу понятно, где что. */
@@ -70,6 +71,11 @@ interface Props {
   onPickBackground: (file: File) => void;
   onClearBackground: () => void;
   onResetAppearance: () => void;
+  /**
+   * Крупная смена (язык, вид, стиль, шрифт, панель…) после «точно?»: лаунчер
+   * «перезапускается» с ускоренной заставкой, под которой `apply` меняет интерфейс.
+   */
+  onRelaunch: (apply: () => void) => void;
   /** Для «хранилища»: меняется вместе с инстансами — от них зависит, какие версии заняты. */
   instancesKey: string;
   onError: (error: AppError) => void;
@@ -84,11 +90,16 @@ export function SettingsPage({
   onPickBackground,
   onClearBackground,
   onResetAppearance,
+  onRelaunch,
   instancesKey,
   onError,
 }: Props) {
   const t = useT();
   const { appearance } = settings;
+  /** Крупная смена, ждущая ответа в окне «точно?». */
+  const [pending, setPending] = useState<(() => void) | null>(null);
+  /** Сначала спросить, потом «перезапустить» лаунчер с этой сменой. */
+  const ask = (apply: () => void) => setPending(() => apply);
   const setAppearance = (patch: Partial<Appearance>) =>
     onChange((current) => ({ ...current, appearance: { ...current.appearance, ...patch } }));
 
@@ -96,7 +107,7 @@ export function SettingsPage({
     <section className="page settings-page">
       <header className="page-header">
         <h1 className="prompt">{t("settings.title")}</h1>
-        <button type="button" className="button" onClick={onResetAppearance}>
+        <button type="button" className="button" onClick={() => ask(onResetAppearance)}>
           {appearance.icons && <ResetIcon size={15} />}
           {t("settings.reset")}
         </button>
@@ -136,7 +147,7 @@ export function SettingsPage({
                   ["ru", "русский"],
                   ["en", "english"],
                 ]}
-                onChange={(language) => onChange((current) => ({ ...current, language }))}
+                onChange={(language) => ask(() => onChange((current) => ({ ...current, language })))}
               />
             </Row>
 
@@ -150,7 +161,7 @@ export function SettingsPage({
                   ["compact", t("settings.layoutCompact")],
                   ["focus", t("settings.layoutFocus")],
                 ]}
-                onChange={(layout) => onChange((current) => ({ ...current, layout }))}
+                onChange={(layout) => ask(() => onChange((current) => ({ ...current, layout })))}
               />
             </Row>
 
@@ -186,7 +197,7 @@ export function SettingsPage({
                   ["new", t("settings.lookNew")],
                   ["classic", t("settings.lookClassic")],
                 ]}
-                onChange={(preset) => setAppearance(LOOK_PRESETS[preset])}
+                onChange={(preset) => ask(() => setAppearance(LOOK_PRESETS[preset]))}
               />
             </Row>
 
@@ -226,7 +237,7 @@ export function SettingsPage({
                   ["sharp", t("settings.cornersSharp")],
                   ["rounded", t("settings.cornersRounded")],
                 ]}
-                onChange={(corners) => setAppearance({ corners })}
+                onChange={(corners) => ask(() => setAppearance({ corners }))}
               />
             </Row>
 
@@ -238,7 +249,7 @@ export function SettingsPage({
                   ["modern", t("settings.uiStyleModern")],
                   ["classic", t("settings.uiStyleClassic")],
                 ]}
-                onChange={(uiStyle) => setAppearance({ uiStyle })}
+                onChange={(uiStyle) => ask(() => setAppearance({ uiStyle }))}
               />
             </Row>
 
@@ -324,7 +335,7 @@ export function SettingsPage({
                   ["system", t("settings.fontSystem")],
                 ]}
                 optionClass={(font) => `font-sample font-${font}`}
-                onChange={(font) => setAppearance({ font })}
+                onChange={(font) => ask(() => setAppearance({ font }))}
               />
             </Row>
 
@@ -333,7 +344,7 @@ export function SettingsPage({
                 label={t("settings.scale")}
                 value={String(appearance.scale)}
                 options={SCALES.map((scale) => [String(scale), `${scale}%`])}
-                onChange={(scale) => setAppearance({ scale: Number(scale) })}
+                onChange={(scale) => ask(() => setAppearance({ scale: Number(scale) }))}
               />
             </Row>
 
@@ -345,7 +356,7 @@ export function SettingsPage({
                   ["left", t("settings.railLeft")],
                   ["right", t("settings.railRight")],
                 ]}
-                onChange={(railSide) => setAppearance({ railSide })}
+                onChange={(railSide) => ask(() => setAppearance({ railSide }))}
               />
             </Row>
 
@@ -354,12 +365,18 @@ export function SettingsPage({
                 label={t("settings.railStyle")}
                 value={appearance.railStyle}
                 options={[
-                  ["auto", t("settings.railStyleAuto")],
+                  [
+                    "auto",
+                    <span className="choice-stack">
+                      {t("settings.railStyleAuto")}
+                      <small className="beta">{t("settings.beta")}</small>
+                    </span>,
+                  ],
                   ["full", t("settings.railStyleFull")],
                   ["icons", t("settings.railStyleIcons")],
                   ["text", t("settings.railStyleText")],
                 ]}
-                onChange={(railStyle) => setAppearance({ railStyle })}
+                onChange={(railStyle) => ask(() => setAppearance({ railStyle }))}
               />
             </Row>
 
@@ -490,6 +507,16 @@ export function SettingsPage({
           </Card>
         )}
       </div>
+
+      {pending && (
+        <ConfirmDialog
+          title={t("settings.confirmTitle")}
+          text={t("settings.confirmText")}
+          confirmLabel={t("settings.confirmApply")}
+          onConfirm={() => onRelaunch(pending)}
+          onClose={() => setPending(null)}
+        />
+      )}
     </section>
   );
 }
@@ -521,7 +548,8 @@ interface ChoiceProps<T extends string> {
   label: string;
   /** `null` — не выбрано ничего (например, вид собран вручную, а не одной из заготовок). */
   value: T | null;
-  options: [T, string][];
+  /** Подпись варианта — обычно текст, но можно и с пометкой («бета»). */
+  options: [T, ReactNode][];
   /** Дополнительный класс для варианта — например, чтобы показать шрифт им самим. */
   optionClass?: (option: T) => string;
   onChange: (value: T) => void;

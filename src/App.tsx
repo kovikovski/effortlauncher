@@ -83,6 +83,8 @@ function App() {
   /** Что уже загрузилось при старте (успешно или нет) — для заставки. */
   const [loaded, setLoaded] = useState({ settings: false, instances: false });
   const [splashDone, setSplashDone] = useState(false);
+  /** Номер «перезапуска» после крупной смены настроек: идёт ускоренная заставка. */
+  const [relaunch, setRelaunch] = useState(0);
   const [page, setPage] = useState<Page>("play");
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
   const [creating, setCreating] = useState(false);
@@ -147,6 +149,20 @@ function App() {
     (!loaded.settings ||
       (settings.startupAnimation && appearance.animations && !REDUCED_MOTION));
   const finishSplash = useCallback(() => setSplashDone(true), []);
+  const finishRelaunch = useCallback(() => setRelaunch(0), []);
+
+  /**
+   * Крупная смена настроек (подтверждённая в окне «точно?»): лаунчер «перезапускается» —
+   * ускоренная заставка закрывает окно, а под ней интерфейс уже меняется. Без анимаций
+   * (выключены в лаунчере, заставке или в системе) — просто меняется.
+   */
+  function relaunchWith(apply: () => void) {
+    const current = latestSettings.current;
+    if (current.startupAnimation && current.appearance.animations && !REDUCED_MOTION) {
+      setRelaunch((count) => count + 1);
+    }
+    apply();
+  }
   const ready = loaded.settings && loaded.instances;
   const bootLines = [
     loaded.settings && t("boot.settings"),
@@ -369,6 +385,7 @@ function App() {
             backgroundUrl={backgroundUrl}
             onPickBackground={(file) => changeBackground(() => setBackground(file))}
             onClearBackground={() => changeBackground(clearBackground)}
+            onRelaunch={relaunchWith}
             onResetAppearance={() =>
               // Картинку фона не трогаем: для неё есть своя кнопка «убрать».
               handleSettings((current) => ({
@@ -504,6 +521,9 @@ function App() {
           />
         )}
         {showSplash && <Splash ready={ready} lines={bootLines} onDone={finishSplash} />}
+        {relaunch > 0 && !showSplash && (
+          <Splash key={relaunch} fast ready lines={bootLines} onDone={finishRelaunch} />
+        )}
       </div>
     </I18nContext.Provider>
   );
