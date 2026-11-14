@@ -1,5 +1,6 @@
 import { loaderSuffix, type Instance } from "../api";
 import { useT } from "../i18n";
+import { InstanceIcon } from "./InstanceIcon";
 
 interface Props {
   instances: Instance[];
@@ -30,10 +31,14 @@ export function InstanceList({ instances, selectedId, onSelect, onMenu }: Props)
               onMenu(instance.id, event.clientX, event.clientY);
             }}
           >
-            <span className="instance-name">{instance.name}</span>
-            <span className="instance-version">
-              {instance.mcVersion}
-              {loaderSuffix(instance.loader)}
+            {/* Своя картинка — маленьким квадратом слева; без неё — как раньше. */}
+            <InstanceIcon instance={instance} className="list-icon" />
+            <span className="instance-text">
+              <span className="instance-name">{instance.name}</span>
+              <span className="instance-version">
+                {instance.mcVersion}
+                {loaderSuffix(instance.loader)}
+              </span>
             </span>
           </button>
         </li>

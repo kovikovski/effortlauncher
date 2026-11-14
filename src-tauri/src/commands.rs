@@ -268,6 +268,28 @@ pub fn update_instance(
     store.update(&id, &name, &mc_version, loader)
 }
 
+/// Своя картинка сборки. Интерфейс заранее обрезает её до квадрата и ужимает до 256×256,
+/// поэтому байты идут обычным списком в JSON — их немного.
+#[tauri::command]
+pub async fn set_instance_icon(
+    store: State<'_, InstanceStore>,
+    id: String,
+    bytes: Vec<u8>,
+) -> Result<Instance> {
+    store.set_icon(&id, &bytes)
+}
+
+#[tauri::command]
+pub async fn clear_instance_icon(store: State<'_, InstanceStore>, id: String) -> Result<Instance> {
+    store.clear_icon(&id)
+}
+
+/// Байты картинки сборки — в JS приходят как `ArrayBuffer`.
+#[tauri::command]
+pub async fn instance_icon(store: State<'_, InstanceStore>, id: String) -> Result<Response> {
+    Ok(Response::new(store.icon(&id)?))
+}
+
 /// `async`: в инстансе могут быть гигабайты миров, копирование не должно вешать окно.
 #[tauri::command]
 pub async fn duplicate_instance(

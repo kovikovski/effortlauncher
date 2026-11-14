@@ -3,6 +3,7 @@ import type { Instance, Loader } from "../api";
 import { useT } from "../i18n";
 import { CreateInstanceForm } from "./CreateInstanceForm";
 import { CloseIcon } from "./icons";
+import { IconPicker } from "./InstanceIcon";
 
 interface DialogProps {
   title: string;
@@ -57,14 +58,17 @@ interface Props {
   onClose: () => void;
   /** Должна сама показать ошибку; окно закрывается только при успехе. */
   onSubmit: (name: string, mcVersion: string, loader: Loader) => Promise<boolean>;
+  /** Картинка сборки поменялась (только при изменении — у новой сборки её ещё нет). */
+  onIconChange?: (instance: Instance) => void;
 }
 
 /** Окно с формой инстанса: новый или изменить существующий. */
-export function CreateDialog({ instance, onClose, onSubmit }: Props) {
+export function CreateDialog({ instance, onClose, onSubmit, onIconChange }: Props) {
   const t = useT();
 
   return (
     <Dialog title={instance ? t("instances.editTitle") : t("instances.newTitle")} onClose={onClose}>
+      {instance && onIconChange && <IconPicker instance={instance} onChange={onIconChange} />}
       <CreateInstanceForm
         initial={instance}
         onSubmit={async (name, mcVersion, loader) => {

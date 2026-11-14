@@ -823,6 +823,50 @@ select {
   font-size: 12.5px;
 }
 
+/* Своя картинка сборки — квадрат, обрезанный по центру. Где её нет, ничего не меняется. */
+.instance-icon {
+  display: block;
+  flex-shrink: 0;
+  background-color: var(--surface-hover);
+  background-position: center;
+  background-size: cover;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* С картинкой: квадрат слева, версия и состояние — справа от него. */
+.card-body.has-icon {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+.card-icon {
+  width: 46px;
+  height: 46px;
+}
+
+.card-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.list-icon {
+  width: 30px;
+  height: 30px;
+}
+
+.compact-icon {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  margin-right: 9px;
+  vertical-align: middle;
+}
+
 .card-command {
   font-family: var(--mono);
   /* Без лигатур: `--version` должно выглядеть как в настоящем терминале. */
@@ -990,9 +1034,11 @@ select {
   list-style: none;
 }
 
+/* Строка списка: [своя картинка, если есть] + название и версия столбиком. */
 .instance {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 10px;
   width: 100%;
   padding: 7px 10px;
   text-align: left;
@@ -1008,6 +1054,13 @@ select {
 .instance.selected {
   background: var(--surface);
   border-left-color: var(--accent);
+}
+
+.instance-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .instance-name {
@@ -1124,6 +1177,49 @@ select {
     opacity: 0;
     transform: translateY(8px);
   }
+}
+
+/* Картинка сборки в окне «изменить»: квадрат-превью (по клику — выбрать) и кнопки. */
+.icon-picker {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.icon-picker-preview {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  font-size: 22px;
+  color: var(--text-faint);
+  background-color: var(--bg);
+  background-position: center;
+  background-size: cover;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  transition: border-color 0.15s;
+}
+
+.icon-picker-preview:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.icon-picker-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.icon-picker-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .create-form {
@@ -1570,6 +1666,12 @@ select {
   background: var(--surface);
   border: 1px solid var(--accent);
   box-shadow: 0 0 32px var(--accent-soft);
+}
+
+/* Своя картинка на месте буквы: `background` выше сбросил бы её размер и положение. */
+.focus-mark.instance-icon {
+  background-position: center;
+  background-size: cover;
 }
 
 .focus-name {

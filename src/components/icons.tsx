@@ -183,13 +183,12 @@ export function VolumeIcon({ muted, ...props }: Props & { muted: boolean }) {
 
 // --- Разделы лаунчера и вкладки настроек ---
 
-/** Геймпад — «играть». */
-export function GamepadIcon(props: Props) {
+/** Кружок с треугольником «плей» — раздел «играть». */
+export function PlayCircleIcon(props: Props) {
   return (
     <Icon {...props}>
-      <path d="M7.5 6.5h9a4.5 4.5 0 0 1 4.5 4.5v1.5a4.5 4.5 0 0 1-8 2.8l-1-.8-1 .8a4.5 4.5 0 0 1-8-2.8V11a4.5 4.5 0 0 1 4.5-4.5z" />
-      <path d="M7.5 9.7v3.6M5.7 11.5h3.6" />
-      <path d="M15.6 10.4h.8M17.6 12.4h.8" strokeWidth="2" />
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M10.2 8.6v6.8l5.4-3.4z" fill="currentColor" stroke="none" />
     </Icon>
   );
 }

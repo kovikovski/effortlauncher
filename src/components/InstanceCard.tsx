@@ -1,7 +1,8 @@
-import { loaderFlag, type Instance } from "../api";
+import { loaderTag, type Instance } from "../api";
 import { useT } from "../i18n";
 import type { RunState } from "../runState";
 import { MoreIcon } from "./icons";
+import { InstanceIcon } from "./InstanceIcon";
 import { InstanceState } from "./InstanceState";
 import { MenuButton, type OpenMenu } from "./InstanceMenu";
 import { PlayButton } from "./PlayButton";
@@ -27,6 +28,12 @@ export function InstanceCard({
   onMenu,
 }: Props) {
   const t = useT();
+  // «$ 1.21.1 neoforge» — версия игры и ядро, без лишнего.
+  const command = (
+    <code className="card-command">
+      <span className="sign">$</span> {instance.mcVersion} {loaderTag(instance.loader)}
+    </code>
+  );
 
   return (
     // Клик по карточке выбирает её (и её лог). С клавиатуры выбор срабатывает,
@@ -54,13 +61,21 @@ export function InstanceCard({
           <MoreIcon size={16} />
         </MenuButton>
       </header>
-      <div className="card-body">
-        <code className="card-command">
-          <span className="sign">$</span> minecraft --version {instance.mcVersion}
-          {loaderFlag(instance.loader)}
-        </code>
-        <InstanceState state={state} />
-      </div>
+      {/* Своя картинка — квадратом слева от версии и состояния; без неё — как раньше. */}
+      {instance.icon ? (
+        <div className="card-body has-icon">
+          <InstanceIcon instance={instance} className="card-icon" />
+          <div className="card-text">
+            {command}
+            <InstanceState state={state} />
+          </div>
+        </div>
+      ) : (
+        <div className="card-body">
+          {command}
+          <InstanceState state={state} />
+        </div>
+      )}
       <PlayButton state={state} onPlay={onPlay} onStop={onStop} iconSize={14} />
     </article>
   );

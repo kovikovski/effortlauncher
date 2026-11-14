@@ -190,6 +190,21 @@ export interface Instance {
   createdAt: number;
   /** На каком ядре запускается игра. */
   loader: Loader;
+  /** Своя картинка сборки (имя файла); `null` — её нет. */
+  icon: string | null;
+}
+
+/** Ставит картинку сборки — уже квадратную и ужатую (instanceIcon.ts). */
+export function setInstanceIcon(id: string, bytes: Uint8Array): Promise<Instance> {
+  return invoke("set_instance_icon", { id, bytes: Array.from(bytes) });
+}
+
+export function clearInstanceIcon(id: string): Promise<Instance> {
+  return invoke("clear_instance_icon", { id });
+}
+
+export function getInstanceIcon(id: string): Promise<ArrayBuffer> {
+  return invoke("instance_icon", { id });
 }
 
 /** Ядро (загрузчик модов). */
@@ -219,7 +234,12 @@ export function loaderVersions(kind: ModLoaderKind, mcVersion: string): Promise<
   return invoke("loader_versions", { kind, mcVersion });
 }
 
-/** « --fabric 0.16.14» для «командной строки» на карточке; у ваниллы — пусто. */
+/** Ядро одним словом для строки «$ 1.21.1 neoforge» на карточке: у ваниллы — `vanilla`. */
+export function loaderTag(loader: Loader): string {
+  return loader.kind === "vanilla" ? "vanilla" : loaderName(loader.kind);
+}
+
+/** « --fabric 0.16.14» — версия ядра после версии игры; у ваниллы — пусто. */
 export function loaderFlag(loader: Loader): string {
   return loader.kind === "vanilla" ? "" : ` --${loaderName(loader.kind)} ${loader.version}`;
 }

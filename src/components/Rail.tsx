@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import type { RailStyle } from "../api";
 import { useT, type Key } from "../i18n";
-import { BoxIcon, GamepadIcon, GearIcon, PuzzleIcon, type IconComponent } from "./icons";
+import { BoxIcon, GearIcon, PlayCircleIcon, PuzzleIcon, type IconComponent } from "./icons";
 import { Logo } from "./Logo";
 
 /**
@@ -13,7 +13,7 @@ export type Page = (typeof PAGES)[number];
 
 /** Пункты под логотипом. Логотип — сам по себе пункт: он ведёт к аккаунту. */
 const ITEMS: [Page, Key, IconComponent][] = [
-  ["play", "nav.play", GamepadIcon],
+  ["play", "nav.play", PlayCircleIcon],
   ["settings", "nav.settings", GearIcon],
   ["mods", "nav.mods", PuzzleIcon],
   ["packs", "nav.packs", BoxIcon],

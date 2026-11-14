@@ -14,10 +14,15 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, Result};
+use crate::net::sha1_hex;
 use crate::paths::safe_name;
+use crate::settings::background::image_format;
 
 const INSTANCE_FILE: &str = "instance.json";
 const MAX_FIELD_LEN: usize = 64;
+/// Картинка сборки приходит уже ужатой (256×256) — больше ей быть незачем.
+const MAX_ICON_BYTES: usize = 2 * 1024 * 1024;
+const ICON_PREFIX: &str = "icon-";
 
 /// `camelCase` — чтобы в TypeScript поля назывались привычно: `mcVersion`, `createdAt`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +38,10 @@ pub struct Instance {
     /// значит, ванилла.
     #[serde(default)]
     pub loader: Loader,
+    /// Своя картинка сборки — имя файла в папке инстанса (`icon-<хеш>.<формат>`).
+    /// Нет — интерфейс показывает всё как без неё.
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
 /// Ядро (загрузчик модов), на котором запускается игра.
@@ -159,6 +168,7 @@ impl InstanceStore {
             mc_version: mc_version.to_string(),
             created_at: unix_now(),
             loader,
+            icon: None,
         };
         if let Err(err) = write_instance(&dir, &instance) {
             // Не оставляем после себя пустую папку без instance.json.
@@ -198,8 +208,10 @@ impl InstanceStore {
             mc_version: source.mc_version.clone(),
             created_at: unix_now(),
             loader: source.loader.clone(),
+            icon: source.icon.clone(),
         };
         let result = copy_dir(&self.game_dir(&source), &self.game_dir(&copy))
+            .and_then(|()| copy_icon(&self.dir(&source), &dir, copy.icon.as_deref()))
             .and_then(|()| write_instance(&dir, &copy));
         if let Err(err) = result {
             // Недокопированный инстанс хуже, чем никакого.
@@ -207,6 +219,48 @@ impl InstanceStore {
             return Err(err);
         }
         Ok(copy)
+    }
+
+    /// Ставит свою картинку сборки. Интерфейс уже обрезал её до квадрата и ужал, здесь —
+    /// проверка, что это картинка, и копия в папку инстанса. Прежняя картинка удаляется.
+    pub fn set_icon(&self, id: &str, bytes: &[u8]) -> Result<Instance> {
+        if bytes.len() > MAX_ICON_BYTES {
+            return Err(AppError::ImageTooLarge {
+                max_mb: (MAX_ICON_BYTES / (1024 * 1024)) as u32,
+            });
+        }
+        let format = image_format(bytes).ok_or(AppError::NotAnImage)?;
+        let mut instance = self.get(id)?;
+        let dir = self.dir(&instance);
+        let name = format!("{ICON_PREFIX}{}.{format}", &sha1_hex(bytes)[..12]);
+        crate::settings::write_atomically(&dir.join(&name), bytes)?;
+        let previous = instance.icon.replace(name.clone());
+        write_instance(&dir, &instance)?;
+        if let Some(previous) = previous.filter(|previous| *previous != name) {
+            remove_icon(&dir, &previous);
+        }
+        Ok(instance)
+    }
+
+    /// Убирает свою картинку — сборка снова выглядит как без неё.
+    pub fn clear_icon(&self, id: &str) -> Result<Instance> {
+        let mut instance = self.get(id)?;
+        let dir = self.dir(&instance);
+        if let Some(previous) = instance.icon.take() {
+            write_instance(&dir, &instance)?;
+            remove_icon(&dir, &previous);
+        }
+        Ok(instance)
+    }
+
+    /// Байты картинки сборки.
+    pub fn icon(&self, id: &str) -> Result<Vec<u8>> {
+        let instance = self.get(id)?;
+        let name = instance
+            .icon
+            .as_deref()
+            .ok_or_else(|| AppError::Invalid("у сборки нет своей картинки".to_string()))?;
+        Ok(fs::read(self.dir(&instance).join(checked_icon(name)?))?)
     }
 
     /// Занимает свободную папку под новый инстанс: `мир`, `мир-2`, `мир-3`…
@@ -253,6 +307,38 @@ fn copy_dir(from: &Path, to: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Картинка копии — та же, что у оригинала.
+fn copy_icon(from: &Path, to: &Path, icon: Option<&str>) -> Result<()> {
+    if let Some(name) = icon {
+        let name = checked_icon(name)?;
+        fs::copy(from.join(name), to.join(name))?;
+    }
+    Ok(())
+}
+
+/// Удаляет прежнюю картинку. Не вышло — не беда: лишний файл в папке сборки.
+fn remove_icon(dir: &Path, name: &str) {
+    let Ok(name) = checked_icon(name) else { return };
+    match fs::remove_file(dir.join(name)) {
+        Ok(()) => {}
+        Err(err) if err.kind() == ErrorKind::NotFound => {}
+        Err(err) => eprintln!("не удалось удалить старую картинку сборки {name}: {err}"),
+    }
+}
+
+/// Имя картинки из instance.json — только наше и только внутри папки инстанса: файл
+/// правят руками, и `../` в нём не должен увести за её пределы.
+fn checked_icon(name: &str) -> Result<&str> {
+    let name = safe_name(name)?;
+    if name.starts_with(ICON_PREFIX) {
+        Ok(name)
+    } else {
+        Err(AppError::Invalid(format!(
+            "это не картинка сборки: {name:?}"
+        )))
+    }
 }
 
 fn read_instance(dir: &Path) -> Result<Instance> {
@@ -559,9 +645,72 @@ mod tests {
         )
         .unwrap();
         assert_eq!(old.loader, Loader::Vanilla);
+        assert_eq!(old.icon, None, "без картинки — как раньше");
         assert_eq!(
             serde_json::to_value(&fabric).unwrap(),
             serde_json::json!({"kind": "fabric", "version": "0.16.14"})
         );
+    }
+
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR-1";
+    const OTHER_PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR-2";
+
+    #[test]
+    fn icon_is_stored_replaced_copied_and_cleared() {
+        let (_tmp, store) = store();
+        let created = store.create("Сборка", "1.21.1", Loader::Vanilla).unwrap();
+        let dir = store.dir(&created);
+
+        let with_icon = store.set_icon(&created.id, PNG).unwrap();
+        let first = with_icon.icon.clone().unwrap();
+        assert!(
+            first.starts_with("icon-") && first.ends_with(".png"),
+            "{first}"
+        );
+        assert_eq!(
+            store.get(&created.id).unwrap().icon.as_deref(),
+            Some(&*first)
+        );
+        assert_eq!(store.icon(&created.id).unwrap(), PNG);
+
+        // Новая картинка заменяет старую, старый файл удаляется.
+        let second = store
+            .set_icon(&created.id, OTHER_PNG)
+            .unwrap()
+            .icon
+            .unwrap();
+        assert_ne!(first, second);
+        assert!(!dir.join(&first).exists());
+        assert_eq!(store.icon(&created.id).unwrap(), OTHER_PNG);
+
+        // Правка названия картинку не теряет, копия забирает её с собой.
+        let renamed = store
+            .update(&created.id, "Сборка!", "1.21.1", Loader::Vanilla)
+            .unwrap();
+        assert_eq!(renamed.icon.as_deref(), Some(&*second));
+        let copy = store.duplicate(&created.id, "Копия").unwrap();
+        assert_eq!(store.icon(&copy.id).unwrap(), OTHER_PNG);
+
+        let cleared = store.clear_icon(&created.id).unwrap();
+        assert_eq!(cleared.icon, None);
+        assert!(!dir.join(&second).exists());
+        assert!(store.icon(&created.id).is_err());
+        assert_eq!(store.icon(&copy.id).unwrap(), OTHER_PNG, "у копии — своя");
+    }
+
+    #[test]
+    fn icon_must_be_a_picture_inside_the_instance() {
+        let (_tmp, store) = store();
+        let created = store.create("Сборка", "1.21.1", Loader::Vanilla).unwrap();
+        assert!(matches!(
+            store.set_icon(&created.id, b"MZ not a picture"),
+            Err(AppError::NotAnImage)
+        ));
+
+        // instance.json правят руками: путь наружу из папки инстанса не читается.
+        let mut hacked = store.get(&created.id).unwrap();
+        hacked.icon = Some("../../secret.png".to_string());
+        write_instance(&store.dir(&hacked), &hacked).unwrap();
+        assert!(store.icon(&created.id).is_err());
     }
 }

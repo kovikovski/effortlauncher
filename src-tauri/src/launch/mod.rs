@@ -597,6 +597,7 @@ mod tests {
             mc_version: "1.21.4".to_string(),
             created_at: 0,
             loader: crate::instances::Loader::Vanilla,
+            icon: None,
         }
     }
 

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { loaderFlag, loaderSuffix, type Instance, type Status } from "../api";
+import { loaderSuffix, loaderTag, type Instance, type Status } from "../api";
 import { useT } from "../i18n";
 import { isBusy, runState } from "../runState";
 import { MoreIcon, PlusIcon } from "./icons";
+import { InstanceIcon } from "./InstanceIcon";
 import { MenuButton } from "./InstanceMenu";
 import { InstanceState } from "./InstanceState";
 import { LogDrawer } from "./LogDrawer";
@@ -88,15 +89,19 @@ export function FocusLayout({
               onMenu(selected.id, event.clientX, event.clientY);
             }}
           >
-            <div className="focus-mark" aria-hidden="true">
-              {initial(selected.name)}
-            </div>
+            {/* Своя картинка — на месте большой буквы. */}
+            {selected.icon ? (
+              <InstanceIcon instance={selected} className="focus-mark" />
+            ) : (
+              <div className="focus-mark" aria-hidden="true">
+                {initial(selected.name)}
+              </div>
+            )}
             <h2 className="focus-name" title={selected.name}>
               {selected.name}
             </h2>
             <code className="focus-command">
-              <span className="sign">$</span> minecraft --version {selected.mcVersion}
-              {loaderFlag(selected.loader)}
+              <span className="sign">$</span> {selected.mcVersion} {loaderTag(selected.loader)}
             </code>
             <InstanceState state={state} />
             <div className="focus-actions">

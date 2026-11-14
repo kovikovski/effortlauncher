@@ -475,9 +475,15 @@ function App() {
         {creating && <CreateDialog onClose={() => setCreating(false)} onSubmit={handleCreate} />}
         {editing && (
           <CreateDialog
-            instance={editing}
+            // Свежая версия из списка: картинка меняется, пока окно открыто.
+            instance={instances.find((item) => item.id === editing.id) ?? editing}
             onClose={() => setEditing(null)}
             onSubmit={(name, mcVersion, loader) => handleEdit(editing.id, name, mcVersion, loader)}
+            onIconChange={(updated) =>
+              setInstances((current) =>
+                current.map((item) => (item.id === updated.id ? updated : item)),
+              )
+            }
           />
         )}
         {deleting && (

@@ -3,6 +3,7 @@ import { loaderSuffix, type Instance, type Status } from "../api";
 import { useT } from "../i18n";
 import { isBusy, runState } from "../runState";
 import { MoreIcon, PlusIcon } from "./icons";
+import { InstanceIcon } from "./InstanceIcon";
 import { MenuButton } from "./InstanceMenu";
 import { InstanceState } from "./InstanceState";
 import { LogDrawer } from "./LogDrawer";
@@ -90,6 +91,7 @@ export function CompactLayout({
                     {isSelected ? "›" : ""}
                   </span>
                   <span className="compact-name" title={instance.name}>
+                    <InstanceIcon instance={instance} className="compact-icon" />
                     {instance.name}
                   </span>
                   <code className="compact-version">
