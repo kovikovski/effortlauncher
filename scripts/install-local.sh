@@ -23,6 +23,13 @@ fi
 # Своя папка сборки: у `tauri dev` другой набор возможностей Tauri, и в общей папке
 # две сборки по очереди пересобирали бы всё заново.
 export CARGO_TARGET_DIR="$PWD/src-tauri/target/local"
+# Ключ CurseForge API — из файла вне репозитория (секрет, в git его нет). Нет файла —
+# лаунчер соберётся без CurseForge, только с Modrinth.
+CURSEFORGE_KEY_FILE="$HOME/.config/effortlauncher/curseforge.key"
+if [ -r "$CURSEFORGE_KEY_FILE" ]; then
+  EFFORTLAUNCHER_CURSEFORGE_KEY=$(cat "$CURSEFORGE_KEY_FILE")
+  export EFFORTLAUNCHER_CURSEFORGE_KEY
+fi
 # Без отладочных символов: с ними программа весит ~300 МБ, без — в разы меньше,
 # а отлаживать установленную «для себя» версию незачем — для этого есть `tauri dev`.
 export CARGO_PROFILE_DEV_DEBUG=false
@@ -77,3 +84,10 @@ EOF
 echo
 echo "Готово: effortlauncher в меню приложений и командой «effortlauncher» в терминале."
 echo "Ник для игры без входа: $NICK. Удалить: sh scripts/uninstall-local.sh"
+
+# Открытый лаунчер работает со старой копией в памяти — новая версия будет только после
+# перезапуска.
+if pgrep -f "^$APP/effortlauncher" > /dev/null 2>&1; then
+  echo
+  echo "Лаунчер сейчас открыт со старой версией — закрой его и открой заново."
+fi

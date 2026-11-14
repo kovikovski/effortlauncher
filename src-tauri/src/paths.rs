@@ -31,6 +31,11 @@ impl Dirs {
         Self { root: root.into() }
     }
 
+    /// Папка данных лаунчера целиком (для `{ROOT}` в установщиках ядер).
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub fn instances(&self) -> PathBuf {
         self.root.join("instances")
     }
@@ -52,13 +57,14 @@ impl Dirs {
         Ok(self.meta().join("versions").join(format!("{version}.json")))
     }
 
+    /// Скачанные версии игры: по папке на версию.
+    pub fn versions(&self) -> PathBuf {
+        self.root.join("versions")
+    }
+
     pub fn client_jar(&self, version: &str) -> Result<PathBuf> {
         let version = safe_name(version)?;
-        Ok(self
-            .root
-            .join("versions")
-            .join(version)
-            .join(format!("{version}.jar")))
+        Ok(self.versions().join(version).join(format!("{version}.jar")))
     }
 
     pub fn libraries(&self) -> PathBuf {

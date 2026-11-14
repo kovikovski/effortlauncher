@@ -3,29 +3,53 @@ import {
   asAppError,
   clearBackground,
   createInstance,
+  deleteInstance,
+  duplicateInstance,
   getSettings,
   launchInstance,
   listInstances,
+  stopInstance,
   onLaunchLog,
   onLaunchStatus,
+  onLaunchCrash,
+  openInstanceFolder,
   saveSettings,
   setBackground,
+  updateInstance,
   type AppError,
   type Instance,
+  type Loader,
   type Settings,
   type Status,
+  type CrashReport,
 } from "./api";
-import { DEFAULT_APPEARANCE, applyAppearance, applyScale, useBackgroundUrl } from "./appearance";
+import {
+  DEFAULT_APPEARANCE,
+  SPEED,
+  applyAppearance,
+  applyScale,
+  useBackdrop,
+  useBackgroundUrl,
+} from "./appearance";
+import { AccountPage } from "./components/AccountPage";
 import { CardsLayout } from "./components/CardsLayout";
-import { CreateDialog } from "./components/CreateDialog";
-import { CloseIcon } from "./components/icons";
+import { CompactLayout } from "./components/CompactLayout";
+import { ConfirmDialog, CreateDialog } from "./components/CreateDialog";
+import { CrashContext, CrashDialog } from "./components/CrashDialog";
+import { BoxIcon, CloseIcon } from "./components/icons";
+import { InstanceMenu, type InstanceAction, type MenuAnchor } from "./components/InstanceMenu";
+import { FocusLayout } from "./components/FocusLayout";
 import { ListLayout } from "./components/ListLayout";
+import { ModsPage } from "./components/ModsPage";
 import { Player } from "./components/Player";
 import { shouldLog, type LogEntry } from "./components/LogPanel";
+import { PageStack, SWIPE_MS } from "./components/PageStack";
 import { Rail, type Page } from "./components/Rail";
-import { SettingsPage } from "./components/SettingsPage";
+import { SettingsPage, type SettingsTab } from "./components/SettingsPage";
+import { SoonPage } from "./components/SoonPage";
 import { Splash } from "./components/Splash";
 import { I18nContext, describeError, resolveLanguage, translator } from "./i18n";
+import { isBusy, runState } from "./runState";
 import "./App.css";
 
 // Игра умеет писать в лог тысячами строк; держим в памяти только хвост.
@@ -39,6 +63,8 @@ const DEFAULT_SETTINGS: Settings = {
   layout: "cards",
   startupAnimation: true,
   appearance: DEFAULT_APPEARANCE,
+  java: { memoryMb: 2048, path: null, jvmArgs: "" },
+  tidyGameFolder: true,
 };
 
 /** Ползунок шлёт десятки изменений в секунду — на диск пишем, когда его отпустили. */
@@ -61,20 +87,36 @@ function App() {
   /** Что уже загрузилось при старте (успешно или нет) — для заставки. */
   const [loaded, setLoaded] = useState({ settings: false, instances: false });
   const [splashDone, setSplashDone] = useState(false);
-  const [page, setPage] = useState<Page>("instances");
+  /** Номер «перезапуска» после крупной смены настроек: идёт ускоренная заставка. */
+  const [relaunch, setRelaunch] = useState(0);
+  const [page, setPage] = useState<Page>("play");
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
   const [creating, setCreating] = useState(false);
+  const [menu, setMenu] = useState<MenuAnchor | null>(null);
+  /** Инстанс, который сейчас меняют или собираются удалить (открыто окно). */
+  const [editing, setEditing] = useState<Instance | null>(null);
+  const [deleting, setDeleting] = useState<Instance | null>(null);
   const [instances, setInstances] = useState<Instance[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [log, setLog] = useState<LogEntry[]>([]);
   /** Последний статус запуска каждого инстанса — из него видно, готовится он, играет или упал. */
   const [statuses, setStatuses] = useState<Record<string, Status>>({});
   const [error, setError] = useState<AppError | null>(null);
+  /** Разбор последнего падения каждой сборки; открытое окно разбора — чьё. */
+  const [crashes, setCrashes] = useState<Record<string, CrashReport>>({});
+  const [crashShown, setCrashShown] = useState<string | null>(null);
   const nextSeq = useRef(0);
 
   const language = resolveLanguage(settings.language);
   const t = useMemo(() => translator(language), [language]);
   const { appearance } = settings;
   const backgroundUrl = useBackgroundUrl(appearance.background);
+  const backdrop = useBackdrop(
+    backgroundUrl,
+    appearance.backgroundBlur,
+    appearance.backgroundDim,
+    appearance.background?.toLowerCase().endsWith(".gif") ?? false,
+  );
   const selected = instances.find((instance) => instance.id === selectedId) ?? null;
   const selectedLog = useMemo(
     () => log.filter((entry) => entry.instanceId === selectedId),
@@ -114,6 +156,20 @@ function App() {
     (!loaded.settings ||
       (settings.startupAnimation && appearance.animations && !REDUCED_MOTION));
   const finishSplash = useCallback(() => setSplashDone(true), []);
+  const finishRelaunch = useCallback(() => setRelaunch(0), []);
+
+  /**
+   * Крупная смена настроек (подтверждённая в окне «точно?»): лаунчер «перезапускается» —
+   * ускоренная заставка закрывает окно, а под ней интерфейс уже меняется. Без анимаций
+   * (выключены в лаунчере, заставке или в системе) — просто меняется.
+   */
+  function relaunchWith(apply: () => void) {
+    const current = latestSettings.current;
+    if (current.startupAnimation && current.appearance.animations && !REDUCED_MOTION) {
+      setRelaunch((count) => count + 1);
+    }
+    apply();
+  }
   const ready = loaded.settings && loaded.instances;
   const bootLines = [
     loaded.settings && t("boot.settings"),
@@ -158,6 +214,11 @@ function App() {
         }
       }),
       onLaunchLog((line) => push({ seq: nextSeq.current++, source: "output", ...line })),
+      // Игра упала — разбор приходит раньше статуса «упала»: окно открывается сразу.
+      onLaunchCrash(({ instanceId, report }) => {
+        setCrashes((current) => ({ ...current, [instanceId]: report }));
+        setCrashShown(instanceId);
+      }),
     ])
       .then((stops) => {
         if (cancelled) stops.forEach((stop) => stop());
@@ -210,9 +271,9 @@ function App() {
     }
   }
 
-  async function handleCreate(name: string, mcVersion: string): Promise<boolean> {
+  async function handleCreate(name: string, mcVersion: string, loader: Loader): Promise<boolean> {
     try {
-      const created = await createInstance(name, mcVersion);
+      const created = await createInstance(name, mcVersion, loader);
       setInstances((current) => [...current, created]);
       setSelectedId(created.id);
       setError(null);
@@ -223,8 +284,88 @@ function App() {
     }
   }
 
+  async function handleEdit(
+    id: string,
+    name: string,
+    mcVersion: string,
+    loader: Loader,
+  ): Promise<boolean> {
+    try {
+      const updated = await updateInstance(id, name, mcVersion, loader);
+      setInstances((current) => current.map((instance) => (instance.id === id ? updated : instance)));
+      setError(null);
+      return true;
+    } catch (err) {
+      setError(asAppError(err));
+      return false;
+    }
+  }
+
+  async function handleDuplicate(instance: Instance) {
+    // Название копии укладываем в 64 символа: длиннее бэкенд не примет.
+    const suffix = t("instances.copyName", { name: "" });
+    const name = t("instances.copyName", { name: instance.name.slice(0, 64 - suffix.length) });
+    try {
+      const copy = await duplicateInstance(instance.id, name);
+      // Копия встаёт сразу за оригиналом — так её видно рядом.
+      setInstances((current) => {
+        const at = current.findIndex((item) => item.id === instance.id);
+        return [...current.slice(0, at + 1), copy, ...current.slice(at + 1)];
+      });
+      setSelectedId(copy.id);
+      setError(null);
+    } catch (err) {
+      setError(asAppError(err));
+    }
+  }
+
+  async function handleDelete(instance: Instance) {
+    try {
+      await deleteInstance(instance.id);
+      const at = instances.findIndex((item) => item.id === instance.id);
+      const rest = instances.filter((item) => item.id !== instance.id);
+      setInstances((current) => current.filter((item) => item.id !== instance.id));
+      // Выбор переходит на соседа, а не пропадает.
+      setSelectedId((selected) =>
+        selected === instance.id ? (rest[Math.min(at, rest.length - 1)]?.id ?? null) : selected,
+      );
+      setStatuses(({ [instance.id]: _deleted, ...rest }) => rest);
+      setLog((current) => current.filter((entry) => entry.instanceId !== instance.id));
+      setError(null);
+    } catch (err) {
+      setError(asAppError(err));
+    }
+  }
+
+  function handleAction(id: string, action: InstanceAction) {
+    const instance = instances.find((item) => item.id === id);
+    if (!instance) return;
+    if (action === "edit") setEditing(instance);
+    else if (action === "delete") setDeleting(instance);
+    else if (action === "duplicate") void handleDuplicate(instance);
+    else openInstanceFolder(id).catch((err) => setError(asAppError(err)));
+  }
+
+  function openMenu(id: string, x: number, y: number, toggle = false) {
+    setMenu((current) => (toggle && current?.id === id ? null : { id, x, y }));
+  }
+
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const showError = useCallback((err: AppError) => setError(err), []);
+
+  /** Для «почему?» у состояния упавшей сборки. */
+  const crashContext = useMemo(
+    () => ({
+      has: (id: string) => id in crashes,
+      open: (id: string) => setCrashShown(id),
+    }),
+    [crashes],
+  );
+
   async function handlePlay(id: string) {
     setSelectedId(id);
+    // Новый запуск — старый разбор падения больше не про него.
+    setCrashes(({ [id]: _old, ...rest }) => rest);
     try {
       await launchInstance(id);
       setError(null);
@@ -235,6 +376,70 @@ function App() {
     }
   }
 
+  function renderPage(shown: Page) {
+    switch (shown) {
+      case "account":
+        return <AccountPage icons={appearance.icons} />;
+      case "mods":
+        return (
+          <ModsPage
+            instances={instances}
+            selectedId={selectedId}
+            busyIds={instances
+              .filter((item) => isBusy(runState(statuses[item.id])))
+              .map((item) => item.id)}
+            onError={showError}
+          />
+        );
+      case "packs":
+        return (
+          <SoonPage
+            title="packs.title"
+            command="effort packs"
+            text="packs.text"
+            icon={appearance.icons ? BoxIcon : undefined}
+          />
+        );
+      case "settings":
+        return (
+          <SettingsPage
+            settings={settings}
+            onChange={handleSettings}
+            tab={settingsTab}
+            onTab={setSettingsTab}
+            backgroundUrl={backgroundUrl}
+            onPickBackground={(file) => changeBackground(() => setBackground(file))}
+            onClearBackground={() => changeBackground(clearBackground)}
+            onRelaunch={relaunchWith}
+            onResetAppearance={() =>
+              // Картинку фона не трогаем: для неё есть своя кнопка «убрать».
+              handleSettings((current) => ({
+                ...current,
+                appearance: { ...DEFAULT_APPEARANCE, background: current.appearance.background },
+              }))
+            }
+            instancesKey={instances.map((item) => `${item.id}:${item.mcVersion}`).join()}
+            onError={showError}
+          />
+        );
+      case "play":
+        switch (settings.layout) {
+          case "list":
+            return <ListLayout {...layoutProps} />;
+          case "compact":
+            return <CompactLayout {...layoutProps} />;
+          case "focus":
+            return <FocusLayout {...layoutProps} />;
+          case "cards":
+            return <CardsLayout {...layoutProps} />;
+        }
+    }
+  }
+
+  function handleStop(id: string) {
+    stopInstance(id).catch((err) => setError(asAppError(err)));
+  }
+
   const layoutProps = {
     instances,
     statuses,
@@ -242,31 +447,38 @@ function App() {
     log: selectedLog,
     onSelect: setSelectedId,
     onPlay: handlePlay,
+    onStop: handleStop,
     onNew: () => setCreating(true),
+    onMenu: openMenu,
   };
 
   return (
     <I18nContext.Provider value={t}>
-      {backgroundUrl && (
-        // Картинка и затемнение — отдельными слоями под интерфейсом. Размытой картинке
-        // нужен небольшой запас по краям, иначе края становятся полупрозрачными.
+      <CrashContext.Provider value={crashContext}>
+      {backdrop && (
+        // Картинка под интерфейсом — обычно уже затемнённая и размытая (useBackdrop).
+        // Пока она готовится (и у живого GIF) затемнение — отдельным слоем.
         <>
-          <div
-            className="backdrop"
-            style={{
-              backgroundImage: `url(${backgroundUrl})`,
-              filter: appearance.backgroundBlur ? `blur(${appearance.backgroundBlur}px)` : undefined,
-              transform: appearance.backgroundBlur ? "scale(1.06)" : undefined,
-            }}
-          />
-          <div className="backdrop-dim" style={{ opacity: appearance.backgroundDim / 100 }} />
+          <div className="backdrop" style={{ backgroundImage: `url(${backdrop.url})` }} />
+          {!backdrop.dimmed && (
+            <div className="backdrop-dim" style={{ opacity: appearance.backgroundDim / 100 }} />
+          )}
         </>
       )}
 
       <div className={backgroundUrl ? "app has-backdrop" : "app"}>
-        <Rail page={page} onNavigate={setPage} />
+        <Rail page={page} variant={appearance.railStyle} onNavigate={setPage} />
 
         <main className="main">
+          {/* Островок — у самого края окна, поэтому раньше ошибок. */}
+          {appearance.showPlayer && appearance.playerPlace === "top" && (
+            <Player
+              place="top"
+              visualizer={appearance.visualizer}
+              autoHide={appearance.playerAutoHide}
+            />
+          )}
+
           {error && (
             <div className="toast" role="alert">
               <span className="toast-sign" aria-hidden="true">
@@ -285,37 +497,76 @@ function App() {
             </div>
           )}
 
-          {appearance.player === "top" && <Player place="top" />}
 
-          {page === "settings" ? (
-            <SettingsPage
-              settings={settings}
-              onChange={handleSettings}
-              backgroundUrl={backgroundUrl}
-              onPickBackground={(file) => changeBackground(() => setBackground(file))}
-              onClearBackground={() => changeBackground(clearBackground)}
-              onResetAppearance={() =>
-                // Картинку фона не трогаем: для неё есть своя кнопка «убрать».
-                handleSettings((current) => ({
-                  ...current,
-                  appearance: { ...DEFAULT_APPEARANCE, background: current.appearance.background },
-                }))
-              }
+          <PageStack
+            page={page}
+            animate={appearance.animations && !REDUCED_MOTION}
+            duration={SWIPE_MS * SPEED[appearance.animationSpeed]}
+            render={renderPage}
+          />
+
+          {appearance.showPlayer && appearance.playerPlace === "bottom" && (
+            <Player
+              place="bottom"
+              visualizer={appearance.visualizer}
+              autoHide={appearance.playerAutoHide}
             />
-          ) : settings.layout === "list" ? (
-            <ListLayout {...layoutProps} />
-          ) : (
-            <CardsLayout {...layoutProps} />
           )}
-
-          {appearance.player === "bottom" && <Player place="bottom" />}
         </main>
 
-        {appearance.player === "right" && <Player place="right" />}
 
-        {creating && <CreateDialog onClose={() => setCreating(false)} onCreate={handleCreate} />}
+        {creating && <CreateDialog onClose={() => setCreating(false)} onSubmit={handleCreate} />}
+        {editing && (
+          <CreateDialog
+            // Свежая версия из списка: картинка меняется, пока окно открыто.
+            instance={instances.find((item) => item.id === editing.id) ?? editing}
+            onClose={() => setEditing(null)}
+            onSubmit={(name, mcVersion, loader) => handleEdit(editing.id, name, mcVersion, loader)}
+            onIconChange={(updated) =>
+              setInstances((current) =>
+                current.map((item) => (item.id === updated.id ? updated : item)),
+              )
+            }
+          />
+        )}
+        {deleting && (
+          <ConfirmDialog
+            title={t("instances.deleteTitle")}
+            text={t("instances.deleteText", { name: deleting.name })}
+            confirmLabel={t("instances.deleteConfirm")}
+            onConfirm={() => handleDelete(deleting)}
+            onClose={() => setDeleting(null)}
+          />
+        )}
+        {menu && (
+          <InstanceMenu
+            anchor={menu}
+            busy={isBusy(runState(statuses[menu.id]))}
+            onAction={(action) => handleAction(menu.id, action)}
+            onClose={closeMenu}
+          />
+        )}
+        {crashShown && crashes[crashShown] && instances.some((item) => item.id === crashShown) && (
+          <CrashDialog
+            instance={instances.find((item) => item.id === crashShown)!}
+            report={crashes[crashShown]}
+            onOpenFolder={() =>
+              openInstanceFolder(crashShown).catch((err) => setError(asAppError(err)))
+            }
+            onOpenJava={() => {
+              setCrashShown(null);
+              setSettingsTab("java");
+              setPage("settings");
+            }}
+            onClose={() => setCrashShown(null)}
+          />
+        )}
         {showSplash && <Splash ready={ready} lines={bootLines} onDone={finishSplash} />}
+        {relaunch > 0 && !showSplash && (
+          <Splash key={relaunch} fast ready lines={bootLines} onDone={finishRelaunch} />
+        )}
       </div>
+      </CrashContext.Provider>
     </I18nContext.Provider>
   );
 }

@@ -119,6 +119,9 @@ pub struct Library {
     pub extract: Option<Extract>,
     /// База Maven-репозитория, если у библиотеки нет блока `downloads`.
     pub url: Option<String>,
+    /// SHA-1 и размер файла — так их пишут ядра (Fabric), у которых нет блока `downloads`.
+    pub sha1: Option<String>,
+    pub size: Option<u64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

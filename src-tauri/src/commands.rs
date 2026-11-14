@@ -7,17 +7,24 @@
 
 use std::sync::Arc;
 
-use tauri::ipc::{InvokeBody, Request, Response};
+use tauri::ipc::{Channel, InvokeBody, Request, Response};
 use tauri::{AppHandle, Emitter, State};
 
 use crate::auth;
+use crate::desktop;
 use crate::error::{AppError, Result};
-use crate::instances::{Instance, InstanceStore};
+use crate::instances::{Instance, InstanceStore, Loader, tidy};
+use crate::java;
 use crate::launch::{self, Event, Running};
-use crate::media::{self, Control, NowPlaying};
+use crate::media::visualizer::Visualizer;
+use crate::media::{self, Control, NowPlaying, Volume};
+use crate::mods::{self, InstalledMod};
 use crate::net;
 use crate::paths::Dirs;
 use crate::settings::{Settings, SettingsStore, background};
+use crate::system;
+use crate::versions::installed::{self, InstalledVersion};
+use crate::versions::loader::{LoaderKind, LoaderVersion};
 use crate::versions::{self, VersionManifest};
 
 #[tauri::command]
@@ -97,9 +104,107 @@ pub async fn media_art() -> Result<Response> {
     Ok(Response::new(art.unwrap_or_default()))
 }
 
+/// Громкость системы; `null` — менять её на этой системе нечем.
+#[tauri::command]
+pub async fn get_volume() -> Result<Option<Volume>> {
+    media::volume().await
+}
+
+#[tauri::command]
+pub async fn set_volume(level: f32) -> Result<()> {
+    media::set_volume(level).await
+}
+
+#[tauri::command]
+pub async fn set_muted(muted: bool) -> Result<()> {
+    media::set_muted(muted).await
+}
+
+/// Включает визуализатор: 60 раз в секунду в `on_frame` приходят уровни `bars` полосок на
+/// канал (0–100, сначала левый канал). Возвращает номер запуска для `stop_visualizer`.
+#[tauri::command]
+pub async fn start_visualizer(
+    visualizer: State<'_, Visualizer>,
+    bars: usize,
+    on_frame: Channel<Vec<u8>>,
+) -> Result<u64> {
+    let visualizer = visualizer.inner().clone();
+    // Ждём, пока звук системы откроется, — не в потоке окна.
+    tauri::async_runtime::spawn_blocking(move || {
+        // Окно закрыли или перезагрузили — отправка не пройдёт, и визуализатор остановится сам.
+        visualizer.start(bars, move |levels| on_frame.send(levels.to_vec()).is_ok())
+    })
+    .await
+    .map_err(|err| AppError::Media(err.to_string()))?
+}
+
+#[tauri::command]
+pub fn stop_visualizer(visualizer: State<'_, Visualizer>, session: u64) {
+    visualizer.stop(session);
+}
+
+/// Вся оперативная память компьютера, МБ — для ползунка памяти в настройках Java.
+#[tauri::command]
+pub fn system_memory() -> Option<u64> {
+    system::total_memory_mb()
+}
+
+/// Проверяет свою Java из настроек: строка версии или ошибка «это не Java».
+#[tauri::command]
+pub async fn check_java(path: String) -> Result<String> {
+    java::probe(std::path::Path::new(path.trim())).await
+}
+
+/// Кто вошёл и как можно войти — для страницы «аккаунт».
+#[tauri::command]
+pub async fn account_state() -> Result<auth::AccountState> {
+    auth::state().await
+}
+
+/// Вход через Ely.by — только в отладочной сборке (в релизе — ошибка «не поддерживается»).
+/// `code` — код двухфакторной защиты, если сервер его попросил.
+#[tauri::command]
+pub async fn ely_login(
+    login: String,
+    password: String,
+    code: Option<String>,
+) -> Result<auth::Profile> {
+    auth::ely_login(&login, &password, code.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn ely_logout() -> Result<()> {
+    auth::ely_logout().await
+}
+
+/// Открывает регистрацию Ely.by в браузере: аккаунты заводятся только на их сайте.
+/// Адрес — из бэкенда, а не от интерфейса: окно не может открыть что попало.
+#[tauri::command]
+pub fn open_ely_registration() -> Result<()> {
+    tauri_plugin_opener::open_url(auth::ely_register_url()?, None::<&str>)
+        .map_err(|err| AppError::Unsupported(err.to_string()))
+}
+
+/// Останавливает игру инстанса: просит её закрыться (мир сохранится), а если не
+/// закрылась — завершает процесс. Не запущен — ничего не делает.
+#[tauri::command]
+pub fn stop_instance(running: State<'_, Running>, id: String) {
+    running.stop(&id);
+}
+
 #[tauri::command]
 pub fn list_instances(store: State<'_, InstanceStore>) -> Result<Vec<Instance>> {
     store.list()
+}
+
+/// Версии ядра (Fabric…) для версии игры, от новых к старым. Пусто — ядро её не поддерживает.
+#[tauri::command]
+pub async fn loader_versions(
+    dirs: State<'_, Dirs>,
+    kind: LoaderKind,
+    mc_version: String,
+) -> Result<Vec<LoaderVersion>> {
+    versions::loader::versions(&net::http_client()?, &dirs, kind, &mc_version).await
 }
 
 /// Все версии игры от Mojang. Без интернета — последняя скачанная копия списка.
@@ -113,8 +218,9 @@ pub fn create_instance(
     store: State<'_, InstanceStore>,
     name: String,
     mc_version: String,
+    loader: Loader,
 ) -> Result<Instance> {
-    store.create(&name, &mc_version)
+    store.create(&name, &mc_version, loader)
 }
 
 /// `async`: подготовка к первому запуску — это скачивание сотен мегабайт, окно в это время
@@ -125,23 +231,231 @@ pub async fn launch_instance(
     store: State<'_, InstanceStore>,
     dirs: State<'_, Dirs>,
     running: State<'_, Running>,
+    settings: State<'_, SettingsStore>,
     id: String,
 ) -> Result<()> {
     let instance = store.get(&id)?;
     let request = launch::Request {
         game_dir: store.game_dir(&instance),
         natives_dir: store.natives_dir(&instance),
-        account: auth::current_account()?,
+        account: auth::current_account().await?,
+        java: settings.get().java,
+        tidy_game_folder: settings.get().tidy_game_folder,
         instance,
     };
     let events: launch::EventSink = Arc::new(move |event| {
         let sent = match event {
             Event::Status(status) => app.emit(launch::STATUS_EVENT, status),
             Event::Output(line) => app.emit(launch::LOG_EVENT, line),
+            Event::Crash(crash) => app.emit(launch::CRASH_EVENT, crash),
         };
         if let Err(err) = sent {
             eprintln!("не удалось отправить событие запуска в окно: {err}");
         }
     });
     launch::launch(&dirs, request, &running, events).await
+}
+
+/// Новое название и версия. Пока инстанс запущен — нельзя: игра держит его файлы.
+#[tauri::command]
+pub fn update_instance(
+    store: State<'_, InstanceStore>,
+    running: State<'_, Running>,
+    id: String,
+    name: String,
+    mc_version: String,
+    loader: Loader,
+) -> Result<Instance> {
+    let _busy = running.claim(&store.get(&id)?)?;
+    store.update(&id, &name, &mc_version, loader)
+}
+
+/// Своя картинка сборки. Интерфейс заранее обрезает её до квадрата и ужимает до 256×256,
+/// поэтому байты идут обычным списком в JSON — их немного.
+#[tauri::command]
+pub async fn set_instance_icon(
+    store: State<'_, InstanceStore>,
+    id: String,
+    bytes: Vec<u8>,
+) -> Result<Instance> {
+    store.set_icon(&id, &bytes)
+}
+
+#[tauri::command]
+pub async fn clear_instance_icon(store: State<'_, InstanceStore>, id: String) -> Result<Instance> {
+    store.clear_icon(&id)
+}
+
+/// Байты картинки сборки — в JS приходят как `ArrayBuffer`.
+#[tauri::command]
+pub async fn instance_icon(store: State<'_, InstanceStore>, id: String) -> Result<Response> {
+    Ok(Response::new(store.icon(&id)?))
+}
+
+// --- Моды (Modrinth) ---
+
+/// Ядро сборки так, как его зовёт Modrinth. В ванильную сборку моды не ставятся.
+fn modrinth_loader(loader: &Loader) -> Result<&'static str> {
+    match loader {
+        Loader::Fabric { .. } => Ok("fabric"),
+        Loader::NeoForge { .. } => Ok("neoforge"),
+        Loader::Forge { .. } => Ok("forge"),
+        Loader::Vanilla => Err(AppError::Invalid(
+            "в ванильную сборку моды не ставятся — выбери сборку с ядром".to_string(),
+        )),
+    }
+}
+
+/// Какие источники модов доступны: CurseForge — только если лаунчер собран с ключом.
+#[derive(serde::Serialize)]
+pub struct ModSources {
+    curseforge: bool,
+}
+
+#[tauri::command]
+pub fn mod_sources() -> ModSources {
+    ModSources {
+        curseforge: mods::curseforge::key().is_some(),
+    }
+}
+
+/// Жанры модов источника — для плашек на странице «моды».
+#[tauri::command]
+pub async fn mod_categories(source: mods::Source) -> Result<Vec<mods::ModCategory>> {
+    mods::categories(&net::http_client()?, &mods::Api::real(source)?).await
+}
+
+#[tauri::command]
+pub async fn search_mods(source: mods::Source, search: mods::Search) -> Result<mods::ModPage> {
+    mods::search(&net::http_client()?, &mods::Api::real(source)?, &search).await
+}
+
+/// Что поставил лаунчер в эту сборку.
+#[tauri::command]
+pub fn installed_mods(store: State<'_, InstanceStore>, id: String) -> Result<Vec<InstalledMod>> {
+    let instance = store.get(&id)?;
+    mods::installed(&store.dir(&instance), &store.game_dir(&instance))
+}
+
+/// Ставит мод с обязательными зависимостями — под версию игры и ядро сборки.
+#[tauri::command]
+pub async fn install_mod(
+    store: State<'_, InstanceStore>,
+    running: State<'_, Running>,
+    id: String,
+    source: mods::Source,
+    project_id: String,
+    title: String,
+    icon_url: Option<String>,
+) -> Result<Vec<InstalledMod>> {
+    let instance = store.get(&id)?;
+    // В идущую игру моды не подкладываем: она их уже загрузила, а файлы держит открытыми.
+    let _busy = running.claim(&instance)?;
+    let (instance_dir, game_dir) = (store.dir(&instance), store.game_dir(&instance));
+    let target = mods::Target {
+        instance_dir: &instance_dir,
+        game_dir: &game_dir,
+        game_version: &instance.mc_version,
+        loader: modrinth_loader(&instance.loader)?,
+    };
+    let client = net::http_client()?;
+    let api = mods::Api::real(source)?;
+    mods::install(&client, &api, &target, &project_id, &title, icon_url).await
+}
+
+#[tauri::command]
+pub fn remove_mod(
+    store: State<'_, InstanceStore>,
+    running: State<'_, Running>,
+    id: String,
+    source: mods::Source,
+    project_id: String,
+) -> Result<Vec<InstalledMod>> {
+    let instance = store.get(&id)?;
+    let _busy = running.claim(&instance)?;
+    mods::remove(
+        &store.dir(&instance),
+        &store.game_dir(&instance),
+        source,
+        &project_id,
+    )
+}
+
+/// Страница мода на сайте — для модов, которые автор запретил качать из лаунчеров.
+/// Открываются только страницы Modrinth и CurseForge, а не любой адрес из интерфейса.
+#[tauri::command]
+pub fn open_mod_page(url: String) -> Result<()> {
+    let allowed = ["https://modrinth.com/", "https://www.curseforge.com/"];
+    if !allowed.iter().any(|prefix| url.starts_with(prefix)) {
+        return Err(AppError::Invalid(format!("это не страница мода: {url}")));
+    }
+    tauri_plugin_opener::open_url(&url, None::<&str>)
+        .map_err(|err| AppError::Unsupported(err.to_string()))
+}
+
+/// `async`: в инстансе могут быть гигабайты миров, копирование не должно вешать окно.
+#[tauri::command]
+pub async fn duplicate_instance(
+    store: State<'_, InstanceStore>,
+    running: State<'_, Running>,
+    id: String,
+    name: String,
+) -> Result<Instance> {
+    // Копировать на ходу нельзя: игра в это время дописывает миры.
+    let _busy = running.claim(&store.get(&id)?)?;
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || store.duplicate(&id, &name)).await?
+}
+
+/// Инстанс уходит в системную корзину целиком — передумал, можно достать обратно.
+#[tauri::command]
+pub async fn delete_instance(
+    store: State<'_, InstanceStore>,
+    running: State<'_, Running>,
+    id: String,
+) -> Result<()> {
+    let instance = store.get(&id)?;
+    let _busy = running.claim(&instance)?;
+    let dir = store.dir(&instance);
+    tauri::async_runtime::spawn_blocking(move || trash::delete(dir))
+        .await?
+        .map_err(|err| AppError::Trash(err.to_string()))
+}
+
+/// Открывает папку игры инстанса (миры, моды, скриншоты) в файловом менеджере системы.
+#[tauri::command]
+pub async fn open_instance_folder(
+    store: State<'_, InstanceStore>,
+    settings: State<'_, SettingsStore>,
+    id: String,
+) -> Result<()> {
+    let instance = store.get(&id)?;
+    // У ни разу не запущенного инстанса папка пустая — заводим в ней миры, моды и прочее.
+    let dir = store.prepare_game_dir(&instance)?;
+    // Настройку «порядок в папке игры» могли поменять с прошлого запуска — папку человек
+    // видит сразу такой, как выбрано.
+    tidy::apply(&dir, settings.get().tidy_game_folder);
+    // Сначала — файловый менеджер напрямую (на Linux xdg-open бывает настроен на терминал).
+    if desktop::show_folder(&dir).await {
+        return Ok(());
+    }
+    tauri_plugin_opener::open_path(&dir, None::<&str>)
+        .map_err(|err| AppError::Unsupported(err.to_string()))
+}
+
+#[tauri::command]
+pub fn list_installed_versions(
+    store: State<'_, InstanceStore>,
+    dirs: State<'_, Dirs>,
+) -> Result<Vec<InstalledVersion>> {
+    installed::list(&dirs, &store.list()?)
+}
+
+#[tauri::command]
+pub fn delete_version(
+    store: State<'_, InstanceStore>,
+    dirs: State<'_, Dirs>,
+    id: String,
+) -> Result<()> {
+    installed::remove(&dirs, &store.list()?, &id)
 }

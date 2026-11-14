@@ -56,8 +56,14 @@ pub async fn now_playing() -> Result<Option<NowPlaying>> {
         let Some(session) = current_session() else {
             return Ok(None);
         };
+        // Как MPRIS на Linux: трек есть, только пока он играет или стоит на паузе.
+        // Остановленный или закрытый плеер — «ничего не играет», островок может спрятаться.
+        let playing = match session.GetPlaybackInfo()?.PlaybackStatus()? {
+            PlaybackStatus::Playing => true,
+            PlaybackStatus::Paused => false,
+            _ => return Ok(None),
+        };
         let properties = session.TryGetMediaPropertiesAsync()?.join()?;
-        let playing = session.GetPlaybackInfo()?.PlaybackStatus()? == PlaybackStatus::Playing;
         let title = properties.Title()?.to_string();
         let artist = properties.Artist()?.to_string();
         let album = properties

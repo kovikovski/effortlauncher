@@ -25,6 +25,15 @@
   --panel-alpha: 0.78;
   --radius: 0px;
 
+  /* Ширина панели разделов: чтобы влезли подписи на обоих языках. */
+  --rail-width: 140px;
+  /* Кривая и время «свайпа» — как переключение воркспейсов в Hyprland у разработчика:
+     быстрый старт и мягкое «доезжание» (bezier swipe, speed 4.5). */
+  --ease-swipe: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Скорость анимаций из настроек: 1.5 — медленно, 0.6 — быстро (appearance.ts). */
+  --speed: 1;
+  --swipe-time: calc(0.45s * var(--speed));
+
   /* "Effort Symbols" вторым: символы, которых нет в основном шрифте, — из него (fonts.css). */
   --mono: "JetBrains Mono", "Effort Symbols", ui-monospace, "Cascadia Mono", Consolas, monospace;
 
@@ -128,7 +137,6 @@ button:disabled {
 .backdrop {
   background-position: center;
   background-size: cover;
-  will-change: transform;
 }
 
 .backdrop-dim {
@@ -141,20 +149,18 @@ button:disabled {
   --surface-hover: rgba(30, 30, 30, calc(var(--panel-alpha) + 0.07));
 }
 
-/* --- Каркас: панель иконок + страница --- */
+/* --- Каркас: панель разделов + страница --- */
 
 .app {
   position: relative;
   display: grid;
-  grid-template-columns: 56px 1fr;
+  grid-template-columns: var(--rail-width) 1fr;
   height: 100%;
 }
 
 .rail {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6px;
   padding: 14px 0;
   background: var(--surface);
   border-right: 1px solid var(--border);
@@ -168,41 +174,225 @@ button:disabled {
   fill: var(--accent);
 }
 
+/* Логотип — тоже пункт: по нему открывается аккаунт. */
 .rail-logo {
-  margin-bottom: 12px;
-}
-
-.rail-button {
-  position: relative;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  color: var(--text-dim);
+  height: 52px;
+  margin: 0 12px 14px;
   background: none;
   border: 1px solid transparent;
   transition:
-    color 0.15s,
-    background 0.15s;
+    background 0.15s,
+    border-color 0.15s;
 }
 
-.rail-button:hover {
-  color: var(--text);
+.rail-logo:hover {
   background: var(--surface-hover);
 }
 
-.rail-button.active {
+.rail-logo.active {
+  border-color: var(--accent);
+}
+
+/* Пункты — строки с текстом, разделённые линиями. */
+.rail-items {
+  --item-height: 42px;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+}
+
+.rail-item {
+  position: relative;
+  height: var(--item-height);
+  padding: 0 18px;
+  color: var(--text-dim);
+  text-align: left;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  transition: color 0.2s;
+}
+
+.rail-item:hover {
+  color: var(--text);
+}
+
+.rail-item.active {
   color: var(--accent);
 }
 
-/* Зелёная метка у активной страницы — у самого края панели. */
-.rail-button.active::before {
+/* Подсветка выбранного: одна на всех, переезжает к новому пункту той же кривой, что и
+   страница. Сдвиг — номер пункта (--active из Rail.tsx), умноженный на высоту строки. */
+.rail-marker {
   position: absolute;
-  left: -9px;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: calc(var(--item-height) - 1px);
+  pointer-events: none;
+  background: var(--accent-soft);
+  transform: translateY(calc(var(--active) * var(--item-height)));
+  transition:
+    transform var(--swipe-time) var(--ease-swipe),
+    visibility 0s;
+}
+
+/* Метка у самого края окна. */
+.rail-marker::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
   width: 2px;
-  height: 20px;
   content: "";
   background: var(--accent);
+}
+
+.rail-marker.hidden {
+  visibility: hidden;
+}
+
+/* Панель со значками («значки и текст» или «только значки»): пункты — отдельные плашки
+   с отступами, без линий между ними. Подсветка — та же плашка, едет с шагом «высота +
+   зазор». Углы плашек — как выбрано в настройках. */
+:root[data-rail-style="full"] {
+  --rail-width: 168px;
+}
+
+:root[data-rail-style="icons"] {
+  --rail-width: 64px;
+}
+
+.rail:not(.text) .rail-items {
+  --item-height: 40px;
+  --item-gap: 4px;
+
+  gap: var(--item-gap);
+  padding: 0 10px;
+  border-top: none;
+}
+
+.rail:not(.text) .rail-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  border-bottom: none;
+  border-radius: var(--radius);
+  transition:
+    color 0.2s,
+    background 0.2s;
+}
+
+.rail:not(.text) .rail-item:not(.active):hover {
+  background: var(--surface-hover);
+}
+
+.rail:not(.text) .rail-marker {
+  right: 10px;
+  left: 10px;
+  height: var(--item-height);
+  border-radius: var(--radius);
+  transform: translateY(calc(var(--active) * (var(--item-height) + var(--item-gap))));
+}
+
+/* Метка — короткая черта внутри плашки, а не во всю высоту у края окна. */
+.rail:not(.text) .rail-marker::before {
+  top: 11px;
+  bottom: 11px;
+  border-radius: 2px;
+}
+
+.rail-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+}
+
+.rail-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Логотип (он же «аккаунт») подсвечивается так же мягко, как выбранный пункт. */
+.rail:not(.text) .rail-logo {
+  margin: 0 10px 14px;
+  border-radius: var(--radius);
+}
+
+.rail:not(.text) .rail-logo.active {
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+
+/* Одни значки: узкая панель, значок по центру плашки. */
+.rail.icons .rail-logo {
+  margin: 0 8px 14px;
+}
+
+.rail.icons .rail-items {
+  padding: 0 8px;
+}
+
+.rail.icons .rail-item {
+  justify-content: center;
+  padding: 0;
+}
+
+.rail.icons .rail-marker {
+  right: 8px;
+  left: 8px;
+}
+
+/* «Выезжает»: в покое узкая, одни значки; под мышью (или с клавиатуры — Tab по пунктам)
+   раскрывается до полной ширины, и появляются надписи. Именно :focus-visible, а не
+   :focus-within: после клика мышью кнопка остаётся в фокусе, и панель не закрывалась бы,
+   когда курсор с неё ушёл. Колонка сетки — по ширине панели
+   (`auto`), поэтому страница не перекрывается, а плавно отодвигается вместе с краем панели.
+   Раскрывается с небольшой задержкой: мышь, пролетевшая мимо, её не дёргает; сворачивается
+   сразу. Значки и логотип в обоих состояниях на одном месте — выезжают только надписи. */
+:root[data-rail-style="auto"] .app {
+  grid-template-columns: auto 1fr;
+}
+
+:root[data-rail-style="auto"][data-rail="right"] .app {
+  grid-template-columns: 1fr auto;
+}
+
+.rail.auto {
+  width: 64px;
+  overflow: hidden;
+  transition: width calc(0.32s * var(--speed)) var(--ease-swipe);
+}
+
+.rail.auto:is(:hover, :has(:focus-visible)) {
+  width: 168px;
+  transition-delay: 0.12s;
+}
+
+/* Значок ровно по центру узкой панели: (44 − 18) / 2 = 13. */
+.rail.auto .rail-item {
+  padding: 0 13px;
+}
+
+.rail.auto .rail-logo {
+  place-items: center start;
+  padding: 0 7px;
+}
+
+.rail.auto .rail-label {
+  opacity: 0;
+  transition: opacity calc(0.18s * var(--speed)) ease;
+}
+
+.rail.auto:is(:hover, :has(:focus-visible)) .rail-label {
+  opacity: 1;
+  transition-delay: 0.18s;
 }
 
 .main {
@@ -217,6 +407,581 @@ button:disabled {
   flex: 1;
   flex-direction: column;
   min-height: 0;
+}
+
+/* Страницы лежат друг на друге в одной клетке сетки: пока одна уезжает, другая въезжает. */
+.page-stack {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.page-layer {
+  display: flex;
+  grid-area: 1 / 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.page-layer.out {
+  pointer-events: none;
+}
+
+/* Переход между страницами — как выбрано в настройках (data-page-animation). */
+
+/* «Свайп» — как slidefadevert в Hyprland: страница сдвигается на 15% высоты и растворяется. */
+:root[data-page-animation="swipe"] .page-layer.in.down {
+  animation: page-in-from-below var(--swipe-time) var(--ease-swipe) both;
+}
+
+:root[data-page-animation="swipe"] .page-layer.in.up {
+  animation: page-in-from-above var(--swipe-time) var(--ease-swipe) both;
+}
+
+:root[data-page-animation="swipe"] .page-layer.out.down {
+  animation: page-out-upwards var(--swipe-time) var(--ease-swipe) both;
+}
+
+:root[data-page-animation="swipe"] .page-layer.out.up {
+  animation: page-out-downwards var(--swipe-time) var(--ease-swipe) both;
+}
+
+/* «Всплытие»: новая страница поднимается на пару строк и проявляется, старая не двигается,
+   а гаснет вдвое быстрее — глаз сразу смотрит на новую. */
+:root[data-page-animation="rise"] .page-layer.in {
+  animation: page-rise var(--swipe-time) var(--ease-swipe) both;
+}
+
+:root[data-page-animation="rise"] .page-layer.out {
+  animation: page-fade-out calc(var(--swipe-time) * 0.5) ease-out both;
+}
+
+@keyframes page-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+  }
+}
+
+/* «Растворение»: одна страница перетекает в другую, без движения. */
+:root[data-page-animation="fade"] .page-layer.in {
+  animation: page-fade-in calc(var(--swipe-time) * 0.8) ease both;
+}
+
+:root[data-page-animation="fade"] .page-layer.out {
+  animation: page-fade-out calc(var(--swipe-time) * 0.8) ease both;
+}
+
+@keyframes page-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes page-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* «Вбок»: к пункту ниже на панели — листаем вперёд (новая справа), выше — назад. */
+:root[data-page-animation="slide"] .page-layer.in.down {
+  animation: page-in-from-right var(--swipe-time) var(--ease-swipe) both;
+}
+
+:root[data-page-animation="slide"] .page-layer.in.up {
+  animation: page-in-from-left var(--swipe-time) var(--ease-swipe) both;
+}
+
+:root[data-page-animation="slide"] .page-layer.out.down {
+  animation: page-out-leftwards var(--swipe-time) var(--ease-swipe) both;
+}
+
+:root[data-page-animation="slide"] .page-layer.out.up {
+  animation: page-out-rightwards var(--swipe-time) var(--ease-swipe) both;
+}
+
+@keyframes page-in-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(8%);
+  }
+}
+
+@keyframes page-in-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-8%);
+  }
+}
+
+@keyframes page-out-leftwards {
+  to {
+    opacity: 0;
+    transform: translateX(-8%);
+  }
+}
+
+@keyframes page-out-rightwards {
+  to {
+    opacity: 0;
+    transform: translateX(8%);
+  }
+}
+
+@keyframes page-in-from-below {
+  from {
+    opacity: 0;
+    transform: translateY(15%);
+  }
+}
+
+@keyframes page-in-from-above {
+  from {
+    opacity: 0;
+    transform: translateY(-15%);
+  }
+}
+
+@keyframes page-out-upwards {
+  to {
+    opacity: 0;
+    transform: translateY(-15%);
+  }
+}
+
+@keyframes page-out-downwards {
+  to {
+    opacity: 0;
+    transform: translateY(15%);
+  }
+}
+
+/* --- Свой выпадающий список (Dropdown.tsx) ---
+   Вместо системного списка <select>: тот рисует ОС, и он не похож на лаунчер. */
+
+.dropdown {
+  position: relative;
+}
+
+/* `.dropdown .…` — сильнее общих правил кнопок форм (`.create-form button`). */
+.dropdown .dropdown-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-width: 150px;
+  height: 100%;
+  min-height: 36px;
+  padding: 0 10px 0 12px;
+  text-align: left;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  transition: border-color 0.15s;
+}
+
+.dropdown .dropdown-button:hover,
+.dropdown.open .dropdown-button {
+  border-color: var(--accent);
+}
+
+.dropdown-button svg {
+  flex-shrink: 0;
+  color: var(--text-dim);
+}
+
+.dropdown-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dropdown-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  min-width: 100%;
+  max-height: 300px;
+  padding: 4px;
+  overflow-y: auto;
+  background: var(--bg-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+  transform-origin: top;
+}
+
+/* Список у правого края окна раскрывается влево, внутрь окна. */
+.dropdown.align-right .dropdown-list {
+  right: 0;
+  left: auto;
+}
+
+.dropdown .dropdown-option {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 10px 6px 8px;
+  font-weight: 400;
+  color: var(--text);
+  text-align: left;
+  white-space: nowrap;
+  background: none;
+  border: none;
+  border-radius: var(--radius);
+}
+
+.dropdown .dropdown-option.active {
+  color: var(--accent);
+  background: var(--surface-hover);
+}
+
+.dropdown .dropdown-option[aria-selected="true"] {
+  color: var(--accent);
+}
+
+.dropdown-check {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 14px;
+}
+
+:root[data-style="modern"] .dropdown-list {
+  animation: pop-in calc(0.16s * var(--speed)) var(--ease-swipe);
+}
+
+/* --- Моды: каталог Modrinth --- */
+
+.mods-target {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+
+.mods-scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 2px 22px 22px;
+  overflow-y: auto;
+}
+
+.mods-note {
+  max-width: 640px;
+  color: var(--text-dim);
+}
+
+.mods-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+
+.mods-search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 220px;
+  padding: 0 10px;
+  color: var(--text-faint);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+
+.mods-search:focus-within {
+  border-color: var(--accent);
+}
+
+/* Поле внутри рамки поиска — без своей рамки. */
+.mods-search input:not([type="checkbox"]) {
+  padding: 7px 0;
+  color: var(--text);
+  background: none;
+  border: none;
+}
+
+.mods-version {
+  max-width: 120px;
+}
+
+.mods-genres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.genre {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  transition:
+    color 0.15s,
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.genre:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.genre.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* Значки Modrinth — белые (см. svgImage); у невыбранного жанра — приглушённые. */
+.genre-icon {
+  width: 14px;
+  height: 14px;
+  opacity: 0.55;
+}
+
+.genre.active .genre-icon {
+  opacity: 0.9;
+}
+
+/* Картинки категорий CurseForge — цветные, их не приглушаем. */
+.genre-icon.picture {
+  opacity: 1;
+  object-fit: contain;
+}
+
+.mods-status {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+/* Переключатель каталога: Modrinth / CurseForge. */
+.mods-sources {
+  display: flex;
+  gap: 6px;
+}
+
+.mods-source {
+  padding: 5px 14px;
+  font-weight: 700;
+  color: var(--text-dim);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  transition:
+    color 0.15s,
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.mods-source:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.mods-source.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.mods-source:disabled {
+  opacity: 0.45;
+}
+
+.mod-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mod {
+  display: grid;
+  grid-template-columns: 52px 1fr auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  transition: border-color 0.15s;
+}
+
+.mod:hover {
+  border-color: var(--border-strong);
+}
+
+.mod-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  color: var(--text-faint);
+  background-color: var(--bg);
+  background-position: center;
+  background-size: cover;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.mod-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mod-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.mod-title {
+  font-weight: 700;
+}
+
+.mod-author {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+/* Описание — не больше двух строк. */
+.mod-description {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-dim);
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.mod-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.mod-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 4px;
+}
+
+.mod-tag {
+  padding: 1px 7px;
+  font-size: 11px;
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.mod-action {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 128px;
+}
+
+/* «Установить» — спокойная, акцентом только под мышью: список из зелёных плашек кричит. */
+.play.mod-install {
+  padding: 6px 12px;
+  color: var(--accent);
+  background: none;
+}
+
+.play.mod-install:hover:not(:disabled) {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.mod-installed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mod-installed-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--accent);
+}
+
+.mods-more {
+  align-self: center;
+}
+
+/* Раздел, который ещё делается. */
+.soon {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 560px;
+  margin: 8vh auto 0;
+  padding: 0 22px;
+}
+
+/* Значок раздела над «$ effort …» — бледный, в рамке: что здесь будет, видно издалека. */
+.soon-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 10px;
+  color: var(--text-faint);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 1.5);
+}
+
+.soon-command {
+  color: var(--text-dim);
+}
+
+.soon-status {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.soon-status::before {
+  content: "[ ";
+}
+
+.soon-status::after {
+  content: " ]";
+}
+
+.soon-text {
+  color: var(--text-dim);
 }
 
 .page-header {
@@ -329,6 +1094,18 @@ button:disabled {
   padding: 9px 26px;
 }
 
+/* Пока игра идёт, та же кнопка останавливает её — красная, чтобы не нажать случайно. */
+.play.stop {
+  color: var(--bg-solid);
+  background: var(--danger);
+  border-color: var(--danger);
+}
+
+.play.stop:hover:not(:disabled) {
+  background: #f48a8a;
+  box-shadow: 0 0 16px rgba(240, 108, 108, 0.25);
+}
+
 input:not([type="checkbox"]),
 select {
   width: 100%;
@@ -342,6 +1119,12 @@ select {
 input:not([type="checkbox"]):focus,
 select:focus {
   border-color: var(--accent);
+}
+
+/* Подсказка в пустом поле — бледная, чтобы её не путали с уже введённым. */
+input::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
 }
 
 /* Свой треугольник вместо системного: в WebKitGTK и WebView2 он выглядит по-разному. */
@@ -468,6 +1251,50 @@ select {
   font-size: 12.5px;
 }
 
+/* Своя картинка сборки — квадрат, обрезанный по центру. Где её нет, ничего не меняется. */
+.instance-icon {
+  display: block;
+  flex-shrink: 0;
+  background-color: var(--surface-hover);
+  background-position: center;
+  background-size: cover;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* С картинкой: квадрат слева, версия и состояние — справа от него. */
+.card-body.has-icon {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+.card-icon {
+  width: 46px;
+  height: 46px;
+}
+
+.card-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.list-icon {
+  width: 30px;
+  height: 30px;
+}
+
+.compact-icon {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  margin-right: 9px;
+  vertical-align: middle;
+}
+
 .card-command {
   font-family: var(--mono);
   /* Без лигатур: `--version` должно выглядеть как в настоящем терминале. */
@@ -493,6 +1320,18 @@ select {
 .card .play:hover:not(:disabled) {
   color: var(--on-accent);
   background: var(--accent);
+}
+
+/* «Остановить» на карточке — так же, только красным. */
+.card .play.stop {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.card.selected .play.stop,
+.card .play.stop:hover:not(:disabled) {
+  color: var(--bg-solid);
+  background: var(--danger);
 }
 
 .card-new {
@@ -527,6 +1366,42 @@ select {
 }
 
 .state .bar {
+  letter-spacing: -1px;
+}
+
+/* «Живой прогресс» запуска: шаги в духе вывода терминала. */
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.step {
+  overflow: hidden;
+  color: var(--text-faint);
+  text-overflow: ellipsis;
+}
+
+.step.done {
+  color: var(--text-dim);
+}
+
+.step.done .step-mark {
+  color: var(--accent);
+}
+
+.step.active {
+  color: var(--text);
+}
+
+.step.active .step-mark {
+  color: var(--warning);
+}
+
+.step .bar {
+  color: var(--warning);
   letter-spacing: -1px;
 }
 
@@ -623,9 +1498,11 @@ select {
   list-style: none;
 }
 
+/* Строка списка: [своя картинка, если есть] + название и версия столбиком. */
 .instance {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 10px;
   width: 100%;
   padding: 7px 10px;
   text-align: left;
@@ -641,6 +1518,13 @@ select {
 .instance.selected {
   background: var(--surface);
   border-left-color: var(--accent);
+}
+
+.instance-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .instance-name {
@@ -721,6 +1605,8 @@ select {
 .overlay {
   position: fixed;
   inset: 0;
+  /* Выше плеера-островка (20), ниже контекстного меню (50). */
+  z-index: 40;
   display: grid;
   place-items: center;
   padding: 20px;
@@ -735,6 +1621,110 @@ select {
   border: 1px solid var(--border-strong);
   box-shadow: 0 0 40px rgba(0, 0, 0, 0.6);
   animation: rise 0.18s ease;
+}
+
+/* Окно с текстом (разбор краша): шире и с прокруткой, если причин много. */
+.dialog.wide {
+  width: min(640px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+}
+
+/* --- Разбор краша: что случилось и что сделать --- */
+
+.crash {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.crash-lead {
+  color: var(--text-dim);
+}
+
+.crash-code {
+  color: var(--text-faint);
+}
+
+.crash-finding {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--danger);
+  border-radius: var(--radius);
+}
+
+.crash-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.crash-text {
+  line-height: 1.5;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.crash-steps-title {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--accent);
+}
+
+.crash-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 22px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.crash-steps li::marker {
+  color: var(--text-faint);
+}
+
+.crash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.crash-excerpt {
+  max-height: 240px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--danger);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* «почему?» у «упала с кодом N» — ссылка на разбор. */
+.state-why {
+  padding: 0;
+  color: var(--danger);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  background: none;
+  border: none;
+}
+
+.state-why:hover {
+  color: var(--text);
 }
 
 .dialog-header {
@@ -755,6 +1745,49 @@ select {
     opacity: 0;
     transform: translateY(8px);
   }
+}
+
+/* Картинка сборки в окне «изменить»: квадрат-превью (по клику — выбрать) и кнопки. */
+.icon-picker {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.icon-picker-preview {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  font-size: 22px;
+  color: var(--text-faint);
+  background-color: var(--bg);
+  background-position: center;
+  background-size: cover;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  transition: border-color 0.15s;
+}
+
+.icon-picker-preview:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.icon-picker-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.icon-picker-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .create-form {
@@ -778,39 +1811,632 @@ select {
   color: var(--danger);
 }
 
-/* --- Настройки --- */
-
-.settings {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-  padding: 4px 22px 22px;
-  overflow-y: auto;
+.form-warning {
+  font-size: 12.5px;
+  color: var(--warning);
 }
 
-/* Заголовок группы — как комментарий в конфиге: «# внешний вид». */
-.settings-group {
-  margin-top: 18px;
+/* «Есть новее: Fabric 0.20.1 [обновить]» под выбором версии ядра. */
+.loader-newer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--accent);
+}
+
+.create-form .loader-newer button {
+  padding: 2px 10px;
+}
+
+/* Подтверждение: текст и кнопки «отмена / сделать» справа. */
+.dialog-text {
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.button.danger:hover:not(:disabled),
+.button.danger:focus-visible {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.icon-button.danger:hover:not(:disabled) {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.icon-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* --- Меню действий с инстансом (правый клик или «⋯») --- */
+
+.card-more {
+  width: 22px;
+  height: 22px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.menu {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 4px;
+  background: var(--bg-solid);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+  animation: fade-in 0.1s ease;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  text-align: left;
+  background: none;
+  border: none;
+  border-left: 2px solid transparent;
+}
+
+.menu-item:hover:not(:disabled),
+.menu-item:focus-visible {
+  color: var(--accent);
+  background: var(--surface-hover);
+  border-left-color: var(--accent);
+  outline: none;
+}
+
+.menu-item.danger:hover:not(:disabled),
+.menu-item.danger:focus-visible {
+  color: var(--danger);
+  border-left-color: var(--danger);
+}
+
+.menu-item:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.menu-separator {
+  margin: 4px 6px;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+
+/* --- Скачанные версии --- */
+
+.versions-hint {
+  padding: 12px 18px;
   font-size: 12.5px;
   color: var(--text-faint);
 }
 
-.settings-group:first-child {
-  margin-top: 0;
+.versions-total {
+  margin-right: 10px;
+  color: var(--text-dim);
+}
+
+.version-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.version-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 160px) 80px 1fr 28px;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 10px 6px 18px;
+  border-top: 1px solid var(--border);
+}
+
+.version-id {
+  font-weight: 700;
+}
+
+.version-size {
+  font-size: 12.5px;
+  color: var(--text-dim);
+  text-align: right;
+}
+
+.version-users {
+  overflow: hidden;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- Ядро в окне создания инстанса --- */
+
+.loader-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.loader-label {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.loader-soon {
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+/* --- Настройки Java --- */
+
+.java-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.java-path {
+  display: flex;
+  gap: 8px;
+  max-width: 520px;
+}
+
+.java-path input {
+  flex: 1;
+  min-width: 0;
+}
+
+.java-found {
+  font-size: 12.5px;
+  color: var(--accent);
+}
+
+/* --- Аккаунт --- */
+
+.account-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 2px 22px 22px;
+  overflow-y: auto;
+}
+
+/* Двойной класс — сильнее общего `.settings-card`, который в файле ниже. */
+.settings-card.account-card {
+  max-width: 560px;
+  margin-bottom: 8px;
+}
+
+.account-badge {
+  margin-left: 8px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--warning);
+}
+
+.account-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+}
+
+.account-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.account-signed {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.account-mark {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+}
+
+.account-who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.account-name {
+  font-weight: 700;
+}
+
+.account-uuid {
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--text-faint);
+  text-overflow: ellipsis;
+}
+
+.account-note {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-faint);
+}
+
+.form-error {
+  font-size: 12.5px;
+  color: var(--danger);
+}
+
+/* --- Раскладка «компактно»: таблица в духе `ls -l` --- */
+
+.compact-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 2px 22px 22px;
+  overflow-y: auto;
+}
+
+.compact-table {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.compact-row {
+  display: grid;
+  /* Колонка кнопок — фиксированной ширины: у шапки она пустая, и с `auto` колонки шапки
+     и строк расходились бы. */
+  grid-template-columns: 14px minmax(120px, 2fr) minmax(90px, 170px) minmax(140px, 3fr) 72px;
+  align-items: center;
+  gap: 14px;
+  min-height: 40px;
+  padding: 4px 8px 4px 10px;
+  border-left: 2px solid transparent;
+  transition: background 0.15s;
+}
+
+.compact-row + .compact-row {
+  border-top: 1px solid var(--border);
+}
+
+.compact-row:not(.head):hover {
+  background: var(--surface-hover);
+}
+
+.compact-row.selected {
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+}
+
+.compact-row.head {
+  min-height: 30px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+  letter-spacing: 0.04em;
+}
+
+.compact-mark {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.compact-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compact-row.selected .compact-name {
+  font-weight: 700;
+}
+
+/* «1.21.1 · fabric» — в одну строку: колонка шире, а если и так не влезает — многоточие. */
+.compact-version {
+  overflow: hidden;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compact-state {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.compact-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.compact-actions .play {
+  padding: 5px 9px;
+}
+
+/* --- Раскладка «витрина»: выбранная сборка крупно, остальные лентой --- */
+
+.focus-stage {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  padding: 0 22px;
+  overflow-y: auto;
+}
+
+.focus-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: min(560px, 100%);
+  text-align: center;
+  animation: focus-in calc(0.35s * var(--speed)) var(--ease-swipe);
+}
+
+/* Новая сборка всплывает сдвигом — без прозрачности, она в WebKitGTK дорогая. */
+@keyframes focus-in {
+  from {
+    transform: translateY(10px) scale(0.98);
+  }
+}
+
+.focus-mark {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  margin-bottom: 6px;
+  font-size: 46px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 32px var(--accent-soft);
+}
+
+/* Своя картинка на месте буквы: `background` выше сбросил бы её размер и положение. */
+.focus-mark.instance-icon {
+  background-position: center;
+  background-size: cover;
+}
+
+.focus-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 24px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.focus-command {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.focus-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.play.focus-play {
+  padding: 12px 40px;
+  font-size: 15px;
+}
+
+.focus-strip {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+  padding: 12px 22px 16px;
+  overflow-x: auto;
+  border-top: 1px solid var(--border);
+}
+
+.focus-tile {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 150px;
+  padding: 8px 12px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+
+.focus-tile:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.focus-tile.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-soft);
+}
+
+.focus-tile.new {
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  color: var(--text-dim);
+  border-style: dashed;
+}
+
+.focus-tile-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.focus-tile-version {
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+/* Точка состояния на плитке: в покое её нет. */
+.focus-dot {
+  align-self: flex-end;
+  width: 6px;
+  height: 6px;
+  margin-bottom: -8px;
+  border-radius: 50%;
+}
+
+.focus-dot.running {
+  background: var(--accent);
+}
+
+.focus-dot.preparing {
+  background: var(--warning);
+}
+
+.focus-dot.crashed {
+  background: var(--danger);
+}
+
+:root[data-glow="off"] .focus-mark {
+  box-shadow: none;
+}
+
+/* --- Настройки ---
+   Вкладки по смыслу, в каждой — карточка: слева что это и подсказка, справа чем менять. */
+
+.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  margin-bottom: -1px;
+  color: var(--text-dim);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  transition:
+    color 0.15s,
+    border-color 0.15s;
+}
+
+.settings-tab:hover {
+  color: var(--text);
+}
+
+.settings-tab.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.settings {
+  flex: 1;
+  min-height: 0;
+  padding: 18px 22px 22px;
+  overflow-y: auto;
+}
+
+.settings-card {
+  max-width: 860px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  animation: settings-in calc(0.25s * var(--speed)) var(--ease-swipe);
+}
+
+/* Новая вкладка чуть всплывает — сдвигом, без прозрачности (её WebKitGTK считает дорого). */
+@keyframes settings-in {
+  from {
+    transform: translateY(8px);
+  }
+}
+
+.settings-card-title {
+  padding: 12px 18px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--border);
 }
 
 .setting {
   display: grid;
-  grid-template-columns: 140px 1fr;
+  grid-template-columns: minmax(170px, 240px) 1fr;
   align-items: center;
-  gap: 16px;
-  padding: 14px 0;
-  border-bottom: 1px dashed var(--border);
+  gap: 24px;
+  padding: 16px 18px;
+}
+
+.setting + .setting {
+  border-top: 1px solid var(--border);
+}
+
+.setting-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
 .setting-label {
-  color: var(--text-dim);
+  color: var(--text);
+}
+
+.setting-hint {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-faint);
 }
 
 .choice {
@@ -840,6 +2466,19 @@ select {
 .choice-option.active {
   color: var(--accent);
   border-color: var(--accent);
+}
+
+/* Вариант с пометкой под названием: «выезжает / (бета)». */
+.choice-stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+}
+
+.choice-stack .beta {
+  font-size: 10px;
+  color: var(--warning);
 }
 
 /* Образцы акцентного цвета. Выбранный — с рамкой цвета текста вокруг. */
@@ -1049,6 +2688,22 @@ input[type="range"]::-webkit-slider-thumb {
   animation: fade-in 0.2s ease both;
 }
 
+/* Ускоренная заставка («перезапуск» после крупной смены настроек): те же шаги, почти
+   вдвое быстрее. Задержки строк загрузки — в Splash.tsx. */
+.splash.fast .splash-mark .logo-e {
+  animation-duration: 0.4s;
+  animation-delay: 0.1s;
+}
+
+.splash.fast .splash-mark .logo-cursor {
+  animation-delay: 0.5s;
+}
+
+.splash.fast .splash-word .typed {
+  animation-duration: 0.35s;
+  animation-delay: 0.45s;
+}
+
 .splash-line .ok {
   color: var(--accent);
 }
@@ -1072,6 +2727,18 @@ input[type="range"]::-webkit-slider-thumb {
   --mono: "Iosevka", "Effort Symbols", ui-monospace, monospace;
 }
 
+:root[data-font="plex"] {
+  --mono: "IBM Plex Mono", "Effort Symbols", ui-monospace, monospace;
+}
+
+:root[data-font="fira"] {
+  --mono: "Fira Code", "Effort Symbols", ui-monospace, monospace;
+}
+
+:root[data-font="sourcecode"] {
+  --mono: "Source Code Pro", "Effort Symbols", ui-monospace, monospace;
+}
+
 :root[data-font="system"] {
   --mono: ui-monospace, "Cascadia Mono", Consolas, "Effort Symbols", monospace, monospace;
 }
@@ -1082,6 +2749,18 @@ input[type="range"]::-webkit-slider-thumb {
 
 .font-sample.font-iosevka {
   font-family: "Iosevka", monospace;
+}
+
+.font-sample.font-plex {
+  font-family: "IBM Plex Mono", monospace;
+}
+
+.font-sample.font-fira {
+  font-family: "Fira Code", monospace;
+}
+
+.font-sample.font-sourcecode {
+  font-family: "Source Code Pro", monospace;
 }
 
 .font-sample.font-system {
@@ -1101,19 +2780,24 @@ input:not([type="checkbox"]),
 select,
 .toast,
 .card,
-.rail-button,
+.rail-logo,
 .instance,
 .log,
 .dialog,
 .choice-option,
 .swatch,
-.background-preview {
+.background-preview,
+.menu,
+.settings-card,
+.compact-table,
+.focus-mark,
+.focus-tile {
   border-radius: var(--radius);
 }
 
 /* Панель иконок справа. */
 :root[data-rail="right"] .app {
-  grid-template-columns: 1fr 56px;
+  grid-template-columns: 1fr var(--rail-width);
 }
 
 :root[data-rail="right"] .rail {
@@ -1122,8 +2806,8 @@ select,
   border-left: 1px solid var(--border);
 }
 
-:root[data-rail="right"] .rail-button.active::before {
-  right: -9px;
+:root[data-rail="right"] .rail-marker::before {
+  right: 0;
   left: auto;
 }
 
@@ -1150,115 +2834,272 @@ select,
   gap: 8px 20px;
 }
 
-.settings-footer {
-  padding-top: 18px;
+/* --- Плеер-«островок» ---
+   Чёрный островок растёт из края окна — как остров в панели Hyprland у разработчика.
+   Свёрнутый: обложка, название и кнопки в одну строку; наведи мышь — раскроется. По бокам —
+   спектр звука (полоски рисует Player.tsx в canvas). Размеры и кривая — как у того острова:
+   easeOutQuint, 420 мс. Форма следует настройке углов: в «острой» теме островок острый. */
+
+.island-dock {
+  --island-height: 34px;
+  /* Полоски визуализатора длиннее островка — свисают ниже него. */
+  --bars-height: 56px;
+  --island-width: 330px;
+  --island-full-width: 540px;
+  --island-full-height: 156px;
+  --island-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --island-time: calc(0.42s * var(--speed));
+  --island-bg: #000;
+  /* 0 в «острой» теме, ~14px в скруглённой. */
+  --island-radius: calc(var(--radius) * 2.4);
+
+  position: relative;
+  z-index: 20;
+  flex-shrink: 0;
+  height: var(--island-height);
+  transition: height var(--island-time) var(--island-ease);
 }
 
-/* --- Плеер-«остров» ---
-   Сверху и снизу — полоса по центру, справа — колонка с большой обложкой. Форма следует
-   настройке углов: в «острой» теме и остров острый. */
+/* Ничего не играет: островок уезжает за край окна вместе с полосками, а место под ним
+   схлопывается — страница плавно поднимается. Заиграло — всё в обратную сторону. */
+.island-dock.hidden {
+  height: 0;
+}
 
-.player-dock {
+.island-dock .island-row {
+  transition:
+    transform var(--island-time) var(--island-ease),
+    visibility 0s;
+}
+
+.island-dock.hidden .island-row {
+  visibility: hidden;
+  transform: translateY(calc(-100% - 2px));
+  /* Прячется, когда уже уехал: пока едет, его видно. */
+  transition:
+    transform var(--island-time) var(--island-ease),
+    visibility 0s var(--island-time);
+}
+
+.island-dock.bottom.hidden .island-row {
+  transform: translateY(calc(100% + 2px));
+}
+
+/* Ряд: полоски — островок — полоски. Мышь ловят только сам островок. */
+.island-row {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
   display: flex;
+  align-items: flex-start;
   justify-content: center;
-  padding: 8px 22px;
+  gap: 4px;
+  pointer-events: none;
 }
 
-.player-dock.top {
-  padding-top: 14px;
-  padding-bottom: 2px;
+.island-dock.bottom .island-row {
+  top: auto;
+  bottom: 0;
+  align-items: flex-end;
 }
 
-.player-dock.bottom {
-  padding-top: 6px;
-  padding-bottom: 12px;
+/* Полоски по 4px через 3px; ширину полосы задаёт Player.tsx из числа полосок (16, в широком
+   окне — 40). Не хватает места — полоса сжимается: дальние от островка полоски обрезаются,
+   басы у самого островка остаются. */
+.island-bars {
+  flex: 0 1 109px;
+  min-width: 0;
+  height: var(--bars-height);
+  color: var(--accent);
 }
 
-.player {
+.island {
+  position: relative;
+  flex-shrink: 0;
+  width: var(--island-width);
+  height: var(--island-height);
+  pointer-events: auto;
+  background: var(--island-bg);
+  border: 1px solid var(--border);
+  border-top: none;
+  border-radius: 0 0 var(--island-radius) var(--island-radius);
+  transition:
+    width var(--island-time) var(--island-ease),
+    height var(--island-time) var(--island-ease),
+    border-radius var(--island-time) var(--island-ease);
+}
+
+.island-dock.bottom .island {
+  border-top: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: var(--island-radius) var(--island-radius) 0 0;
+}
+
+.island-row.expanded .island {
+  --island-radius: calc(var(--radius) * 3.6);
+
+  width: var(--island-full-width);
+  height: var(--island-full-height);
+}
+
+.island-body {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+/* Свёрнутый вид исчезает сразу, раскрытый проявляется чуть позже начала раскрытия. */
+.island-compact {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: min(560px, 100%);
-  padding: 7px 8px 7px 7px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) * 2);
-}
-
-.player.idle {
-  width: auto;
+  justify-content: center;
   gap: 8px;
-  padding: 5px 14px;
-  font-size: 12.5px;
-  color: var(--text-faint);
+  height: calc(var(--island-height) - 1px);
+  padding: 0 14px;
+  transition: opacity 0.12s;
 }
 
-.player-art {
+.island-dock.bottom .island-compact {
+  top: auto;
+  bottom: 0;
+}
+
+.island-row.expanded .island-compact {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 0.1s,
+    visibility 0s 0.1s;
+}
+
+.island-full {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  display: grid;
+  grid-template-rows: 84px 1fr;
+  grid-template-columns: 84px 1fr;
+  gap: 12px 16px;
+  width: calc(var(--island-full-width) - 2px);
+  height: calc(var(--island-full-height) - 1px);
+  padding: 14px 18px;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateX(-50%);
+  transition:
+    opacity 0.1s,
+    visibility 0s 0.1s;
+}
+
+.island-dock.bottom .island-full {
+  top: auto;
+  bottom: 0;
+}
+
+.island-row.expanded .island-full {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 0.22s 0.12s;
+}
+
+.island-art {
   display: grid;
   flex-shrink: 0;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 22px;
+  height: 22px;
   color: var(--text-faint);
-  background-color: var(--bg);
+  background-color: var(--surface);
   background-position: center;
   background-size: cover;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: calc(var(--radius) * 0.7);
 }
 
-.player-info {
-  flex: 1;
+.island-art.big {
+  width: 84px;
+  height: 84px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 1.6);
+}
+
+.island-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.island-info {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
   min-width: 0;
 }
 
-.player-title,
-.player-artist {
+.island-name,
+.island-artist {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.player-title {
+.island-name {
   font-weight: 700;
 }
 
-.player-artist {
+.island-artist {
   font-size: 12px;
   color: var(--text-dim);
 }
 
-.player-time {
+.island-time {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 3px;
+  margin-top: 8px;
   font-size: 11px;
   color: var(--text-faint);
 }
 
-.player-progress {
+.island-progress {
   flex: 1;
   height: 2px;
   background: var(--border-strong);
 }
 
-.player-progress-bar {
+.island-progress > div {
   height: 100%;
   background: var(--accent);
 }
 
-.player-controls {
+.island-bottom {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.island-buttons {
   display: flex;
   flex-shrink: 0;
   gap: 2px;
 }
 
-.player-controls button {
+.island-buttons button,
+.island-mute {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   color: var(--text-dim);
   background: none;
@@ -1266,53 +3107,252 @@ select,
   border-radius: var(--radius);
 }
 
-.player-controls button:hover {
+.island-full .island-buttons button {
+  width: 34px;
+  height: 34px;
+}
+
+.island-buttons button:hover,
+.island-mute:hover {
   color: var(--text);
   border-color: var(--border-strong);
 }
 
-.player-controls button.main {
+.island-buttons button.main {
   color: var(--accent);
 }
 
-/* Справа — колонкой. Порядок в сетке: страница, плеер, а панель иконок (если она справа) —
-   последней. */
-:root[data-player="right"] .app {
-  grid-template-columns: 56px 1fr 260px;
+.island-mute.muted {
+  color: var(--text-faint);
 }
 
-:root[data-player="right"][data-rail="right"] .app {
-  grid-template-columns: 1fr 260px 56px;
-}
-
-.player-dock.right {
-  order: 1;
-  align-items: flex-start;
-  padding: 18px 14px;
-  background: var(--surface);
-  border-left: 1px solid var(--border);
-}
-
-.player-dock.right .player {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 10px;
-  width: 100%;
-  padding: 10px;
-  background: var(--bg);
-}
-
-.player-dock.right .player.idle {
-  flex-direction: row;
+.island-volume {
+  display: flex;
   align-items: center;
+  gap: 8px;
+  width: 210px;
 }
 
-.player-dock.right .player-art {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1;
+.island-volume input[type="range"] {
+  min-width: 0;
 }
 
-.player-dock.right .player-controls {
-  justify-content: center;
+.island-volume code {
+  min-width: 4ch;
+  font-size: 12px;
+  color: var(--text-dim);
+  text-align: right;
+}
+
+/* --- Стиль элементов «новый» (data-style="modern") ---
+   Всё ниже — только для него: «классический» выглядит ровно как первые версии.
+   Тот же терминальный минимализм, но спокойнее и «живее»: выбранное подсвечено мягко,
+   акцент — только там, куда нажимать, элементы откликаются на мышь. */
+
+/* Выбор из нескольких — отдельные плашки вместо «● ○»: у каждой своя рамка и зазор,
+   поэтому варианты не сливаются и аккуратно переносятся в узком окне. Выбранный —
+   в акценте. Фон задан явно: в окне создания сборки у кнопок формы свой фон. */
+:root[data-style="modern"] .choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+:root[data-style="modern"] .choice-option {
+  padding: 5px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+:root[data-style="modern"] .choice-option:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+:root[data-style="modern"] .choice-option.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+:root[data-style="modern"] .choice-option .mark {
+  display: none;
+}
+
+/* Флажки — тумблеры. В «острой» теме тумблер квадратный, в скруглённой — капсула. */
+:root[data-style="modern"] .checkbox {
+  gap: 10px;
+}
+
+:root[data-style="modern"] .checkbox input {
+  position: relative;
+  flex-shrink: 0;
+  width: 30px;
+  height: 16px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: calc(var(--radius) * 2);
+  appearance: none;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+
+:root[data-style="modern"] .checkbox input::before {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  content: "";
+  background: var(--text-faint);
+  border-radius: calc(var(--radius) * 2);
+  transition:
+    transform 0.25s var(--ease-swipe),
+    background 0.2s;
+}
+
+:root[data-style="modern"] .checkbox input:checked {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+:root[data-style="modern"] .checkbox input:checked::before {
+  background: var(--accent);
+  transform: translateX(14px);
+}
+
+:root[data-style="modern"] .checkbox:hover {
+  color: var(--text);
+}
+
+/* Карточки: «играть» в акценте только у выбранной и под мышью — сетка не кричит.
+   Карточка под мышью чуть приподнимается. */
+:root[data-style="modern"] .card:not(.selected) .play:not(.stop) {
+  color: var(--text-dim);
+  border-color: var(--border-strong);
+}
+
+:root[data-style="modern"] .card:not(.selected) .play:not(.stop):hover:not(:disabled) {
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+
+:root[data-style="modern"] .card:hover {
+  transform: translateY(-2px);
+}
+
+:root[data-style="modern"] .compact-row:not(.selected) .play:not(.stop) {
+  color: var(--text-dim);
+  background: none;
+  border-color: var(--border-strong);
+}
+
+:root[data-style="modern"] .compact-row:not(.selected) .play:not(.stop):hover:not(:disabled) {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Сборки появляются по очереди — каскадом. backwards, а не both: после появления
+   transform снова свой — иначе карточка не приподнималась бы под мышью плавно. */
+:root[data-style="modern"] :is(.cards, .compact-table, .instance-list, .focus-strip) > * {
+  animation: item-in calc(0.4s * var(--speed)) var(--ease-swipe) backwards;
+}
+
+:root[data-style="modern"] :is(.cards, .compact-table, .instance-list, .focus-strip) > :nth-child(2) {
+  animation-delay: calc(35ms * var(--speed));
+}
+
+:root[data-style="modern"] :is(.cards, .compact-table, .instance-list, .focus-strip) > :nth-child(3) {
+  animation-delay: calc(70ms * var(--speed));
+}
+
+:root[data-style="modern"] :is(.cards, .compact-table, .instance-list, .focus-strip) > :nth-child(4) {
+  animation-delay: calc(105ms * var(--speed));
+}
+
+:root[data-style="modern"] :is(.cards, .compact-table, .instance-list, .focus-strip) > :nth-child(5) {
+  animation-delay: calc(140ms * var(--speed));
+}
+
+:root[data-style="modern"]
+  :is(.cards, .compact-table, .instance-list, .focus-strip)
+  > :nth-child(n + 6) {
+  animation-delay: calc(175ms * var(--speed));
+}
+
+@keyframes item-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* Отклик на нажатие: кнопка чуть «проседает». */
+:root[data-style="modern"]
+  :is(.button, .play, .icon-button, .choice-option, .rail-item, .settings-tab):active:not(
+    :disabled
+  ) {
+  transform: scale(0.97);
+}
+
+:root[data-style="modern"] :is(.button, .play, .icon-button, .choice-option, .settings-tab) {
+  transition:
+    color 0.15s,
+    background 0.15s,
+    border-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.1s;
+}
+
+/* Главное действие окна («создать», «сохранить») — в акценте: сразу видно, куда нажимать. */
+:root[data-style="modern"] .create-form button[type="submit"]:not(:disabled) {
+  font-weight: 700;
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+:root[data-style="modern"] .create-form button[type="submit"]:hover:not(:disabled) {
+  color: var(--on-accent);
+  background: var(--accent-hover);
+}
+
+/* Ползунки: в скруглённой теме — круглая ручка и скруглённая дорожка. */
+:root[data-style="modern"] input[type="range"]::-webkit-slider-thumb {
+  border-radius: calc(var(--radius) * 2);
+}
+
+:root[data-style="modern"] input[type="range"]::-webkit-slider-runnable-track {
+  border-radius: 2px;
+}
+
+/* Меню, окна и ошибки появляются мягче: меню растёт из точки клика, окно — из центра. */
+:root[data-style="modern"] .menu {
+  transform-origin: top left;
+  animation: pop-in calc(0.16s * var(--speed)) var(--ease-swipe);
+}
+
+:root[data-style="modern"] .dialog {
+  animation: pop-in calc(0.24s * var(--speed)) var(--ease-swipe);
+}
+
+:root[data-style="modern"] .toast {
+  animation: toast-in calc(0.3s * var(--speed)) var(--ease-swipe);
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
 }

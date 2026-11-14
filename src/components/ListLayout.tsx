@@ -1,10 +1,12 @@
-import type { Instance, Status } from "../api";
+import { loaderFlag, type Instance, type Status } from "../api";
 import { useT } from "../i18n";
-import { isBusy, runState } from "../runState";
-import { PlayIcon, PlusIcon } from "./icons";
+import { runState } from "../runState";
+import { MoreIcon, PlusIcon } from "./icons";
+import { MenuButton } from "./InstanceMenu";
 import { InstanceList } from "./InstanceList";
 import { InstanceState } from "./InstanceState";
 import { LogPanel, type LogEntry } from "./LogPanel";
+import { PlayButton } from "./PlayButton";
 
 interface Props {
   instances: Instance[];
@@ -13,11 +15,25 @@ interface Props {
   log: LogEntry[];
   onSelect: (id: string) => void;
   onPlay: (id: string) => void;
+  /** Остановить игру инстанса (кнопка «играть», пока игра идёт). */
+  onStop: (id: string) => void;
   onNew: () => void;
+  /** Меню действий с инстансом в точке окна; `toggle` — открыто кнопкой «⋯». */
+  onMenu: (id: string, x: number, y: number, toggle?: boolean) => void;
 }
 
 /** Раскладка «список»: инстансы колонкой слева, выбранный — справа вместе с логом. */
-export function ListLayout({ instances, statuses, selected, log, onSelect, onPlay, onNew }: Props) {
+export function ListLayout({
+  instances,
+  statuses,
+  selected,
+  log,
+  onSelect,
+  onPlay,
+  onStop,
+  onNew,
+  onMenu,
+}: Props) {
   const t = useT();
   const state = runState(selected ? statuses[selected.id] : undefined);
 
@@ -36,7 +52,12 @@ export function ListLayout({ instances, statuses, selected, log, onSelect, onPla
             <PlusIcon size={16} />
           </button>
         </header>
-        <InstanceList instances={instances} selectedId={selected?.id ?? null} onSelect={onSelect} />
+        <InstanceList
+          instances={instances}
+          selectedId={selected?.id ?? null}
+          onSelect={onSelect}
+          onMenu={onMenu}
+        />
       </div>
 
       <div className="detail">
@@ -45,19 +66,32 @@ export function ListLayout({ instances, statuses, selected, log, onSelect, onPla
             <h2>{selected ? selected.name : t("instances.noneSelected")}</h2>
             {selected && (
               <p className="subtitle">
-                {t("instances.minecraft", { version: selected.mcVersion })} ·{" "}
-                <InstanceState state={state} />
+                {t("instances.minecraft", { version: selected.mcVersion })}
+                {loaderFlag(selected.loader).replace(" --", " · ")}{" "}
+                ·{" "}
+                <InstanceState state={state} instanceId={selected.id} />
               </p>
             )}
           </div>
-          <button
-            type="button"
-            className="play big"
-            disabled={!selected || isBusy(state)}
-            onClick={() => selected && onPlay(selected.id)}
-          >
-            <PlayIcon size={16} /> {t("instances.play")}
-          </button>
+          <div className="detail-actions">
+            {selected && (
+              <MenuButton
+                label={t("instances.menu")}
+                onMenu={(x, y, toggle) => onMenu(selected.id, x, y, toggle)}
+              >
+                <MoreIcon size={18} />
+              </MenuButton>
+            )}
+            {selected && (
+              <PlayButton
+                state={state}
+                onPlay={() => onPlay(selected.id)}
+                onStop={() => onStop(selected.id)}
+                className="big"
+                iconSize={16}
+              />
+            )}
+          </div>
         </header>
         <LogPanel entries={log} />
       </div>

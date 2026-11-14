@@ -30,6 +30,19 @@ sha1 = "0.11"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 regex-lite = "0.1"
 os_info = { version = "3", default-features = false }
+# «Открыть папку инстанса» — в файловом менеджере системы (xdg-open / Проводник).
+tauri-plugin-opener = "2"
+# Удалённый инстанс уходит в системную корзину, а не стирается: в нём миры игрока.
+trash = "5"
+# Токены входа — в системном хранилище паролей (правило 5 в CLAUDE.md): Secret Service
+# на Linux, Credential Manager на Windows, Keychain на macOS.
+keyring = "4"
+# SHA-256 — проверить, что скачанный authlib-injector тот самый (сумма зашита в коде).
+sha2 = "0.10"
+
+# «Остановить игру» на Linux и macOS: сигнал SIGTERM процессу игры (она сохраняет мир).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 # Что играет в системе (плеер в лаунчере). Linux — MPRIS через D-Bus: zbus написан на чистом
 # Rust, без системной libdbus, и работает поверх того же tokio.
@@ -38,12 +51,26 @@ zbus = { version = "6", default-features = false, features = ["tokio", "proxy"] 
 
 # Windows — системные медиасессии (SMTC). Та же версия `windows`, что уже тянет Tauri:
 # второй раз она не собирается. Win32_System_WinRT — чтобы включить WinRT в рабочем потоке.
+# Win32_Media_Audio* и Com — громкость системы и звук для визуализатора (WASAPI loopback);
+# StructuredStorage и Variant нужны для IMMDevice::Activate. WindowsAndMessaging и Foundation —
+# «остановить игру»: окнам игры шлётся WM_CLOSE, как от крестика. SystemInformation — сколько
+# в компьютере памяти (ползунок памяти в настройках Java). Storage_FileSystem — атрибут
+# «скрытый» у служебных папок в папке игры (instances/tidy.rs).
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
   "Media_Control",
   "Foundation",
   "Storage_Streams",
   "Win32_System_WinRT",
+  "Win32_Media_Audio",
+  "Win32_Media_Audio_Endpoints",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Variant",
+  "Win32_Foundation",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_System_SystemInformation",
+  "Win32_Storage_FileSystem",
 ] }
 
 [dev-dependencies]

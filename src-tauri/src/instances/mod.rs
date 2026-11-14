@@ -4,6 +4,8 @@
 //! Здесь нет ничего от Tauri: модуль работает с обычной папкой, поэтому его можно
 //! тестировать без окна и без WebView.
 
+pub mod tidy;
+
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -12,10 +14,15 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, Result};
+use crate::net::sha1_hex;
 use crate::paths::safe_name;
+use crate::settings::background::image_format;
 
 const INSTANCE_FILE: &str = "instance.json";
 const MAX_FIELD_LEN: usize = 64;
+/// Картинка сборки приходит уже ужатой (256×256) — больше ей быть незачем.
+const MAX_ICON_BYTES: usize = 2 * 1024 * 1024;
+const ICON_PREFIX: &str = "icon-";
 
 /// `camelCase` — чтобы в TypeScript поля назывались привычно: `mcVersion`, `createdAt`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,8 +34,51 @@ pub struct Instance {
     pub mc_version: String,
     /// Секунды с 1970 года.
     pub created_at: u64,
+    /// На каком ядре запускается игра. У инстансов из старых версий лаунчера поля нет —
+    /// значит, ванилла.
+    #[serde(default)]
+    pub loader: Loader,
+    /// Своя картинка сборки — имя файла в папке инстанса (`icon-<хеш>.<формат>`).
+    /// Нет — интерфейс показывает всё как без неё.
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
+/// Ядро (загрузчик модов), на котором запускается игра.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Loader {
+    /// Чистая игра, без модов.
+    #[default]
+    Vanilla,
+    /// Fabric — лёгкий загрузчик модов; `version` — версия загрузчика (`0.16.14`).
+    Fabric { version: String },
+    /// NeoForge — `version` вида `21.1.77`.
+    NeoForge { version: String },
+    /// Forge — `version` без версии игры: `47.4.28` (для 1.20.1).
+    Forge { version: String },
+}
+
+impl Loader {
+    /// Проверяет то, что пришло из интерфейса: версия ядра пойдёт в адреса и имена файлов.
+    fn checked(self) -> Result<Self> {
+        match &self {
+            Loader::Vanilla => {}
+            Loader::Fabric { version }
+            | Loader::NeoForge { version }
+            | Loader::Forge { version } => crate::versions::loader::check_version(version)?,
+        }
+        Ok(self)
+    }
+}
+
+/// Папки, которые человек ищет в папке игры. Игра заводит их сама, но только при первом
+/// запуске — а до него папка пустая, и непонятно, куда класть миры и ресурспаки.
+const GAME_FOLDERS: [&str; 3] = ["saves", "resourcepacks", "screenshots"];
+/// …и у сборки с ядром: моды (их ищут Fabric, Forge и NeoForge), их настройки, шейдеры.
+const MODDED_FOLDERS: [&str; 3] = ["mods", "config", "shaderpacks"];
+
+#[derive(Debug, Clone)]
 pub struct InstanceStore {
     root: PathBuf,
 }
@@ -88,36 +138,37 @@ impl InstanceStore {
         self.root.join(&instance.id).join("natives")
     }
 
-    pub fn create(&self, name: &str, mc_version: &str) -> Result<Instance> {
+    /// Папка инстанса целиком: `instance.json`, игра, natives.
+    pub fn dir(&self, instance: &Instance) -> PathBuf {
+        self.root.join(&instance.id)
+    }
+
+    /// Папка игры со стандартными папками внутри — её человек открывает из меню инстанса.
+    pub fn prepare_game_dir(&self, instance: &Instance) -> Result<PathBuf> {
+        let game = self.game_dir(instance);
+        let modded = !matches!(instance.loader, Loader::Vanilla);
+        let folders = GAME_FOLDERS
+            .iter()
+            .chain(MODDED_FOLDERS.iter().filter(|_| modded));
+        for folder in folders {
+            fs::create_dir_all(game.join(folder))?;
+        }
+        Ok(game)
+    }
+
+    pub fn create(&self, name: &str, mc_version: &str, loader: Loader) -> Result<Instance> {
         let name = checked_field(name, "название")?;
         let mc_version = checked_field(mc_version, "версия игры")?;
-
-        fs::create_dir_all(&self.root)?;
-
-        // Подбираем свободное имя папки: `мир`, `мир-2`, `мир-3`…
-        // `create_dir` падает, если папка уже есть, — так имя занимается за один шаг,
-        // без зазора между «проверил» и «создал».
-        let base = slugify(name);
-        let mut attempt = 1;
-        let (id, dir) = loop {
-            let id = if attempt == 1 {
-                base.clone()
-            } else {
-                format!("{base}-{attempt}")
-            };
-            let dir = self.root.join(&id);
-            match fs::create_dir(&dir) {
-                Ok(()) => break (id, dir),
-                Err(err) if err.kind() == ErrorKind::AlreadyExists => attempt += 1,
-                Err(err) => return Err(err.into()),
-            }
-        };
+        let loader = loader.checked()?;
+        let (id, dir) = self.claim_folder(name)?;
 
         let instance = Instance {
             id,
             name: name.to_string(),
             mc_version: mc_version.to_string(),
             created_at: unix_now(),
+            loader,
+            icon: None,
         };
         if let Err(err) = write_instance(&dir, &instance) {
             // Не оставляем после себя пустую папку без instance.json.
@@ -125,6 +176,168 @@ impl InstanceStore {
             return Err(err);
         }
         Ok(instance)
+    }
+
+    /// Новое название, версия и ядро. Папка остаётся прежней: на неё могут ссылаться ярлыки
+    /// и привычки человека, а миры внутри никуда не переезжают.
+    pub fn update(
+        &self,
+        id: &str,
+        name: &str,
+        mc_version: &str,
+        loader: Loader,
+    ) -> Result<Instance> {
+        let mut instance = self.get(id)?;
+        instance.name = checked_field(name, "название")?.to_string();
+        instance.mc_version = checked_field(mc_version, "версия игры")?.to_string();
+        instance.loader = loader.checked()?;
+        write_instance(&self.dir(&instance), &instance)?;
+        Ok(instance)
+    }
+
+    /// Копия инстанса со всем содержимым: миры, моды, настройки игры.
+    /// Распакованные natives не копируются — они пересоздаются при запуске.
+    pub fn duplicate(&self, id: &str, name: &str) -> Result<Instance> {
+        let source = self.get(id)?;
+        let name = checked_field(name, "название")?;
+        let (new_id, dir) = self.claim_folder(name)?;
+
+        let copy = Instance {
+            id: new_id,
+            name: name.to_string(),
+            mc_version: source.mc_version.clone(),
+            created_at: unix_now(),
+            loader: source.loader.clone(),
+            icon: source.icon.clone(),
+        };
+        let result = copy_dir(&self.game_dir(&source), &self.game_dir(&copy))
+            .and_then(|()| copy_icon(&self.dir(&source), &dir, copy.icon.as_deref()))
+            .and_then(|()| write_instance(&dir, &copy));
+        if let Err(err) = result {
+            // Недокопированный инстанс хуже, чем никакого.
+            let _ = fs::remove_dir_all(&dir);
+            return Err(err);
+        }
+        Ok(copy)
+    }
+
+    /// Ставит свою картинку сборки. Интерфейс уже обрезал её до квадрата и ужал, здесь —
+    /// проверка, что это картинка, и копия в папку инстанса. Прежняя картинка удаляется.
+    pub fn set_icon(&self, id: &str, bytes: &[u8]) -> Result<Instance> {
+        if bytes.len() > MAX_ICON_BYTES {
+            return Err(AppError::ImageTooLarge {
+                max_mb: (MAX_ICON_BYTES / (1024 * 1024)) as u32,
+            });
+        }
+        let format = image_format(bytes).ok_or(AppError::NotAnImage)?;
+        let mut instance = self.get(id)?;
+        let dir = self.dir(&instance);
+        let name = format!("{ICON_PREFIX}{}.{format}", &sha1_hex(bytes)[..12]);
+        crate::settings::write_atomically(&dir.join(&name), bytes)?;
+        let previous = instance.icon.replace(name.clone());
+        write_instance(&dir, &instance)?;
+        if let Some(previous) = previous.filter(|previous| *previous != name) {
+            remove_icon(&dir, &previous);
+        }
+        Ok(instance)
+    }
+
+    /// Убирает свою картинку — сборка снова выглядит как без неё.
+    pub fn clear_icon(&self, id: &str) -> Result<Instance> {
+        let mut instance = self.get(id)?;
+        let dir = self.dir(&instance);
+        if let Some(previous) = instance.icon.take() {
+            write_instance(&dir, &instance)?;
+            remove_icon(&dir, &previous);
+        }
+        Ok(instance)
+    }
+
+    /// Байты картинки сборки.
+    pub fn icon(&self, id: &str) -> Result<Vec<u8>> {
+        let instance = self.get(id)?;
+        let name = instance
+            .icon
+            .as_deref()
+            .ok_or_else(|| AppError::Invalid("у сборки нет своей картинки".to_string()))?;
+        Ok(fs::read(self.dir(&instance).join(checked_icon(name)?))?)
+    }
+
+    /// Занимает свободную папку под новый инстанс: `мир`, `мир-2`, `мир-3`…
+    /// `create_dir` падает, если папка уже есть, — так имя занимается за один шаг,
+    /// без зазора между «проверил» и «создал».
+    fn claim_folder(&self, name: &str) -> Result<(String, PathBuf)> {
+        fs::create_dir_all(&self.root)?;
+        let base = slugify(name);
+        let mut attempt = 1;
+        loop {
+            let id = if attempt == 1 {
+                base.clone()
+            } else {
+                format!("{base}-{attempt}")
+            };
+            let dir = self.root.join(&id);
+            match fs::create_dir(&dir) {
+                Ok(()) => return Ok((id, dir)),
+                Err(err) if err.kind() == ErrorKind::AlreadyExists => attempt += 1,
+                Err(err) => return Err(err.into()),
+            }
+        }
+    }
+}
+
+/// Копирует папку со всем содержимым. Ссылки (symlink) не повторяются и не разыменовываются:
+/// ссылка из инстанса наружу не должна превратиться в копию чужих файлов.
+/// Папки-источника может и не быть — у ни разу не запущенного инстанса её нет.
+fn copy_dir(from: &Path, to: &Path) -> Result<()> {
+    let entries = match fs::read_dir(from) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(err.into()),
+    };
+    fs::create_dir_all(to)?;
+    for entry in entries {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let target = to.join(entry.file_name());
+        if kind.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else if kind.is_file() {
+            fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
+}
+
+/// Картинка копии — та же, что у оригинала.
+fn copy_icon(from: &Path, to: &Path, icon: Option<&str>) -> Result<()> {
+    if let Some(name) = icon {
+        let name = checked_icon(name)?;
+        fs::copy(from.join(name), to.join(name))?;
+    }
+    Ok(())
+}
+
+/// Удаляет прежнюю картинку. Не вышло — не беда: лишний файл в папке сборки.
+fn remove_icon(dir: &Path, name: &str) {
+    let Ok(name) = checked_icon(name) else { return };
+    match fs::remove_file(dir.join(name)) {
+        Ok(()) => {}
+        Err(err) if err.kind() == ErrorKind::NotFound => {}
+        Err(err) => eprintln!("не удалось удалить старую картинку сборки {name}: {err}"),
+    }
+}
+
+/// Имя картинки из instance.json — только наше и только внутри папки инстанса: файл
+/// правят руками, и `../` в нём не должен увести за её пределы.
+fn checked_icon(name: &str) -> Result<&str> {
+    let name = safe_name(name)?;
+    if name.starts_with(ICON_PREFIX) {
+        Ok(name)
+    } else {
+        Err(AppError::Invalid(format!(
+            "это не картинка сборки: {name:?}"
+        )))
     }
 }
 
@@ -221,7 +434,9 @@ mod tests {
     #[test]
     fn created_instance_is_saved_and_listed() {
         let (tmp, store) = store();
-        let created = store.create("  My World  ", " 1.21.4 ").unwrap();
+        let created = store
+            .create("  My World  ", " 1.21.4 ", Loader::Vanilla)
+            .unwrap();
 
         assert_eq!(created.id, "my-world");
         assert_eq!(created.name, "My World");
@@ -240,9 +455,9 @@ mod tests {
     #[test]
     fn same_name_gets_a_numbered_folder() {
         let (_tmp, store) = store();
-        let first = store.create("Мир", "1.21.4").unwrap();
-        let second = store.create("Мир", "1.20.1").unwrap();
-        let third = store.create("мир", "1.20.1").unwrap();
+        let first = store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
+        let second = store.create("Мир", "1.20.1", Loader::Vanilla).unwrap();
+        let third = store.create("мир", "1.20.1", Loader::Vanilla).unwrap();
 
         assert_eq!(first.id, "мир");
         assert_eq!(second.id, "мир-2");
@@ -254,12 +469,15 @@ mod tests {
     fn empty_and_too_long_fields_are_rejected() {
         let (_tmp, store) = store();
         assert!(matches!(
-            store.create("   ", "1.21.4"),
+            store.create("   ", "1.21.4", Loader::Vanilla),
             Err(AppError::Invalid(_))
         ));
-        assert!(matches!(store.create("Мир", ""), Err(AppError::Invalid(_))));
         assert!(matches!(
-            store.create(&"я".repeat(MAX_FIELD_LEN + 1), "1.21.4"),
+            store.create("Мир", "", Loader::Vanilla),
+            Err(AppError::Invalid(_))
+        ));
+        assert!(matches!(
+            store.create(&"я".repeat(MAX_FIELD_LEN + 1), "1.21.4", Loader::Vanilla),
             Err(AppError::Invalid(_))
         ));
         assert!(store.list().unwrap().is_empty());
@@ -280,7 +498,7 @@ mod tests {
     #[test]
     fn get_does_not_escape_the_instances_folder() {
         let (tmp, store) = store();
-        store.create("Мир", "1.21.4").unwrap();
+        store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
         // Приманка: валидный instance.json на уровень выше папки инстансов.
         fs::write(
             tmp.path().join(INSTANCE_FILE),
@@ -299,7 +517,7 @@ mod tests {
     #[test]
     fn broken_instance_does_not_hide_the_rest() {
         let (tmp, store) = store();
-        let good = store.create("Мир", "1.21.4").unwrap();
+        let good = store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
         let broken = tmp.path().join("instances").join("broken");
         fs::create_dir(&broken).unwrap();
         fs::write(broken.join(INSTANCE_FILE), "{ это не json").unwrap();
@@ -309,9 +527,68 @@ mod tests {
     }
 
     #[test]
+    fn update_changes_name_and_version_but_keeps_the_folder() {
+        let (_tmp, store) = store();
+        let created = store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
+
+        let updated = store
+            .update("мир", " Выживание ", "1.20.1", Loader::Vanilla)
+            .unwrap();
+        assert_eq!(updated.id, "мир");
+        assert_eq!(updated.name, "Выживание");
+        assert_eq!(updated.mc_version, "1.20.1");
+        assert_eq!(updated.created_at, created.created_at);
+        assert_eq!(store.get("мир").unwrap(), updated);
+
+        assert!(matches!(
+            store.update("мир", " ", "1.20.1", Loader::Vanilla),
+            Err(AppError::Invalid(_))
+        ));
+        assert!(matches!(
+            store.update("нет-такого", "x", "1", Loader::Vanilla),
+            Err(AppError::InstanceNotFound(_))
+        ));
+    }
+
+    #[test]
+    fn duplicate_copies_the_game_folder_but_not_natives() {
+        let (_tmp, store) = store();
+        let source = store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
+        let level = store.game_dir(&source).join("saves").join("дом");
+        fs::create_dir_all(&level).unwrap();
+        fs::write(level.join("level.dat"), "мир").unwrap();
+        fs::create_dir_all(store.natives_dir(&source)).unwrap();
+        fs::write(store.natives_dir(&source).join("lwjgl.so"), "x").unwrap();
+
+        let copy = store.duplicate("мир", "Мир (копия)").unwrap();
+        assert_eq!(copy.id, "мир-копия");
+        assert_eq!(copy.mc_version, "1.21.4");
+        assert_eq!(
+            fs::read_to_string(
+                store
+                    .game_dir(&copy)
+                    .join("saves")
+                    .join("дом")
+                    .join("level.dat")
+            )
+            .unwrap(),
+            "мир"
+        );
+        assert!(!store.natives_dir(&copy).exists());
+        // Оригинал на месте.
+        assert!(level.join("level.dat").is_file());
+        assert_eq!(store.list().unwrap().len(), 2);
+
+        // Ни разу не запускавшийся инстанс тоже копируется — просто без папки игры.
+        let fresh = store.create("Новый", "1.21.4", Loader::Vanilla).unwrap();
+        let fresh_copy = store.duplicate(&fresh.id, "Новый 2").unwrap();
+        assert!(store.get(&fresh_copy.id).is_ok());
+    }
+
+    #[test]
     fn id_follows_the_folder_name() {
         let (tmp, store) = store();
-        store.create("Мир", "1.21.4").unwrap();
+        store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
         let root = tmp.path().join("instances");
         fs::rename(root.join("мир"), root.join("renamed")).unwrap();
 
@@ -319,5 +596,121 @@ mod tests {
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].id, "renamed");
         assert_eq!(listed[0].name, "Мир");
+    }
+
+    #[test]
+    fn opened_game_folder_is_not_empty() {
+        let (_tmp, store) = store();
+        let vanilla = store.create("Ванила", "1.20.1", Loader::Vanilla).unwrap();
+        let game = store.prepare_game_dir(&vanilla).unwrap();
+        assert_eq!(game, store.game_dir(&vanilla));
+        assert!(game.join("saves").is_dir() && game.join("resourcepacks").is_dir());
+        assert!(!game.join("mods").exists(), "ваниле папка модов ни к чему");
+
+        let fabric = Loader::Fabric {
+            version: "0.16.14".to_string(),
+        };
+        let modded = store.create("Моды", "1.20.1", fabric).unwrap();
+        let game = store.prepare_game_dir(&modded).unwrap();
+        assert!(game.join("mods").is_dir() && game.join("config").is_dir());
+        // Второй раз — ничего не ломается: папки уже есть.
+        std::fs::write(game.join("mods").join("sodium.jar"), b"jar").unwrap();
+        store.prepare_game_dir(&modded).unwrap();
+        assert!(game.join("mods").join("sodium.jar").is_file());
+    }
+
+    #[test]
+    fn loader_is_kept_and_old_files_mean_vanilla() {
+        let (_tmp, store) = store();
+        let fabric = Loader::Fabric {
+            version: "0.16.14".to_string(),
+        };
+        let created = store.create("Моды", "1.21.1", fabric.clone()).unwrap();
+        assert_eq!(store.get(&created.id).unwrap().loader, fabric);
+        let copy = store.duplicate(&created.id, "Моды 2").unwrap();
+        assert_eq!(copy.loader, fabric, "копия — на том же ядре");
+        let back = store
+            .update(&created.id, "Моды", "1.21.1", Loader::Vanilla)
+            .unwrap();
+        assert_eq!(back.loader, Loader::Vanilla);
+
+        let bad = Loader::Fabric {
+            version: "../../x".to_string(),
+        };
+        assert!(store.create("Плохо", "1.21.1", bad).is_err());
+
+        // Так instance.json записывали версии лаунчера до появления ядер.
+        let old: Instance = serde_json::from_str(
+            r#"{"id": "мир", "name": "Мир", "mcVersion": "1.20.1", "createdAt": 1}"#,
+        )
+        .unwrap();
+        assert_eq!(old.loader, Loader::Vanilla);
+        assert_eq!(old.icon, None, "без картинки — как раньше");
+        assert_eq!(
+            serde_json::to_value(&fabric).unwrap(),
+            serde_json::json!({"kind": "fabric", "version": "0.16.14"})
+        );
+    }
+
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR-1";
+    const OTHER_PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR-2";
+
+    #[test]
+    fn icon_is_stored_replaced_copied_and_cleared() {
+        let (_tmp, store) = store();
+        let created = store.create("Сборка", "1.21.1", Loader::Vanilla).unwrap();
+        let dir = store.dir(&created);
+
+        let with_icon = store.set_icon(&created.id, PNG).unwrap();
+        let first = with_icon.icon.clone().unwrap();
+        assert!(
+            first.starts_with("icon-") && first.ends_with(".png"),
+            "{first}"
+        );
+        assert_eq!(
+            store.get(&created.id).unwrap().icon.as_deref(),
+            Some(&*first)
+        );
+        assert_eq!(store.icon(&created.id).unwrap(), PNG);
+
+        // Новая картинка заменяет старую, старый файл удаляется.
+        let second = store
+            .set_icon(&created.id, OTHER_PNG)
+            .unwrap()
+            .icon
+            .unwrap();
+        assert_ne!(first, second);
+        assert!(!dir.join(&first).exists());
+        assert_eq!(store.icon(&created.id).unwrap(), OTHER_PNG);
+
+        // Правка названия картинку не теряет, копия забирает её с собой.
+        let renamed = store
+            .update(&created.id, "Сборка!", "1.21.1", Loader::Vanilla)
+            .unwrap();
+        assert_eq!(renamed.icon.as_deref(), Some(&*second));
+        let copy = store.duplicate(&created.id, "Копия").unwrap();
+        assert_eq!(store.icon(&copy.id).unwrap(), OTHER_PNG);
+
+        let cleared = store.clear_icon(&created.id).unwrap();
+        assert_eq!(cleared.icon, None);
+        assert!(!dir.join(&second).exists());
+        assert!(store.icon(&created.id).is_err());
+        assert_eq!(store.icon(&copy.id).unwrap(), OTHER_PNG, "у копии — своя");
+    }
+
+    #[test]
+    fn icon_must_be_a_picture_inside_the_instance() {
+        let (_tmp, store) = store();
+        let created = store.create("Сборка", "1.21.1", Loader::Vanilla).unwrap();
+        assert!(matches!(
+            store.set_icon(&created.id, b"MZ not a picture"),
+            Err(AppError::NotAnImage)
+        ));
+
+        // instance.json правят руками: путь наружу из папки инстанса не читается.
+        let mut hacked = store.get(&created.id).unwrap();
+        hacked.icon = Some("../../secret.png".to_string());
+        write_instance(&store.dir(&hacked), &hacked).unwrap();
+        assert!(store.icon(&created.id).is_err());
     }
 }

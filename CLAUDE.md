@@ -16,6 +16,10 @@
 1. **Вход только через Microsoft.** Никаких оффлайн-аккаунтов для пользователей, никакого Ely.by,
    authlib-injector или «пиратских» режимов. Это убило бы монетизацию (платёжки банят такое),
    повод для Mojang отозвать доступ к API и риск DMCA.
+   Единственное исключение (решение владельца проекта, 2026-11-13): для тестов без лицензии вход
+   через Ely.by и authlib-injector есть ТОЛЬКО в debug-сборках — модули `auth::ely` и
+   `launch::injector` под `#[cfg(debug_assertions)]`, в релизе их кода нет, команды отвечают
+   «не поддерживается». Как и dev-оффлайн (правило 6), это не функция для игроков.
 2. **Проверка владения игрой** через `/entitlements/mcstore`. Если игры нет — запускать
    **официальный демо-режим** (`--demo`), а не полную игру.
 3. **Не использовать чужие Azure Client ID и API-ключи** (Prism, MultiMC и др.). Только свой.
@@ -81,6 +85,8 @@ EFFORTLAUNCHER_DEV_OFFLINE=<ник> EFFORTLAUNCHER_DEV_DEMO=1 npm run tauri dev 
 npm run build                                    # типы TS + сборка фронтенда (нужна до cargo: Tauri вшивает dist)
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 cd src-tauri && cargo test -- --ignored          # + проверка всех версий Mojang по сети (~3 с)
+cd src-tauri && EFFORTLAUNCHER_SMOKE="1.20.1,1.21.1:fabric,26.2:forge" cargo test smoke -- --ignored --nocapture
+                                                 # игры по-настоящему до меню; окна — в невидимый cage (см. launch/smoke.rs)
 sh scripts/install-local.sh <ник>                # поставить себе: меню приложений + команда effortlauncher
 sh scripts/fonts.sh                              # пересобрать урезанные шрифты src/fonts/ (нужен fonttools)
 ```

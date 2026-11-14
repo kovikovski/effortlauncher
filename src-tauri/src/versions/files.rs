@@ -58,7 +58,10 @@ pub fn game_files(meta: &VersionMeta, env: &Env, dirs: &Dirs) -> Result<GameFile
             let path = dirs.libraries().join(safe_relative(&artifact.relative)?);
             // В некоторых версиях одна и та же библиотека указана дважды.
             if on_classpath.insert(path.clone()) {
-                files.downloads.push(artifact.download(path.clone()));
+                // Пустая ссылка — файл делает установщик ядра (Forge), качать его неоткуда.
+                if !artifact.url.is_empty() {
+                    files.downloads.push(artifact.download(path.clone()));
+                }
                 files.classpath.push(path);
             }
         }
@@ -97,6 +100,22 @@ pub fn game_files(meta: &VersionMeta, env: &Env, dirs: &Dirs) -> Result<GameFile
     Ok(files)
 }
 
+/// Загрузки для списка библиотек без правил ОС и classpath — инструменты установщиков ядер
+/// (NeoForge, Forge). Файлы с пустой ссылкой делает сам установщик — их не качаем.
+pub fn library_downloads(libraries: &[Library], dirs: &Dirs) -> Result<Vec<Download>> {
+    let mut downloads = Vec::new();
+    for library in libraries {
+        let coords = MavenCoords::parse(&library.name)?;
+        if let Some(artifact) = main_artifact(library, &coords)
+            && !artifact.url.is_empty()
+        {
+            let path = dirs.libraries().join(safe_relative(&artifact.relative)?);
+            downloads.push(artifact.download(path));
+        }
+    }
+    Ok(downloads)
+}
+
 /// Файл библиотеки: откуда качать и куда положить относительно папки библиотек.
 struct Artifact {
     relative: String,
@@ -118,12 +137,20 @@ impl Artifact {
     /// Для библиотек без блока `downloads`: путь и ссылка выводятся из Maven-координат.
     fn from_maven(library: &Library, coords: &MavenCoords) -> Self {
         let relative = coords.path();
-        let repo = library.url.as_deref().unwrap_or(DEFAULT_LIBRARY_REPO);
+        let url = match library.url.as_deref() {
+            // Пустая ссылка, как и в `downloads`: файл кладёт установщик ядра (старый Forge).
+            Some("") => String::new(),
+            repo => format!(
+                "{}/{relative}",
+                repo.unwrap_or(DEFAULT_LIBRARY_REPO).trim_end_matches('/')
+            ),
+        };
         Self {
-            url: format!("{}/{relative}", repo.trim_end_matches('/')),
+            url,
             relative,
-            sha1: None,
-            size: None,
+            // Есть у библиотек ядер (Fabric) — тогда и они проверяются при загрузке.
+            sha1: library.sha1.clone(),
+            size: library.size,
         }
     }
 

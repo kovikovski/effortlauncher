@@ -23,6 +23,10 @@ pub const MAX_BACKGROUND_BLUR: u8 = 20;
 pub const SCALE_RANGE: std::ops::RangeInclusive<u8> = 80..=150;
 /// Непрозрачность панелей поверх картинки фона, проценты: ниже 40 текст уже не читается.
 pub const PANEL_OPACITY_RANGE: std::ops::RangeInclusive<u8> = 40..=100;
+/// Память для игры, МБ: меньше 512 не запустится даже ванилла, больше 64 ГБ — явно ошибка.
+pub const MEMORY_RANGE: std::ops::RangeInclusive<u32> = 512..=65_536;
+/// Длина путей и строки аргументов Java — с запасом, но не бесконечно.
+const MAX_JAVA_TEXT: usize = 2_000;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -42,6 +46,10 @@ pub enum Layout {
     Cards,
     /// Список слева, выбранный инстанс справа.
     List,
+    /// Плотная таблица: строка на инстанс.
+    Compact,
+    /// «Витрина»: выбранный инстанс крупно, остальные лентой внизу.
+    Focus,
 }
 
 /// `default` на всей структуре: поле, которого нет в файле (его записала старая версия
@@ -53,6 +61,9 @@ pub struct Settings {
     pub layout: Layout,
     pub startup_animation: bool,
     pub appearance: Appearance,
+    pub java: JavaSettings,
+    /// Порядок в папке игры: служебное прячется, старые логи чистятся (instances::tidy).
+    pub tidy_game_folder: bool,
 }
 
 impl Default for Settings {
@@ -62,7 +73,51 @@ impl Default for Settings {
             layout: Layout::Cards,
             startup_animation: true,
             appearance: Appearance::default(),
+            java: JavaSettings::default(),
+            tidy_game_folder: true,
         }
+    }
+}
+
+/// Java для игры — общие для всех инстансов (свои на инстанс — потом).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct JavaSettings {
+    /// Сколько памяти игре можно занять, МБ (`-Xmx`).
+    pub memory_mb: u32,
+    /// Своя Java — путь к `java` (`javaw.exe` на Windows). `None` или пусто — та, что нужна
+    /// версии игры, от Mojang (качается сама).
+    pub path: Option<String>,
+    /// Дополнительные аргументы Java через пробел — для опытных (`-XX:+UseZGC`…).
+    pub jvm_args: String,
+}
+
+impl Default for JavaSettings {
+    fn default() -> Self {
+        Self {
+            // Столько же по умолчанию даёт официальный лаунчер.
+            memory_mb: 2048,
+            path: None,
+            jvm_args: String::new(),
+        }
+    }
+}
+
+impl JavaSettings {
+    /// Своя Java, если она указана (пустое поле — всё равно что не указана).
+    pub fn custom_path(&self) -> Option<&str> {
+        self.path
+            .as_deref()
+            .map(str::trim)
+            .filter(|path| !path.is_empty())
+    }
+
+    /// Дополнительные аргументы Java по одному.
+    pub fn extra_args(&self) -> Vec<String> {
+        self.jvm_args
+            .split_whitespace()
+            .map(str::to_string)
+            .collect()
     }
 }
 
@@ -85,14 +140,31 @@ pub struct Appearance {
     pub scale: u8,
     pub corners: Corners,
     pub rail_side: RailSide,
+    /// Стиль элементов: переключатели, флажки, карточки, отклик кнопок.
+    pub ui_style: UiStyle,
+    /// Как выглядят пункты панели разделов: текст, значки с текстом или одни значки.
+    pub rail_style: RailStyle,
+    /// Значки рядом с надписями: на вкладках настроек, кнопках.
+    pub icons: bool,
     /// Переходы и появления элементов. Выключено — интерфейс просто переключается.
     pub animations: bool,
+    /// Как одна страница сменяет другую.
+    pub page_animation: PageAnimation,
+    /// Скорость всех заметных анимаций: переходов, островка, подсветки на панели.
+    pub animation_speed: AnimationSpeed,
     /// Свечение вокруг выбранного и кнопок.
     pub glow: bool,
     /// Мигающий курсор после заголовков. Выключено — курсор просто стоит.
     pub cursor_blink: bool,
-    /// Где плеер-«остров»: показывает, что играет в системе.
-    pub player: PlayerPosition,
+    /// Плеер-«островок»: что играет в системе, кнопки, громкость.
+    pub show_player: bool,
+    /// С какого края окна растёт островок.
+    pub player_place: PlayerPlace,
+    /// Полоски спектра по бокам островка — «как cava».
+    pub visualizer: bool,
+    /// Островок уезжает за край окна, когда ничего не играет и не стоит на паузе.
+    /// Выключено — висит всегда («ничего не играет»), как в первых версиях.
+    pub player_auto_hide: bool,
 }
 
 impl Default for Appearance {
@@ -108,10 +180,18 @@ impl Default for Appearance {
             scale: 100,
             corners: Corners::Sharp,
             rail_side: RailSide::Left,
+            ui_style: UiStyle::Modern,
+            rail_style: RailStyle::Full,
+            icons: true,
             animations: true,
+            page_animation: PageAnimation::Rise,
+            animation_speed: AnimationSpeed::Normal,
             glow: true,
             cursor_blink: true,
-            player: PlayerPosition::Bottom,
+            show_player: true,
+            player_place: PlayerPlace::Top,
+            visualizer: true,
+            player_auto_hide: true,
         }
     }
 }
@@ -123,6 +203,12 @@ pub enum Font {
     #[default]
     Jetbrains,
     Iosevka,
+    /// IBM Plex Mono.
+    Plex,
+    /// Fira Code.
+    Fira,
+    /// Source Code Pro.
+    SourceCode,
     System,
 }
 
@@ -137,14 +223,11 @@ pub enum Corners {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum PlayerPosition {
-    /// Плеера нет.
-    Off,
-    Top,
+pub enum PlayerPlace {
+    /// Сверху по центру, как островок в панели.
     #[default]
+    Top,
     Bottom,
-    /// Колонкой справа.
-    Right,
 }
 
 /// С какой стороны окна панель иконок.
@@ -154,6 +237,57 @@ pub enum RailSide {
     #[default]
     Left,
     Right,
+}
+
+/// Стиль элементов интерфейса.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UiStyle {
+    /// Переключатели-сегменты, тумблеры, спокойные карточки с откликом на мышь.
+    #[default]
+    Modern,
+    /// Как в первых версиях: «● ○», обычные флажки, все кнопки «играть» в акценте.
+    Classic,
+}
+
+/// Вид пунктов панели разделов.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RailStyle {
+    /// Узкая, одни значки; под мышью выезжает и отодвигает страницу — значки с надписями.
+    /// Пока бета.
+    Auto,
+    /// Только надписи, строки разделены линиями — как в первых версиях.
+    Text,
+    /// Значок и надпись.
+    #[default]
+    Full,
+    /// Одни значки: панель узкая, надпись — во всплывающей подсказке.
+    Icons,
+}
+
+/// Переход между страницами.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PageAnimation {
+    /// Новая страница всплывает снизу и проявляется, старая быстро гаснет.
+    #[default]
+    Rise,
+    /// Просто растворение одной в другой.
+    Fade,
+    /// Страницы листаются вбок.
+    Slide,
+    /// Вертикальный «свайп», как воркспейсы в Hyprland, — как в первых версиях.
+    Swipe,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AnimationSpeed {
+    Slow,
+    #[default]
+    Normal,
+    Fast,
 }
 
 impl Settings {
@@ -172,6 +306,25 @@ impl Settings {
             return Err(AppError::Invalid(format!(
                 "затемнение фона 0–{MAX_BACKGROUND_DIM}%, размытие 0–{MAX_BACKGROUND_BLUR} px"
             )));
+        }
+        let java = &self.java;
+        if !MEMORY_RANGE.contains(&java.memory_mb) {
+            return Err(AppError::Invalid(format!(
+                "память для игры {}–{} МБ, а не {}",
+                MEMORY_RANGE.start(),
+                MEMORY_RANGE.end(),
+                java.memory_mb
+            )));
+        }
+        if java
+            .path
+            .as_ref()
+            .is_some_and(|path| path.len() > MAX_JAVA_TEXT)
+            || java.jvm_args.len() > MAX_JAVA_TEXT
+        {
+            return Err(AppError::Invalid(
+                "путь к Java или аргументы Java слишком длинные".to_string(),
+            ));
         }
         if !SCALE_RANGE.contains(&appearance.scale)
             || !PANEL_OPACITY_RANGE.contains(&appearance.panel_opacity)
@@ -252,10 +405,40 @@ impl SettingsStore {
 
 fn read(path: &Path) -> Result<Settings> {
     match fs::read_to_string(path) {
-        Ok(text) => Ok(serde_json::from_str(&text)?),
+        Ok(text) => {
+            let mut value: serde_json::Value = serde_json::from_str(&text)?;
+            migrate(&mut value);
+            Ok(serde_json::from_value(value)?)
+        }
         // Первый запуск: файла ещё нет.
         Err(err) if err.kind() == ErrorKind::NotFound => Ok(Settings::default()),
         Err(err) => Err(err.into()),
+    }
+}
+
+/// Переводит то, что записали старые версии лаунчера, на нынешние поля — чтобы обновление
+/// не сбрасывало выбор человека.
+///
+/// Плеер раньше был одним полем `player`: `"off"`, `"top"`, `"bottom"` или `"right"` (колонка
+/// справа — её больше нет, такой плеер встаёт на место по умолчанию).
+fn migrate(value: &mut serde_json::Value) {
+    let Some(appearance) = value
+        .get_mut("appearance")
+        .and_then(serde_json::Value::as_object_mut)
+    else {
+        return;
+    };
+    let Some(old) = appearance.remove("player") else {
+        return;
+    };
+    match old.as_str() {
+        Some("off") => {
+            appearance.entry("showPlayer").or_insert(false.into());
+        }
+        Some(place @ ("top" | "bottom")) => {
+            appearance.entry("playerPlace").or_insert(place.into());
+        }
+        _ => {}
     }
 }
 
@@ -297,6 +480,12 @@ mod tests {
             layout: Layout::List,
             startup_animation: false,
             appearance: Appearance::default(),
+            java: JavaSettings {
+                memory_mb: 6144,
+                path: Some("/usr/lib/jvm/java-21/bin/java".to_string()),
+                jvm_args: "-XX:+UseZGC".to_string(),
+            },
+            tidy_game_folder: false,
         };
         wanted.appearance.accent = "#B05C5C".to_string();
         wanted.appearance.background_blur = 8;
@@ -325,6 +514,81 @@ mod tests {
         assert_eq!(settings.layout, Layout::Cards);
         assert!(settings.startup_animation);
         assert_eq!(settings.appearance, Appearance::default());
+    }
+
+    #[test]
+    fn java_settings_are_checked_and_read() {
+        let (_tmp, store) = store();
+        for memory_mb in [0, 256, 511, 70_000] {
+            let mut settings = Settings::default();
+            settings.java.memory_mb = memory_mb;
+            assert!(store.save_choice(settings).is_err(), "{memory_mb} МБ");
+        }
+        let mut long = Settings::default();
+        long.java.jvm_args = "-X".repeat(MAX_JAVA_TEXT);
+        assert!(store.save_choice(long).is_err());
+
+        let java = JavaSettings {
+            memory_mb: 4096,
+            path: Some("  ".to_string()),
+            jvm_args: "  -XX:+UseZGC   -Dfoo=bar ".to_string(),
+        };
+        assert_eq!(java.custom_path(), None, "пустой путь — Java от Mojang");
+        assert_eq!(java.extra_args(), ["-XX:+UseZGC", "-Dfoo=bar"]);
+        let custom = JavaSettings {
+            path: Some(" /opt/java/bin/java ".to_string()),
+            ..java
+        };
+        assert_eq!(custom.custom_path(), Some("/opt/java/bin/java"));
+    }
+
+    #[test]
+    fn old_player_setting_is_carried_over() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("settings.json");
+        let file = |player: &str| {
+            format!(
+                r##"{{"language":"en","appearance":{{"accent":"#f28cb1","backgroundDim":90,"player":"{player}"}}}}"##
+            )
+        };
+        let load = |player: &str| {
+            fs::write(&path, file(player)).unwrap();
+            SettingsStore::load(&path).get()
+        };
+
+        let hidden = load("off");
+        assert!(!hidden.appearance.show_player);
+        // Остальной выбор человека на месте.
+        assert_eq!(hidden.language, Language::En);
+        assert_eq!(hidden.appearance.accent, "#f28cb1");
+        assert_eq!(hidden.appearance.background_dim, 90);
+
+        let bottom = load("bottom");
+        assert!(bottom.appearance.show_player);
+        assert_eq!(bottom.appearance.player_place, PlayerPlace::Bottom);
+
+        let right = load("right");
+        assert!(right.appearance.show_player);
+        assert_eq!(right.appearance.player_place, PlayerPlace::Top);
+    }
+
+    #[test]
+    fn every_layout_has_a_name_in_the_file() {
+        for (layout, name) in [
+            (Layout::Cards, "cards"),
+            (Layout::List, "list"),
+            (Layout::Compact, "compact"),
+            (Layout::Focus, "focus"),
+        ] {
+            assert_eq!(
+                serde_json::to_string(&layout).unwrap(),
+                format!("\"{name}\"")
+            );
+            assert_eq!(
+                serde_json::from_str::<Layout>(&format!("\"{name}\"")).unwrap(),
+                layout
+            );
+        }
     }
 
     #[test]
@@ -393,10 +657,25 @@ mod tests {
                 r##"{"language":"auto","layout":"cards","startupAnimation":true,"appearance":{"##,
                 r##""accent":"#4ee38a","background":null,"backgroundDim":55,"backgroundBlur":0,"##,
                 r##""panelOpacity":78,"font":"jetbrains","scale":100,"corners":"sharp","##,
-                r##""railSide":"left","animations":true,"glow":true,"cursorBlink":true,"##,
-                r##""player":"bottom"}}"##
+                r##""railSide":"left","uiStyle":"modern","railStyle":"full","icons":true,"##,
+                r##""animations":true,"pageAnimation":"rise","animationSpeed":"normal","##,
+                r##""glow":true,"cursorBlink":true,"##,
+                r##""showPlayer":true,"playerPlace":"top","visualizer":true,"##,
+                r##""playerAutoHide":true},"##,
+                r##""java":{"memoryMb":2048,"path":null,"jvmArgs":""},"tidyGameFolder":true}"##
             )
         );
+    }
+
+    #[test]
+    fn new_fonts_have_the_names_the_interface_uses() {
+        for (font, name) in [
+            (Font::Plex, "plex"),
+            (Font::Fira, "fira"),
+            (Font::SourceCode, "sourcecode"),
+        ] {
+            assert_eq!(serde_json::to_value(font).unwrap(), name);
+        }
     }
 
     #[test]
@@ -408,11 +687,19 @@ mod tests {
         wanted.appearance.scale = 125;
         wanted.appearance.corners = Corners::Rounded;
         wanted.appearance.rail_side = RailSide::Right;
+        wanted.appearance.ui_style = UiStyle::Classic;
+        wanted.appearance.rail_style = RailStyle::Icons;
+        wanted.appearance.icons = false;
         wanted.appearance.panel_opacity = 40;
         wanted.appearance.animations = false;
+        wanted.appearance.page_animation = PageAnimation::Slide;
+        wanted.appearance.animation_speed = AnimationSpeed::Fast;
         wanted.appearance.glow = false;
         wanted.appearance.cursor_blink = false;
-        wanted.appearance.player = PlayerPosition::Right;
+        wanted.appearance.show_player = false;
+        wanted.appearance.player_place = PlayerPlace::Bottom;
+        wanted.appearance.visualizer = false;
+        wanted.appearance.player_auto_hide = false;
 
         SettingsStore::load(&path)
             .save_choice(wanted.clone())

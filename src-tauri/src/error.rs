@@ -44,6 +44,12 @@ pub enum AppError {
     #[error("{text}", text = crate::auth::NOT_SIGNED_IN)]
     NotSignedIn,
 
+    #[error("версия {version} нужна инстансу «{name}» — сначала поменяй ему версию или удали его")]
+    VersionInUse { version: String, name: String },
+
+    #[error("не получилось убрать в корзину: {0}")]
+    Trash(String),
+
     #[error("инстанс «{0}» уже запущен")]
     AlreadyRunning(String),
 
@@ -56,8 +62,53 @@ pub enum AppError {
     #[error("картинка больше {max_mb} МБ")]
     ImageTooLarge { max_mb: u32 },
 
+    /// У мода нет файла под версию игры и ядро сборки.
+    #[error("у мода нет версии для Minecraft {version} на {loader}")]
+    ModUnavailable { version: String, loader: String },
+
+    /// Автор мода на CurseForge запретил скачивание из сторонних лаунчеров.
+    #[error("автор мода запретил скачивать его из лаунчеров — скачай на сайте: {url}")]
+    ModDownloadBlocked { url: String },
+
+    /// CurseForge не пустил ключ к этому разделу API (403) — например, к поиску.
+    #[error("CurseForge не дал доступ: у ключа API нет прав на этот запрос")]
+    CurseForgeForbidden,
+
+    /// Лаунчер собран без ключа CurseForge — этот источник недоступен.
+    #[error("CurseForge недоступен: лаунчер собран без ключа API")]
+    CurseForgeKeyMissing,
+
     #[error("плеер: {0}")]
     Media(String),
+
+    // Вход через Ely.by есть только в отладочной сборке; в релизе этих ошибок не бывает.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[error("Minecraft 1.12.2 и старше на Linux не запускается без программы xrandr — установи её")]
+    NeedsXrandr,
+
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
+    #[error("Ely.by: неверный логин или пароль")]
+    ElyCredentials,
+
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
+    #[error("Ely.by: на аккаунте включена двухфакторная защита — нужен код из приложения")]
+    ElyTwoFactor,
+
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
+    #[error("Ely.by: вход устарел — войди заново на странице «аккаунт»")]
+    ElySession,
+
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
+    #[error("хранилище паролей системы: {0}")]
+    Keyring(String),
+
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
+    #[error("в хранилище паролей системы нет связки ключей по умолчанию — её нужно создать")]
+    KeyringMissing,
+
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
+    #[error("хранилище паролей системы заперто, а окно с паролем от связки ключей закрыли")]
+    KeyringLocked,
 
     #[error(transparent)]
     Tauri(#[from] tauri::Error),
@@ -78,10 +129,23 @@ impl AppError {
             AppError::Unsupported(_) => "unsupported",
             AppError::NotSignedIn => "notSignedIn",
             AppError::AlreadyRunning(_) => "alreadyRunning",
+            AppError::VersionInUse { .. } => "versionInUse",
+            AppError::Trash(_) => "trash",
             AppError::Launch(_) => "launch",
             AppError::NotAnImage => "notAnImage",
             AppError::ImageTooLarge { .. } => "imageTooLarge",
+            AppError::ModUnavailable { .. } => "modUnavailable",
+            AppError::ModDownloadBlocked { .. } => "modDownloadBlocked",
+            AppError::CurseForgeKeyMissing => "curseForgeKeyMissing",
+            AppError::CurseForgeForbidden => "curseForgeForbidden",
             AppError::Media(_) => "media",
+            AppError::NeedsXrandr => "needsXrandr",
+            AppError::ElyCredentials => "elyCredentials",
+            AppError::ElyTwoFactor => "elyTwoFactor",
+            AppError::ElySession => "elySession",
+            AppError::Keyring(_) => "keyring",
+            AppError::KeyringMissing => "keyringMissing",
+            AppError::KeyringLocked => "keyringLocked",
             AppError::Tauri(_) => "tauri",
         }
     }
@@ -111,6 +175,10 @@ impl Serialize for AppError {
                 map.serialize_entry("name", name)?
             }
             AppError::VersionNotFound(version) => map.serialize_entry("version", version)?,
+            AppError::VersionInUse { version, name } => {
+                map.serialize_entry("version", version)?;
+                map.serialize_entry("name", name)?;
+            }
             AppError::Download { url, reason } => {
                 map.serialize_entry("url", url)?;
                 map.serialize_entry("detail", reason)?;
@@ -119,7 +187,9 @@ impl Serialize for AppError {
             | AppError::Network(text)
             | AppError::Unsupported(text)
             | AppError::Launch(text)
-            | AppError::Media(text) => map.serialize_entry("detail", text)?,
+            | AppError::Trash(text)
+            | AppError::Media(text)
+            | AppError::Keyring(text) => map.serialize_entry("detail", text)?,
             AppError::Io(err) => map.serialize_entry("detail", &err.to_string())?,
             AppError::Json(err) => map.serialize_entry("detail", &err.to_string())?,
             AppError::Zip(err) => map.serialize_entry("detail", &err.to_string())?,
@@ -127,7 +197,20 @@ impl Serialize for AppError {
             // В отладочной сборке интерфейс подскажет, как запустить игру без входа.
             AppError::NotSignedIn => map.serialize_entry("devBuild", &cfg!(debug_assertions))?,
             AppError::ImageTooLarge { max_mb } => map.serialize_entry("maxMb", max_mb)?,
-            AppError::NotAnImage => {}
+            AppError::ModUnavailable { version, loader } => {
+                map.serialize_entry("version", version)?;
+                map.serialize_entry("loader", loader)?;
+            }
+            AppError::ModDownloadBlocked { url } => map.serialize_entry("url", url)?,
+            AppError::NotAnImage
+            | AppError::NeedsXrandr
+            | AppError::ElyCredentials
+            | AppError::ElyTwoFactor
+            | AppError::ElySession
+            | AppError::KeyringMissing
+            | AppError::KeyringLocked
+            | AppError::CurseForgeKeyMissing
+            | AppError::CurseForgeForbidden => {}
         }
         map.serialize_entry("message", &self.to_string())?;
         map.end()

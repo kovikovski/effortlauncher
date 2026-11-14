@@ -12,6 +12,8 @@ use crate::error::Result;
 use crate::net::sha1_hex;
 use crate::settings::background::image_format;
 
+pub mod visualizer;
+
 #[cfg(target_os = "linux")]
 mod mpris;
 #[cfg(target_os = "linux")]
@@ -26,6 +28,20 @@ use smtc as platform;
 mod unsupported;
 #[cfg(not(any(target_os = "linux", windows)))]
 use unsupported as platform;
+
+// Звук системы: громкость и поток для визуализатора.
+#[cfg(target_os = "linux")]
+mod linux_audio;
+#[cfg(target_os = "linux")]
+use linux_audio as audio;
+
+#[cfg(windows)]
+mod windows_audio;
+#[cfg(windows)]
+use windows_audio as audio;
+
+#[cfg(not(any(target_os = "linux", windows)))]
+use unsupported as audio;
 
 /// Обложку присылает чужая программа: больше этого — не обложка, а что-то странное.
 const MAX_ART_BYTES: usize = 10 * 1024 * 1024;
@@ -52,6 +68,27 @@ pub enum Control {
     PlayPause,
     Next,
     Previous,
+}
+
+/// Громкость выхода системы по умолчанию — то же, что ползунок громкости в панели.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Volume {
+    /// 0–1.
+    pub level: f32,
+    pub muted: bool,
+}
+
+/// `None` — менять громкость на этой системе нечем.
+pub async fn volume() -> Result<Option<Volume>> {
+    audio::volume().await
+}
+
+pub async fn set_volume(level: f32) -> Result<()> {
+    audio::set_volume(level).await
+}
+
+pub async fn set_muted(muted: bool) -> Result<()> {
+    audio::set_muted(muted).await
 }
 
 /// Что играет сейчас. `None` — ничего (или плееров нет вовсе).

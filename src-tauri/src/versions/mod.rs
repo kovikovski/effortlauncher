@@ -5,6 +5,9 @@
 //! указан SHA1, так что оно качается один раз и дальше читается с диска.
 
 pub mod files;
+pub mod installed;
+pub mod installer;
+pub mod loader;
 pub mod meta;
 pub mod rules;
 
@@ -128,6 +131,7 @@ mod tests {
             access_token: "0".into(),
             user_type: "legacy".into(),
             demo: false,
+            auth_server: None,
         };
         let mut problems = Vec::new();
         let mut checked = 0;
@@ -171,6 +175,8 @@ mod tests {
                     libraries_dir: dirs.libraries(),
                     classpath: game_files.classpath.clone(),
                     log_config: game_files.log_config.clone(),
+                    java_agent: None,
+                    extra_jvm_args: Vec::new(),
                 };
                 let built = args::build(&meta, &env, &account, &paths, 2048);
                 if built.iter().any(|arg| arg.contains("${")) {

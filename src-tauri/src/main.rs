@@ -1,5 +1,6 @@
-// Prevents additional console window on Windows in release, DO NOT REMOVE!!
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// На Windows — без лишнего окна консоли, и в отладочной сборке тоже: её запускают как
+// обычную программу, а закрытие консоли закрывало бы и лаунчер. На Linux не влияет.
+#![windows_subsystem = "windows"]
 
 fn main() {
     #[cfg(not(debug_assertions))]
