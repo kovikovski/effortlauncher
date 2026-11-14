@@ -23,6 +23,10 @@ env:
   # компиляции в CI бесполезны: каждый прогон начинается с чистого кода.
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
   CARGO_INCREMENTAL: "0"
+  # Ключ CurseForge API — секрет репозитория: вшивается в сборку (option_env! в
+  # src-tauri/src/mods/curseforge.rs), в коде и логах его нет. Без секрета CurseForge
+  # в лаунчере просто недоступен.
+  EFFORTLAUNCHER_CURSEFORGE_KEY: ${{ secrets.CURSEFORGE_KEY }}
 
 jobs:
   build:

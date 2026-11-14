@@ -23,6 +23,13 @@ fi
 # Своя папка сборки: у `tauri dev` другой набор возможностей Tauri, и в общей папке
 # две сборки по очереди пересобирали бы всё заново.
 export CARGO_TARGET_DIR="$PWD/src-tauri/target/local"
+# Ключ CurseForge API — из файла вне репозитория (секрет, в git его нет). Нет файла —
+# лаунчер соберётся без CurseForge, только с Modrinth.
+CURSEFORGE_KEY_FILE="$HOME/.config/effortlauncher/curseforge.key"
+if [ -r "$CURSEFORGE_KEY_FILE" ]; then
+  EFFORTLAUNCHER_CURSEFORGE_KEY=$(cat "$CURSEFORGE_KEY_FILE")
+  export EFFORTLAUNCHER_CURSEFORGE_KEY
+fi
 # Без отладочных символов: с ними программа весит ~300 МБ, без — в разы меньше,
 # а отлаживать установленную «для себя» версию незачем — для этого есть `tauri dev`.
 export CARGO_PROFILE_DEV_DEBUG=false

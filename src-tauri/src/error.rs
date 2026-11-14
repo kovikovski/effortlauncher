@@ -66,6 +66,18 @@ pub enum AppError {
     #[error("у мода нет версии для Minecraft {version} на {loader}")]
     ModUnavailable { version: String, loader: String },
 
+    /// Автор мода на CurseForge запретил скачивание из сторонних лаунчеров.
+    #[error("автор мода запретил скачивать его из лаунчеров — скачай на сайте: {url}")]
+    ModDownloadBlocked { url: String },
+
+    /// CurseForge не пустил ключ к этому разделу API (403) — например, к поиску.
+    #[error("CurseForge не дал доступ: у ключа API нет прав на этот запрос")]
+    CurseForgeForbidden,
+
+    /// Лаунчер собран без ключа CurseForge — этот источник недоступен.
+    #[error("CurseForge недоступен: лаунчер собран без ключа API")]
+    CurseForgeKeyMissing,
+
     #[error("плеер: {0}")]
     Media(String),
 
@@ -123,6 +135,9 @@ impl AppError {
             AppError::NotAnImage => "notAnImage",
             AppError::ImageTooLarge { .. } => "imageTooLarge",
             AppError::ModUnavailable { .. } => "modUnavailable",
+            AppError::ModDownloadBlocked { .. } => "modDownloadBlocked",
+            AppError::CurseForgeKeyMissing => "curseForgeKeyMissing",
+            AppError::CurseForgeForbidden => "curseForgeForbidden",
             AppError::Media(_) => "media",
             AppError::NeedsXrandr => "needsXrandr",
             AppError::ElyCredentials => "elyCredentials",
@@ -186,13 +201,16 @@ impl Serialize for AppError {
                 map.serialize_entry("version", version)?;
                 map.serialize_entry("loader", loader)?;
             }
+            AppError::ModDownloadBlocked { url } => map.serialize_entry("url", url)?,
             AppError::NotAnImage
             | AppError::NeedsXrandr
             | AppError::ElyCredentials
             | AppError::ElyTwoFactor
             | AppError::ElySession
             | AppError::KeyringMissing
-            | AppError::KeyringLocked => {}
+            | AppError::KeyringLocked
+            | AppError::CurseForgeKeyMissing
+            | AppError::CurseForgeForbidden => {}
         }
         map.serialize_entry("message", &self.to_string())?;
         map.end()

@@ -64,6 +64,15 @@ const ru = {
   "state.exitedCode": "упала с кодом {code}",
   "state.why": "почему?",
   "mods.target": "в сборку",
+  "mods.sourceLabel": "каталог",
+  "mods.curseforgeNoKey": "CurseForge недоступен: лаунчер собран без ключа API",
+  "mods.openSite": "на сайте",
+  "mods.blockedHint": "автор запретил скачивать этот мод из лаунчеров",
+  "error.modDownloadBlocked":
+    "Автор этого мода запретил скачивать его из лаунчеров — скачай его на сайте: {url}",
+  "error.curseForgeKeyMissing": "CurseForge недоступен: лаунчер собран без ключа API",
+  "error.curseForgeForbidden":
+    "CurseForge пока не дал нашему ключу доступ к поиску. Его нужно запросить в консоли CurseForge (console.curseforge.com) — после одобрения поиск заработает сам. А пока ищи в Modrinth.",
   "mods.targetHint": "моды ставятся под её версию и ядро",
   "mods.noTarget":
     "Сначала создай сборку с ядром — Fabric, Forge или NeoForge: моды ставятся в неё. А посмотреть каталог можно и так.",
@@ -88,8 +97,6 @@ const ru = {
   "mods.empty": "Ничего не нашлось — попробуй другое название или сними часть жанров.",
   "mods.found": "найдено: {count}",
   "mods.by": "от {author}",
-  "mods.source": "каталог: Modrinth · CurseForge — позже",
-  "mods.offline": "Каталог не загрузился — проверь интернет.",
   "error.modUnavailable": "У этого мода нет версии для Minecraft {version} на {loader}",
   "genre.adventure": "приключения",
   "genre.cursed": "странное",
@@ -504,6 +511,16 @@ const en: Record<Key, string> = {
   "state.exitedCode": "crashed with code {code}",
   "state.why": "why?",
   "mods.target": "into instance",
+  "mods.sourceLabel": "catalogue",
+  "mods.curseforgeNoKey": "CurseForge is unavailable: the launcher was built without an API key",
+  "mods.openSite": "on the site",
+  "mods.blockedHint": "the author doesn't allow downloading this mod from launchers",
+  "error.modDownloadBlocked":
+    "The author of this mod doesn't allow downloading it from launchers — get it on the site: {url}",
+  "error.curseForgeKeyMissing":
+    "CurseForge is unavailable: the launcher was built without an API key",
+  "error.curseForgeForbidden":
+    "CurseForge hasn't given our key access to search yet. It has to be requested in the CurseForge console (console.curseforge.com) — once approved, search will just work. Meanwhile, search on Modrinth.",
   "mods.targetHint": "mods are installed for its version and loader",
   "mods.noTarget":
     "First create an instance with a loader — Fabric, Forge or NeoForge: mods go into it. You can still browse the catalogue.",
@@ -528,8 +545,6 @@ const en: Record<Key, string> = {
   "mods.empty": "Nothing found — try another name or deselect some genres.",
   "mods.found": "found: {count}",
   "mods.by": "by {author}",
-  "mods.source": "catalogue: Modrinth · CurseForge — later",
-  "mods.offline": "The catalogue didn't load — check your internet connection.",
   "error.modUnavailable": "This mod has no version for Minecraft {version} on {loader}",
   "genre.adventure": "adventure",
   "genre.cursed": "cursed",
@@ -936,6 +951,9 @@ const ERROR_KEYS: Partial<Record<string, Key>> = {
   notAnImage: "error.notAnImage",
   imageTooLarge: "error.imageTooLarge",
   modUnavailable: "error.modUnavailable",
+  modDownloadBlocked: "error.modDownloadBlocked",
+  curseForgeKeyMissing: "error.curseForgeKeyMissing",
+  curseForgeForbidden: "error.curseForgeForbidden",
   media: "error.media",
   versionInUse: "error.versionInUse",
   trash: "error.trash",

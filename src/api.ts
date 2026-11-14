@@ -417,49 +417,56 @@ export function onLaunchLog(handler: (line: LogLine) => void): Promise<UnlistenF
   return listen<LogLine>("launch-log", (event) => handler(event.payload));
 }
 
-// --- Моды из Modrinth (повторяет src-tauri/src/mods) ---
+// --- Моды: Modrinth и CurseForge (повторяет src-tauri/src/mods) ---
 
+export type ModSource = "modrinth" | "curseforge";
 export type ModSort = "relevance" | "downloads" | "follows" | "newest" | "updated";
 
 export interface ModSearch {
   query: string;
   /** Версия игры; `null` — любая. */
   gameVersion: string | null;
-  /** Ядро как у Modrinth: `fabric`, `forge`, `neoforge`; `null` — любое. */
+  /** Ядро: `fabric`, `forge`, `neoforge`; `null` — любое. */
   loader: string | null;
-  /** Жанры: мод должен быть во всех выбранных. */
+  /** id жанров (у Modrinth — имена, у CurseForge — номера). */
   categories: string[];
   sort: ModSort;
   offset: number;
 }
 
 export interface ModHit {
+  source: ModSource;
   projectId: string;
   slug: string;
   title: string;
   description: string;
   author: string;
-  displayCategories: string[];
+  /** id жанров — те же, что у `ModCategory.id`. */
+  categories: string[];
   downloads: number;
-  follows: number;
   iconUrl: string | null;
+  /** Страница мода на сайте источника. */
+  pageUrl: string;
+  /** `false` — автор запретил скачивание из лаунчеров: только «на сайте». */
+  canInstall: boolean;
 }
 
 export interface ModPage {
   hits: ModHit[];
-  offset: number;
-  limit: number;
   totalHits: number;
 }
 
-/** Жанр (категория Modrinth); `icon` — SVG-картинка. */
+/** Жанр: у Modrinth значок — SVG-разметка, у CurseForge — адрес картинки. */
 export interface ModCategory {
+  id: string;
   name: string;
-  icon: string;
+  iconSvg: string | null;
+  iconUrl: string | null;
 }
 
 /** Мод, который поставил лаунчер. */
 export interface InstalledMod {
+  source: ModSource;
   projectId: string;
   versionId: string;
   versionNumber: string;
@@ -470,12 +477,17 @@ export interface InstalledMod {
   dependency: boolean;
 }
 
-export function modCategories(): Promise<ModCategory[]> {
-  return invoke("mod_categories");
+/** Какие источники доступны: CurseForge — только если лаунчер собран с ключом. */
+export function modSources(): Promise<{ curseforge: boolean }> {
+  return invoke("mod_sources");
 }
 
-export function searchMods(search: ModSearch): Promise<ModPage> {
-  return invoke("search_mods", { search });
+export function modCategories(source: ModSource): Promise<ModCategory[]> {
+  return invoke("mod_categories", { source });
+}
+
+export function searchMods(source: ModSource, search: ModSearch): Promise<ModPage> {
+  return invoke("search_mods", { source, search });
 }
 
 export function installedMods(id: string): Promise<InstalledMod[]> {
@@ -485,15 +497,21 @@ export function installedMods(id: string): Promise<InstalledMod[]> {
 /** Ставит мод с обязательными зависимостями; возвращает всё, что теперь стоит. */
 export function installMod(
   id: string,
+  source: ModSource,
   projectId: string,
   title: string,
   iconUrl: string | null,
 ): Promise<InstalledMod[]> {
-  return invoke("install_mod", { id, projectId, title, iconUrl });
+  return invoke("install_mod", { id, source, projectId, title, iconUrl });
 }
 
-export function removeMod(id: string, projectId: string): Promise<InstalledMod[]> {
-  return invoke("remove_mod", { id, projectId });
+export function removeMod(id: string, source: ModSource, projectId: string): Promise<InstalledMod[]> {
+  return invoke("remove_mod", { id, source, projectId });
+}
+
+/** Страница мода на сайте (только Modrinth и CurseForge). */
+export function openModPage(url: string): Promise<void> {
+  return invoke("open_mod_page", { url });
 }
 
 // --- Разбор крашей (повторяет src-tauri/src/crash) ---

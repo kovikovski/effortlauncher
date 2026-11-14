@@ -306,15 +306,28 @@ fn modrinth_loader(loader: &Loader) -> Result<&'static str> {
     }
 }
 
-/// Жанры модов (категории Modrinth) для плашек на странице «моды».
-#[tauri::command]
-pub async fn mod_categories() -> Result<Vec<mods::modrinth::Category>> {
-    mods::modrinth::categories(&net::http_client()?, mods::modrinth::API).await
+/// Какие источники модов доступны: CurseForge — только если лаунчер собран с ключом.
+#[derive(serde::Serialize)]
+pub struct ModSources {
+    curseforge: bool,
 }
 
 #[tauri::command]
-pub async fn search_mods(search: mods::modrinth::Search) -> Result<mods::modrinth::SearchPage> {
-    mods::modrinth::search(&net::http_client()?, mods::modrinth::API, &search).await
+pub fn mod_sources() -> ModSources {
+    ModSources {
+        curseforge: mods::curseforge::key().is_some(),
+    }
+}
+
+/// Жанры модов источника — для плашек на странице «моды».
+#[tauri::command]
+pub async fn mod_categories(source: mods::Source) -> Result<Vec<mods::ModCategory>> {
+    mods::categories(&net::http_client()?, &mods::Api::real(source)?).await
+}
+
+#[tauri::command]
+pub async fn search_mods(source: mods::Source, search: mods::Search) -> Result<mods::ModPage> {
+    mods::search(&net::http_client()?, &mods::Api::real(source)?, &search).await
 }
 
 /// Что поставил лаунчер в эту сборку.
@@ -330,6 +343,7 @@ pub async fn install_mod(
     store: State<'_, InstanceStore>,
     running: State<'_, Running>,
     id: String,
+    source: mods::Source,
     project_id: String,
     title: String,
     icon_url: Option<String>,
@@ -345,15 +359,8 @@ pub async fn install_mod(
         loader: modrinth_loader(&instance.loader)?,
     };
     let client = net::http_client()?;
-    mods::install(
-        &client,
-        mods::modrinth::API,
-        &target,
-        &project_id,
-        &title,
-        icon_url,
-    )
-    .await
+    let api = mods::Api::real(source)?;
+    mods::install(&client, &api, &target, &project_id, &title, icon_url).await
 }
 
 #[tauri::command]
@@ -361,6 +368,7 @@ pub fn remove_mod(
     store: State<'_, InstanceStore>,
     running: State<'_, Running>,
     id: String,
+    source: mods::Source,
     project_id: String,
 ) -> Result<Vec<InstalledMod>> {
     let instance = store.get(&id)?;
@@ -368,8 +376,21 @@ pub fn remove_mod(
     mods::remove(
         &store.dir(&instance),
         &store.game_dir(&instance),
+        source,
         &project_id,
     )
+}
+
+/// Страница мода на сайте — для модов, которые автор запретил качать из лаунчеров.
+/// Открываются только страницы Modrinth и CurseForge, а не любой адрес из интерфейса.
+#[tauri::command]
+pub fn open_mod_page(url: String) -> Result<()> {
+    let allowed = ["https://modrinth.com/", "https://www.curseforge.com/"];
+    if !allowed.iter().any(|prefix| url.starts_with(prefix)) {
+        return Err(AppError::Invalid(format!("это не страница мода: {url}")));
+    }
+    tauri_plugin_opener::open_url(&url, None::<&str>)
+        .map_err(|err| AppError::Unsupported(err.to_string()))
 }
 
 /// `async`: в инстансе могут быть гигабайты миров, копирование не должно вешать окно.

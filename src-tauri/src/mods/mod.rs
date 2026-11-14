@@ -1,14 +1,14 @@
-//! Моды: поиск и установка в сборку прямо из лаунчера.
+//! Моды: поиск и установка в сборку прямо из лаунчера — из Modrinth ([`modrinth`], открытый
+//! API без ключа) и CurseForge ([`curseforge`], только со своим ключом разработчика).
 //!
-//! Источник — Modrinth ([`modrinth`]): открытый API без ключа. CurseForge — позже и только
-//! со своим ключом разработчика (чужие ключи брать нельзя, см. CLAUDE.md).
-//!
+//! Ответы источников переводятся в единый вид для интерфейса ([`ModHit`], [`ModCategory`]).
 //! Установка: под версию игры и ядро сборки берётся свежий стабильный выпуск мода (нет
 //! стабильных — самый свежий), к нему — обязательные зависимости, каждая один раз; уже
 //! стоящие пропускаются. Всё качается с проверкой SHA1 в `mods/` папки игры. Что поставил
 //! лаунчер, записано в `<инстанс>/mods.json` (рядом с instance.json, не в папке игры): так
 //! видно «установлен» и можно убрать. Моды, положенные руками, лаунчер не трогает.
 
+pub mod curseforge;
 pub mod modrinth;
 
 use std::collections::{HashSet, VecDeque};
@@ -22,15 +22,210 @@ use crate::error::{AppError, Result};
 use crate::net::{self, Download};
 use crate::paths::safe_name;
 
+pub use modrinth::Search;
+
 const INDEX_FILE: &str = "mods.json";
 /// Больше за одну установку не ставим: значит, зависимости зациклились или сломаны.
 const MAX_MODS_PER_INSTALL: usize = 40;
 const PARALLEL_DOWNLOADS: usize = 4;
 
+/// Откуда мод.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Source {
+    #[default]
+    Modrinth,
+    Curseforge,
+}
+
+/// Где API источника. Настоящие адреса — [`Api::real`]; в тестах — локальный сервер.
+pub enum Api {
+    Modrinth { base: String },
+    CurseForge { base: String, key: String },
+}
+
+impl Api {
+    pub fn real(source: Source) -> Result<Self> {
+        Ok(match source {
+            Source::Modrinth => Api::Modrinth {
+                base: modrinth::API.to_string(),
+            },
+            Source::Curseforge => Api::CurseForge {
+                base: curseforge::API.to_string(),
+                key: curseforge::key().ok_or(AppError::CurseForgeKeyMissing)?,
+            },
+        })
+    }
+
+    fn source(&self) -> Source {
+        match self {
+            Api::Modrinth { .. } => Source::Modrinth,
+            Api::CurseForge { .. } => Source::Curseforge,
+        }
+    }
+}
+
+/// Мод в результатах поиска — одинаково для обоих источников.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModHit {
+    pub source: Source,
+    pub project_id: String,
+    pub slug: String,
+    pub title: String,
+    pub description: String,
+    pub author: String,
+    /// id категорий — те же, что у [`ModCategory::id`].
+    pub categories: Vec<String>,
+    pub downloads: u64,
+    pub icon_url: Option<String>,
+    /// Страница мода на сайте источника.
+    pub page_url: String,
+    /// `false` — автор запретил скачивание из лаунчеров: только «открыть на сайте».
+    pub can_install: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModPage {
+    pub hits: Vec<ModHit>,
+    pub total_hits: u32,
+}
+
+/// Жанр: у Modrinth значок — SVG-разметка, у CurseForge — адрес картинки.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModCategory {
+    pub id: String,
+    pub name: String,
+    pub icon_svg: Option<String>,
+    pub icon_url: Option<String>,
+}
+
+pub async fn categories(client: &reqwest::Client, api: &Api) -> Result<Vec<ModCategory>> {
+    Ok(match api {
+        Api::Modrinth { base } => modrinth::categories(client, base)
+            .await?
+            .into_iter()
+            .map(|category| ModCategory {
+                id: category.name.clone(),
+                name: category.name,
+                icon_svg: Some(category.icon),
+                icon_url: None,
+            })
+            .collect(),
+        Api::CurseForge { base, key } => {
+            let mut list: Vec<ModCategory> = curseforge::categories(client, base, key)
+                .await?
+                .into_iter()
+                .map(|category| ModCategory {
+                    id: category.id.to_string(),
+                    name: category.name,
+                    icon_svg: None,
+                    icon_url: category.icon_url,
+                })
+                .collect();
+            list.sort_by(|a, b| a.name.cmp(&b.name));
+            list
+        }
+    })
+}
+
+pub async fn search(client: &reqwest::Client, api: &Api, search: &Search) -> Result<ModPage> {
+    match api {
+        Api::Modrinth { base } => {
+            let page = modrinth::search(client, base, search).await?;
+            Ok(ModPage {
+                total_hits: page.total_hits,
+                hits: page
+                    .hits
+                    .into_iter()
+                    .map(|hit| ModHit {
+                        source: Source::Modrinth,
+                        page_url: format!("https://modrinth.com/mod/{}", hit.slug),
+                        project_id: hit.project_id,
+                        slug: hit.slug,
+                        title: hit.title,
+                        description: hit.description,
+                        author: hit.author,
+                        categories: hit.display_categories,
+                        downloads: hit.downloads,
+                        icon_url: hit.icon_url,
+                        can_install: true,
+                    })
+                    .collect(),
+            })
+        }
+        Api::CurseForge { base, key } => {
+            if search.offset >= curseforge::MAX_RESULTS {
+                return Ok(ModPage {
+                    hits: Vec::new(),
+                    total_hits: curseforge::MAX_RESULTS,
+                });
+            }
+            let sort_field = match search.sort {
+                modrinth::Sort::Relevance => "2",
+                modrinth::Sort::Downloads => "6",
+                modrinth::Sort::Follows => "12",
+                modrinth::Sort::Newest => "11",
+                modrinth::Sort::Updated => "3",
+            };
+            let query = curseforge::Search {
+                query: &search.query,
+                game_version: search.game_version.as_deref(),
+                loader: search.loader.as_deref(),
+                categories: &search.categories,
+                sort_field,
+                offset: search.offset,
+                page_size: modrinth::PAGE,
+            };
+            let (mods, pagination) = curseforge::search(client, base, key, &query).await?;
+            Ok(ModPage {
+                total_hits: pagination.total_count.min(curseforge::MAX_RESULTS),
+                hits: mods.into_iter().map(curseforge_hit).collect(),
+            })
+        }
+    }
+}
+
+fn curseforge_hit(item: curseforge::Mod) -> ModHit {
+    ModHit {
+        source: Source::Curseforge,
+        project_id: item.id.to_string(),
+        page_url: curseforge_page(&item),
+        title: item.name,
+        description: item.summary,
+        author: item
+            .authors
+            .first()
+            .map(|author| author.name.clone())
+            .unwrap_or_default(),
+        categories: item
+            .categories
+            .iter()
+            .map(|category| category.id.to_string())
+            .collect(),
+        downloads: item.download_count.max(0.0) as u64,
+        icon_url: item.logo.and_then(|logo| logo.thumbnail_url),
+        can_install: item.allow_mod_distribution != Some(false),
+        slug: item.slug,
+    }
+}
+
+fn curseforge_page(item: &curseforge::Mod) -> String {
+    item.links
+        .as_ref()
+        .and_then(|links| links.website_url.clone())
+        .unwrap_or_else(|| format!("https://www.curseforge.com/minecraft/mc-mods/{}", item.slug))
+}
+
 /// Мод, который поставил лаунчер.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InstalledMod {
+    /// Откуда; у записей до появления CurseForge поля нет — значит, Modrinth.
+    #[serde(default)]
+    pub source: Source,
     pub project_id: String,
     pub version_id: String,
     pub version_number: String,
@@ -55,7 +250,7 @@ pub struct Target<'a> {
     /// Папка игры (там — mods/).
     pub game_dir: &'a Path,
     pub game_version: &'a str,
-    /// Ядро так, как его зовёт Modrinth: `fabric`, `forge`, `neoforge`.
+    /// Ядро: `fabric`, `forge`, `neoforge`.
     pub loader: &'a str,
 }
 
@@ -69,31 +264,150 @@ pub fn installed(instance_dir: &Path, game_dir: &Path) -> Result<Vec<InstalledMo
         .collect())
 }
 
-/// Мод — что ставить в очереди: проект (любой подходящий выпуск) или точный выпуск.
+/// Мод — что ставить в очереди: проект (любой подходящий выпуск) или точный выпуск
+/// (так зависимости указывает только Modrinth).
 enum Wanted {
     Project(String),
     Version(String),
 }
 
+/// Выпуск мода, который ставим: файл и что ему нужно.
+struct Release {
+    project_id: String,
+    version_id: String,
+    version_number: String,
+    file_name: String,
+    url: String,
+    sha1: Option<String>,
+    size: u64,
+    needs: Vec<Wanted>,
+}
+
+/// Свежий подходящий выпуск мода под сборку; `None` — подходящего нет.
+async fn latest(
+    client: &reqwest::Client,
+    api: &Api,
+    id: &str,
+    target: &Target<'_>,
+) -> Result<Option<Release>> {
+    match api {
+        Api::Modrinth { base } => {
+            let versions =
+                modrinth::versions(client, base, id, target.game_version, target.loader).await?;
+            pick(versions, |v| v.version_type == "release")
+                .map(modrinth_release)
+                .transpose()
+        }
+        Api::CurseForge { base, key } => {
+            let files =
+                curseforge::files(client, base, key, id, target.game_version, target.loader)
+                    .await?;
+            let Some(file) = pick(files, |file| file.release_type == 1) else {
+                return Ok(None);
+            };
+            let Some(url) = file.download_url.clone() else {
+                // Автор запретил скачивание из лаунчеров — даём ссылку на страницу мода.
+                let info = curseforge::mod_info(client, base, key, id).await?;
+                return Err(AppError::ModDownloadBlocked {
+                    url: curseforge_page(&info),
+                });
+            };
+            Ok(Some(Release {
+                project_id: file.mod_id.to_string(),
+                version_id: file.id.to_string(),
+                version_number: file.display_name.clone(),
+                file_name: file.file_name.clone(),
+                url,
+                sha1: file.sha1().map(str::to_string),
+                size: file.file_length,
+                needs: file
+                    .dependencies
+                    .iter()
+                    .filter(|dependency| dependency.relation_type == 3)
+                    .map(|dependency| Wanted::Project(dependency.mod_id.to_string()))
+                    .collect(),
+            }))
+        }
+    }
+}
+
+/// Точный выпуск по id — только у Modrinth (CurseForge указывает зависимости проектами).
+async fn exact(client: &reqwest::Client, api: &Api, id: &str) -> Result<Release> {
+    match api {
+        Api::Modrinth { base } => modrinth_release(modrinth::version(client, base, id).await?),
+        Api::CurseForge { .. } => Err(AppError::Invalid(
+            "CurseForge не указывает зависимости выпусками".to_string(),
+        )),
+    }
+}
+
+fn modrinth_release(version: modrinth::Version) -> Result<Release> {
+    let file = version
+        .primary_file()
+        .cloned()
+        .ok_or_else(|| AppError::Invalid("у выпуска мода нет файла".to_string()))?;
+    let needs = version
+        .dependencies
+        .iter()
+        .filter(|dependency| dependency.dependency_type == "required")
+        .filter_map(|dependency| {
+            dependency
+                .version_id
+                .clone()
+                .map(Wanted::Version)
+                .or_else(|| dependency.project_id.clone().map(Wanted::Project))
+        })
+        .collect();
+    Ok(Release {
+        project_id: version.project_id,
+        version_id: version.id,
+        version_number: version.version_number,
+        file_name: file.filename,
+        url: file.url,
+        sha1: Some(file.hashes.sha1),
+        size: file.size,
+        needs,
+    })
+}
+
+/// Название и иконка проекта — для зависимостей, которые ставятся сами.
+async fn project_info(
+    client: &reqwest::Client,
+    api: &Api,
+    id: &str,
+) -> Result<(String, Option<String>)> {
+    match api {
+        Api::Modrinth { base } => {
+            let project = modrinth::project(client, base, id).await?;
+            Ok((project.title, project.icon_url))
+        }
+        Api::CurseForge { base, key } => {
+            let info = curseforge::mod_info(client, base, key, id).await?;
+            Ok((info.name, info.logo.and_then(|logo| logo.thumbnail_url)))
+        }
+    }
+}
+
 /// Ставит мод с обязательными зависимостями. Возвращает всё, что теперь стоит.
 pub async fn install(
     client: &reqwest::Client,
-    api: &str,
+    api: &Api,
     target: &Target<'_>,
     project_id: &str,
     title: &str,
     icon_url: Option<String>,
 ) -> Result<Vec<InstalledMod>> {
+    let source = api.source();
     let mut index = Index {
         mods: installed(target.instance_dir, target.game_dir)?,
     };
-    let mut seen: HashSet<String> = index
+    let mut seen: HashSet<(Source, String)> = index
         .mods
         .iter()
-        .map(|item| item.project_id.clone())
+        .map(|item| (item.source, item.project_id.clone()))
         .collect();
     let mut queue = VecDeque::from([(Wanted::Project(project_id.to_string()), false)]);
-    let mut planned: Vec<(modrinth::File, InstalledMod)> = Vec::new();
+    let mut planned: Vec<(Release, InstalledMod)> = Vec::new();
 
     while let Some((wanted, dependency)) = queue.pop_front() {
         if planned.len() >= MAX_MODS_PER_INSTALL {
@@ -101,72 +415,54 @@ pub async fn install(
                 "у мода слишком много зависимостей — похоже, они сломаны".to_string(),
             ));
         }
-        let version = match wanted {
+        let mut release = match wanted {
             Wanted::Project(id) => {
-                if seen.contains(&id) {
+                if seen.contains(&(source, id.clone())) {
                     continue;
                 }
-                let versions =
-                    modrinth::versions(client, api, &id, target.game_version, target.loader)
-                        .await?;
-                match pick(versions) {
-                    Some(version) => version,
-                    None => {
-                        return Err(AppError::ModUnavailable {
-                            version: target.game_version.to_string(),
-                            loader: target.loader.to_string(),
-                        });
-                    }
-                }
+                latest(client, api, &id, target)
+                    .await?
+                    .ok_or_else(|| AppError::ModUnavailable {
+                        version: target.game_version.to_string(),
+                        loader: target.loader.to_string(),
+                    })?
             }
-            Wanted::Version(id) => modrinth::version(client, api, &id).await?,
+            Wanted::Version(id) => exact(client, api, &id).await?,
         };
-        if !seen.insert(version.project_id.clone()) {
+        if !seen.insert((source, release.project_id.clone())) {
             continue;
         }
-        let file = version
-            .primary_file()
-            .cloned()
-            .ok_or_else(|| AppError::Invalid("у выпуска мода нет файла".to_string()))?;
-        safe_name(&file.filename)?;
-        for dependency in version
-            .dependencies
-            .iter()
-            .filter(|d| d.dependency_type == "required")
-        {
-            if let Some(id) = &dependency.version_id {
-                queue.push_back((Wanted::Version(id.clone()), true));
-            } else if let Some(id) = &dependency.project_id {
-                queue.push_back((Wanted::Project(id.clone()), true));
-            }
-        }
+        safe_name(&release.file_name)?;
         let (title, icon_url) = if dependency {
-            let project = modrinth::project(client, api, &version.project_id).await?;
-            (project.title, project.icon_url)
+            project_info(client, api, &release.project_id).await?
         } else {
             (title.to_string(), icon_url.clone())
         };
-        planned.push((
-            file.clone(),
-            InstalledMod {
-                project_id: version.project_id.clone(),
-                version_id: version.id.clone(),
-                version_number: version.version_number.clone(),
-                title,
-                file_name: file.filename.clone(),
-                icon_url,
-                dependency,
-            },
-        ));
+        let item = InstalledMod {
+            source,
+            project_id: release.project_id.clone(),
+            version_id: release.version_id.clone(),
+            version_number: release.version_number.clone(),
+            title,
+            file_name: release.file_name.clone(),
+            icon_url,
+            dependency,
+        };
+        queue.extend(
+            std::mem::take(&mut release.needs)
+                .into_iter()
+                .map(|need| (need, true)),
+        );
+        planned.push((release, item));
     }
 
     let downloads = planned
         .iter()
-        .map(|(file, _)| Download {
-            url: file.url.clone(),
-            path: mods_dir(target.game_dir).join(&file.filename),
-            sha1: Some(file.hashes.sha1.clone()),
-            size: Some(file.size),
+        .map(|(release, _)| Download {
+            url: release.url.clone(),
+            path: mods_dir(target.game_dir).join(&release.file_name),
+            sha1: release.sha1.clone(),
+            size: Some(release.size),
             executable: false,
         })
         .collect();
@@ -179,30 +475,30 @@ pub async fn install(
 
 /// Убирает мод, который поставил лаунчер: файл из mods/ и запись из mods.json.
 /// Зависимости остаются — ими могут пользоваться другие моды.
-pub fn remove(instance_dir: &Path, game_dir: &Path, project_id: &str) -> Result<Vec<InstalledMod>> {
+pub fn remove(
+    instance_dir: &Path,
+    game_dir: &Path,
+    source: Source,
+    project_id: &str,
+) -> Result<Vec<InstalledMod>> {
     let mut index = read_index(instance_dir)?;
-    if let Some(item) = index.mods.iter().find(|item| item.project_id == project_id) {
+    let mine = |item: &InstalledMod| item.source == source && item.project_id == project_id;
+    if let Some(item) = index.mods.iter().find(|item| mine(item)) {
         match fs::remove_file(mods_dir(game_dir).join(safe_name(&item.file_name)?)) {
             Ok(()) => {}
             Err(err) if err.kind() == ErrorKind::NotFound => {}
             Err(err) => return Err(err.into()),
         }
     }
-    index.mods.retain(|item| item.project_id != project_id);
+    index.mods.retain(|item| !mine(item));
     write_index(instance_dir, &index)?;
     installed(instance_dir, game_dir)
 }
 
-/// Свежий стабильный выпуск; стабильных нет — самый свежий. Modrinth отдаёт от новых к старым.
-fn pick(versions: Vec<modrinth::Version>) -> Option<modrinth::Version> {
-    let release = versions
-        .iter()
-        .position(|version| version.version_type == "release");
-    let mut versions = versions;
-    match release {
-        Some(at) => Some(versions.swap_remove(at)),
-        None => versions.into_iter().next(),
-    }
+/// Свежий стабильный выпуск; стабильных нет — самый свежий. Списки — от новых к старым.
+fn pick<T>(items: Vec<T>, stable: impl Fn(&T) -> bool) -> Option<T> {
+    let at = items.iter().position(stable).unwrap_or(0);
+    items.into_iter().nth(at)
 }
 
 fn mods_dir(game_dir: &Path) -> PathBuf {
@@ -299,9 +595,18 @@ mod tests {
             loader: "fabric",
         };
         let client = net::http_client().unwrap();
-        let installed_now = install(&client, &server.base, &target, "P1", "Main", None)
-            .await
-            .unwrap();
+        let installed_now = install(
+            &client,
+            &Api::Modrinth {
+                base: server.base.clone(),
+            },
+            &target,
+            "P1",
+            "Main",
+            None,
+        )
+        .await
+        .unwrap();
 
         // Стабильный выпуск, а не более свежая бета; обязательная зависимость — да,
         // необязательная — нет.
@@ -315,12 +620,21 @@ mod tests {
         assert_eq!(fs::read(game.join("mods/lib.jar")).unwrap(), lib_jar);
 
         // Повторная установка ничего не дублирует.
-        let again = install(&client, &server.base, &target, "P1", "Main", None)
-            .await
-            .unwrap();
+        let again = install(
+            &client,
+            &Api::Modrinth {
+                base: server.base.clone(),
+            },
+            &target,
+            "P1",
+            "Main",
+            None,
+        )
+        .await
+        .unwrap();
         assert_eq!(again.len(), 2);
 
-        let left = remove(instance, &game, "P1").unwrap();
+        let left = remove(instance, &game, Source::Modrinth, "P1").unwrap();
         assert_eq!(left.len(), 1);
         assert!(!game.join("mods/main.jar").exists());
         assert!(game.join("mods/lib.jar").exists(), "зависимость остаётся");
@@ -342,7 +656,17 @@ mod tests {
             loader: "neoforge",
         };
         let client = net::http_client().unwrap();
-        let result = install(&client, &server.base, &target, "P1", "Main", None).await;
+        let result = install(
+            &client,
+            &Api::Modrinth {
+                base: server.base.clone(),
+            },
+            &target,
+            "P1",
+            "Main",
+            None,
+        )
+        .await;
         assert!(
             matches!(&result, Err(AppError::ModUnavailable { version, loader }) if version == "1.7.10" && loader == "neoforge"),
             "{result:?}"
@@ -356,6 +680,7 @@ mod tests {
         fs::create_dir_all(game.join("mods")).unwrap();
         fs::write(game.join("mods/kept.jar"), "x").unwrap();
         let entry = |name: &str| InstalledMod {
+            source: Source::Modrinth,
             project_id: name.into(),
             version_id: "v".into(),
             version_number: "1".into(),
@@ -373,5 +698,149 @@ mod tests {
         .unwrap();
         let list = installed(tmp.path(), &game).unwrap();
         assert_eq!(list, vec![entry("kept")]);
+    }
+
+    fn curseforge_file(
+        id: u64,
+        mod_id: u64,
+        name: &str,
+        body: &[u8],
+        url: Option<&str>,
+        deps: &str,
+    ) -> String {
+        let url = url.map_or("null".to_string(), |url| format!("\"{url}\""));
+        format!(
+            r#"{{"id": {id}, "modId": {mod_id}, "displayName": "{name}", "fileName": "{name}",
+               "releaseType": 1, "fileDate": "2026-01-0{id}T00:00:00Z", "fileLength": {size},
+               "downloadUrl": {url}, "hashes": [{{"value": "{sha1}", "algo": 1}}],
+               "dependencies": {deps}}}"#,
+            size = body.len(),
+            sha1 = sha1_hex(body),
+        )
+    }
+
+    #[tokio::test]
+    async fn curseforge_mod_is_installed_with_its_required_dependency() {
+        let main_jar = b"cf main".to_vec();
+        let lib_jar = b"cf lib".to_vec();
+        let cdn = serve(HashMap::from([
+            ("/main.jar", (200, main_jar.clone())),
+            ("/lib.jar", (200, lib_jar.clone())),
+        ]))
+        .await;
+        let main = curseforge_file(
+            1,
+            10,
+            "main.jar",
+            &main_jar,
+            Some(&format!("{}/main.jar", cdn.base)),
+            r#"[{"modId": 20, "relationType": 3}, {"modId": 30, "relationType": 2}]"#,
+        );
+        let lib = curseforge_file(
+            2,
+            20,
+            "lib.jar",
+            &lib_jar,
+            Some(&format!("{}/lib.jar", cdn.base)),
+            "[]",
+        );
+        let server = serve(HashMap::from([
+            (
+                "/v1/mods/10/files",
+                (200, format!(r#"{{"data": [{main}]}}"#).into_bytes()),
+            ),
+            (
+                "/v1/mods/20/files",
+                (200, format!(r#"{{"data": [{lib}]}}"#).into_bytes()),
+            ),
+            (
+                "/v1/mods/20",
+                (
+                    200,
+                    br#"{"data": {"id": 20, "name": "CF Lib", "slug": "cf-lib"}}"#.to_vec(),
+                ),
+            ),
+        ]))
+        .await;
+        let tmp = tempfile::tempdir().unwrap();
+        let game = tmp.path().join("minecraft");
+        let target = Target {
+            instance_dir: tmp.path(),
+            game_dir: &game,
+            game_version: "1.21.1",
+            loader: "neoforge",
+        };
+        let api = Api::CurseForge {
+            base: server.base.clone(),
+            key: "test".into(),
+        };
+        let client = net::http_client().unwrap();
+        let list = install(&client, &api, &target, "10", "CF Main", None)
+            .await
+            .unwrap();
+        let got: Vec<_> = list
+            .iter()
+            .map(|m| (m.source, m.title.as_str(), m.dependency))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                (Source::Curseforge, "CF Main", false),
+                (Source::Curseforge, "CF Lib", true)
+            ]
+        );
+        assert_eq!(fs::read(game.join("mods/lib.jar")).unwrap(), lib_jar);
+
+        // У Modrinth может быть проект с тем же id — это другой мод, его не путаем.
+        let left = remove(tmp.path(), &game, Source::Modrinth, "10").unwrap();
+        assert_eq!(left.len(), 2);
+        let left = remove(tmp.path(), &game, Source::Curseforge, "10").unwrap();
+        assert_eq!(left.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn curseforge_mod_without_download_points_to_the_site() {
+        let blocked = curseforge_file(1, 10, "main.jar", b"x", None, "[]");
+        let server = serve(HashMap::from([
+            ("/v1/mods/10/files", (200, format!(r#"{{"data": [{blocked}]}}"#).into_bytes())),
+            (
+                "/v1/mods/10",
+                (
+                    200,
+                    br#"{"data": {"id": 10, "name": "Closed", "slug": "closed",
+                        "links": {"websiteUrl": "https://www.curseforge.com/minecraft/mc-mods/closed"}}}"#
+                        .to_vec(),
+                ),
+            ),
+        ]))
+        .await;
+        let tmp = tempfile::tempdir().unwrap();
+        let game = tmp.path().join("minecraft");
+        let target = Target {
+            instance_dir: tmp.path(),
+            game_dir: &game,
+            game_version: "1.21.1",
+            loader: "fabric",
+        };
+        let api = Api::CurseForge {
+            base: server.base.clone(),
+            key: "test".into(),
+        };
+        let client = net::http_client().unwrap();
+        let result = install(&client, &api, &target, "10", "Closed", None).await;
+        assert!(
+            matches!(&result, Err(AppError::ModDownloadBlocked { url }) if url.ends_with("/closed")),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn old_index_entries_are_modrinth() {
+        let item: InstalledMod = serde_json::from_str(
+            r#"{"projectId": "P", "versionId": "v", "versionNumber": "1", "title": "T",
+                "fileName": "t.jar"}"#,
+        )
+        .unwrap();
+        assert_eq!(item.source, Source::Modrinth);
     }
 }

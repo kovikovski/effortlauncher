@@ -4,6 +4,8 @@ import {
   installMod,
   installedMods,
   modCategories,
+  modSources,
+  openModPage,
   removeMod,
   searchMods,
   type AppError,
@@ -13,8 +15,9 @@ import {
   type ModCategory,
   type ModHit,
   type ModSort,
+  type ModSource,
 } from "../api";
-import { useT, type Key } from "../i18n";
+import { describeError, useT, type Key } from "../i18n";
 import { Dropdown } from "./Dropdown";
 import { CheckIcon, DownloadIcon, PuzzleIcon, SearchIcon, TrashIcon } from "./icons";
 
@@ -23,7 +26,7 @@ const SEARCH_DELAY_MS = 300;
 
 const SORTS: ModSort[] = ["relevance", "downloads", "follows", "newest", "updated"];
 
-/** Жанры Modrinth, для которых есть перевод. Остальные показываем как есть. */
+/** Жанры Modrinth, для которых есть перевод. Остальные (и все CurseForge) — как есть. */
 const KNOWN_GENRES = new Set([
   "adventure",
   "cursed",
@@ -46,8 +49,8 @@ const KNOWN_GENRES = new Set([
   "worldgen",
 ]);
 
-/** Ядро сборки так, как его зовёт Modrinth; у ваниллы модов нет. */
-function modrinthLoader(loader: Loader): string | null {
+/** Ядро сборки так, как его зовут каталоги; у ваниллы модов нет. */
+function catalogLoader(loader: Loader): string | null {
   switch (loader.kind) {
     case "fabric":
       return "fabric";
@@ -70,38 +73,48 @@ interface Props {
 }
 
 /**
- * Страница «моды»: каталог Modrinth с поиском, жанрами, сортировкой и фильтрами версии и
- * ядра; установка в выбранную сборку (под её версию и ядро, с зависимостями).
+ * Страница «моды»: каталог Modrinth или CurseForge с поиском, жанрами, сортировкой и
+ * фильтрами версии и ядра; установка в выбранную сборку (под её версию и ядро, с
+ * зависимостями).
  */
 export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
   const t = useT();
-  const modded = instances.filter((instance) => modrinthLoader(instance.loader) !== null);
+  const modded = instances.filter((instance) => catalogLoader(instance.loader) !== null);
   const [targetId, setTargetId] = useState<string | null>(
     () =>
       modded.find((instance) => instance.id === selectedId)?.id ?? modded[0]?.id ?? null,
   );
   const target = modded.find((instance) => instance.id === targetId) ?? null;
 
+  const [source, setSource] = useState<ModSource>("modrinth");
+  const [curseforge, setCurseforge] = useState(false);
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [sort, setSort] = useState<ModSort>("relevance");
   const [genres, setGenres] = useState<string[]>([]);
   const [gameVersion, setGameVersion] = useState(target?.mcVersion ?? "");
-  const [loader, setLoader] = useState(target ? (modrinthLoader(target.loader) ?? "") : "");
+  const [loader, setLoader] = useState(target ? (catalogLoader(target.loader) ?? "") : "");
   const [categories, setCategories] = useState<ModCategory[]>([]);
   const [hits, setHits] = useState<ModHit[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [offline, setOffline] = useState(false);
+  /** Почему каталог не ответил — показывается вместо результатов. */
+  const [failure, setFailure] = useState<AppError | null>(null);
   const [installed, setInstalled] = useState<InstalledMod[]>([]);
   const [working, setWorking] = useState<string[]>([]);
   /** Номер последнего поиска: ответы на старые запросы не перебивают новый. */
   const request = useRef(0);
 
+  useEffect(() => {
+    modSources()
+      .then((sources) => setCurseforge(sources.curseforge))
+      .catch(() => setCurseforge(false));
+  }, []);
+
   // Сменили сборку — фильтры встают под неё, список установленного — её.
   useEffect(() => {
     setGameVersion(target?.mcVersion ?? "");
-    setLoader(target ? (modrinthLoader(target.loader) ?? "") : "");
+    setLoader(target ? (catalogLoader(target.loader) ?? "") : "");
     setInstalled([]);
     if (!target) return;
     installedMods(target.id)
@@ -109,11 +122,14 @@ export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
       .catch((err) => onError(asAppError(err)));
   }, [target?.id, target?.mcVersion, target?.loader.kind]);
 
+  // У каждого источника свои жанры: сменили источник — выбранные жанры сбрасываются.
   useEffect(() => {
-    modCategories()
+    setGenres([]);
+    setCategories([]);
+    modCategories(source)
       .then(setCategories)
-      .catch(() => setOffline(true));
-  }, []);
+      .catch(() => setCategories([]));
+  }, [source]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebounced(query), SEARCH_DELAY_MS);
@@ -134,21 +150,26 @@ export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
   useEffect(() => {
     const id = ++request.current;
     setLoading(true);
-    searchMods({ ...search, offset: 0 })
+    searchMods(source, { ...search, offset: 0 })
       .then((page) => {
         if (id !== request.current) return;
         setHits(page.hits);
         setTotal(page.totalHits);
-        setOffline(false);
+        setFailure(null);
       })
-      .catch(() => id === request.current && setOffline(true))
+      .catch((err) => {
+        if (id !== request.current) return;
+        setHits([]);
+        setTotal(0);
+        setFailure(asAppError(err));
+      })
       .finally(() => id === request.current && setLoading(false));
-  }, [search]);
+  }, [source, search]);
 
   function more() {
     const id = ++request.current;
     setLoading(true);
-    searchMods({ ...search, offset: hits.length })
+    searchMods(source, { ...search, offset: hits.length })
       .then((page) => {
         if (id !== request.current) return;
         setHits((current) => [...current, ...page.hits]);
@@ -158,21 +179,22 @@ export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
       .finally(() => id === request.current && setLoading(false));
   }
 
-  async function run(projectId: string, work: () => Promise<InstalledMod[]>) {
-    setWorking((current) => [...current, projectId]);
+  async function run(key: string, work: () => Promise<InstalledMod[]>) {
+    setWorking((current) => [...current, key]);
     try {
       setInstalled(await work());
     } catch (err) {
       onError(asAppError(err));
     } finally {
-      setWorking((current) => current.filter((item) => item !== projectId));
+      setWorking((current) => current.filter((item) => item !== key));
     }
   }
 
-  const genreName = (name: string) =>
-    KNOWN_GENRES.has(name) ? t(`genre.${name}` as Key) : name;
-  const genreSet = new Set(categories.map((category) => category.name));
-  const isInstalled = (projectId: string) => installed.some((item) => item.projectId === projectId);
+  const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
+  const genreName = (id: string) =>
+    source === "modrinth" && KNOWN_GENRES.has(id)
+      ? t(`genre.${id}` as Key)
+      : (categoryNames.get(id) ?? id);
   const targetBusy = target !== null && busyIds.includes(target.id);
   const count = (value: number) =>
     new Intl.NumberFormat(document.documentElement.lang || "en", {
@@ -180,16 +202,32 @@ export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
       maximumFractionDigits: 1,
     }).format(value);
 
-  function action(projectId: string, title: string, iconUrl: string | null) {
+  function action(hit: ModHit) {
+    const openSite = (
+      <button
+        type="button"
+        className="button"
+        onClick={() => openModPage(hit.pageUrl).catch((err) => onError(asAppError(err)))}
+        title={hit.canInstall ? undefined : t("mods.blockedHint")}
+      >
+        {t("mods.openSite")}
+      </button>
+    );
+    // Автор запретил качать из лаунчеров — только на сайте.
+    if (!hit.canInstall) return openSite;
     if (!target) return null;
-    if (working.includes(projectId)) {
+    const key = `${hit.source}:${hit.projectId}`;
+    if (working.includes(key)) {
       return (
         <button type="button" className="button" disabled>
           {t("mods.installing")}
         </button>
       );
     }
-    if (isInstalled(projectId)) {
+    const isInstalled = installed.some(
+      (item) => item.source === hit.source && item.projectId === hit.projectId,
+    );
+    if (isInstalled) {
       return (
         <div className="mod-installed">
           <span className="mod-installed-mark">
@@ -200,7 +238,7 @@ export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
             type="button"
             className="icon-button danger"
             disabled={targetBusy}
-            onClick={() => run(projectId, () => removeMod(target.id, projectId))}
+            onClick={() => run(key, () => removeMod(target.id, hit.source, hit.projectId))}
             aria-label={t("mods.remove")}
             title={t("mods.remove")}
           >
@@ -214,7 +252,9 @@ export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
         type="button"
         className="play mod-install"
         disabled={targetBusy}
-        onClick={() => run(projectId, () => installMod(target.id, projectId, title, iconUrl))}
+        onClick={() =>
+          run(key, () => installMod(target.id, hit.source, hit.projectId, hit.title, hit.iconUrl))
+        }
       >
         <DownloadIcon size={14} />
         {t("mods.install")}
@@ -234,7 +274,7 @@ export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
               label={t("mods.target")}
               options={modded.map((instance) => [
                 instance.id,
-                `${instance.name} · ${instance.mcVersion} ${modrinthLoader(instance.loader)}`,
+                `${instance.name} · ${instance.mcVersion} ${catalogLoader(instance.loader)}`,
               ])}
               onChange={setTargetId}
               className="align-right"
@@ -245,6 +285,26 @@ export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
 
       <div className="mods-scroll">
         {modded.length === 0 && <p className="mods-note">{t("mods.noTarget")}</p>}
+
+        <div className="mods-sources" role="radiogroup" aria-label={t("mods.sourceLabel")}>
+          {(["modrinth", "curseforge"] as const).map((item) => {
+            const off = item === "curseforge" && !curseforge;
+            return (
+              <button
+                key={item}
+                type="button"
+                role="radio"
+                aria-checked={source === item}
+                disabled={off}
+                title={off ? t("mods.curseforgeNoKey") : undefined}
+                className={source === item ? "mods-source active" : "mods-source"}
+                onClick={() => setSource(item)}
+              >
+                {item === "modrinth" ? "Modrinth" : "CurseForge"}
+              </button>
+            );
+          })}
+        </div>
 
         <div className="mods-filters">
           <label className="mods-search">
@@ -287,25 +347,21 @@ export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
         {categories.length > 0 && (
           <div className="mods-genres" role="group" aria-label={t("mods.genres")}>
             {categories.map((category) => {
-              const on = genres.includes(category.name);
+              const on = genres.includes(category.id);
               return (
                 <button
-                  key={category.name}
+                  key={category.id}
                   type="button"
                   aria-pressed={on}
                   className={on ? "genre active" : "genre"}
                   onClick={() =>
                     setGenres((current) =>
-                      on
-                        ? current.filter((name) => name !== category.name)
-                        : [...current, category.name],
+                      on ? current.filter((id) => id !== category.id) : [...current, category.id],
                     )
                   }
                 >
-                  {/* Значок Modrinth — картинкой из data:-адреса: SVG в <img> не выполняет
-                      ничего, в отличие от вставки разметкой. */}
-                  <img className="genre-icon" alt="" src={svgImage(category.icon)} />
-                  {genreName(category.name)}
+                  <GenreIcon category={category} />
+                  {genreName(category.id)}
                 </button>
               );
             })}
@@ -313,25 +369,26 @@ export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
         )}
 
         <p className="mods-status">
-          {offline
-            ? t("mods.offline")
+          {failure
+            ? describeError(failure, t)
             : loading && hits.length === 0
               ? t("mods.loading")
               : t("mods.found", { count: count(total) })}
-          <span className="mods-source"> · {t("mods.source")}</span>
         </p>
 
         <div className="mod-list">
-          {!loading && !offline && hits.length === 0 && (
+          {!loading && !failure && hits.length === 0 && (
             <p className="mods-note">{t("mods.empty")}</p>
           )}
           {hits.map((hit) => (
-            <article key={hit.projectId} className="mod">
+            <article key={`${hit.source}:${hit.projectId}`} className="mod">
               <ModIcon url={hit.iconUrl} />
               <div className="mod-text">
                 <div className="mod-head">
                   <span className="mod-title">{hit.title}</span>
-                  <span className="mod-author">{t("mods.by", { author: hit.author })}</span>
+                  {hit.author && (
+                    <span className="mod-author">{t("mods.by", { author: hit.author })}</span>
+                  )}
                 </div>
                 <p className="mod-description">{hit.description}</p>
                 <div className="mod-meta">
@@ -339,16 +396,17 @@ export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
                     <DownloadIcon size={13} />
                     {count(hit.downloads)}
                   </span>
-                  {hit.displayCategories
-                    .filter((name) => genreSet.has(name))
-                    .map((name) => (
-                      <span key={name} className="mod-tag">
-                        {genreName(name)}
+                  {hit.categories
+                    .filter((id) => categoryNames.has(id))
+                    .slice(0, 4)
+                    .map((id) => (
+                      <span key={id} className="mod-tag">
+                        {genreName(id)}
                       </span>
                     ))}
                 </div>
               </div>
-              <div className="mod-action">{action(hit.projectId, hit.title, hit.iconUrl)}</div>
+              <div className="mod-action">{action(hit)}</div>
             </article>
           ))}
         </div>
@@ -364,16 +422,29 @@ export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
 }
 
 /**
- * SVG-значок Modrinth как картинка. В их разметке нет `xmlns` — без него движок картинку
- * не показывает; а рисуют они «текущим цветом», который в картинке был бы чёрным.
+ * Значок жанра. У Modrinth — SVG-разметка: показываем картинкой из data:-адреса (так SVG
+ * ничего не выполняет), дописав `xmlns` (без него движок её не показывает) и белый цвет
+ * вместо «текущего» (в картинке он был бы чёрным). У CurseForge — обычная картинка.
  */
-function svgImage(svg: string): string {
-  const fixed = (svg.includes("xmlns") ? svg : svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"'))
-    .replace(/currentColor/g, "#ffffff");
-  return `data:image/svg+xml;utf8,${encodeURIComponent(fixed)}`;
+function GenreIcon({ category }: { category: ModCategory }) {
+  if (category.iconSvg) {
+    const svg = category.iconSvg.includes("xmlns")
+      ? category.iconSvg
+      : category.iconSvg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
+    const white = svg.replace(/currentColor/g, "#ffffff");
+    return (
+      <img
+        className="genre-icon"
+        alt=""
+        src={`data:image/svg+xml;utf8,${encodeURIComponent(white)}`}
+      />
+    );
+  }
+  if (category.iconUrl) return <img className="genre-icon picture" alt="" src={category.iconUrl} />;
+  return null;
 }
 
-/** Иконка мода с Modrinth; нет — значок пазла. */
+/** Иконка мода; нет — значок пазла. */
 function ModIcon({ url }: { url: string | null }) {
   return (
     <div className="mod-icon" style={url ? { backgroundImage: `url(${url})` } : undefined}>

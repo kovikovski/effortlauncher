@@ -767,13 +767,49 @@ button:disabled {
   opacity: 0.9;
 }
 
+/* Картинки категорий CurseForge — цветные, их не приглушаем. */
+.genre-icon.picture {
+  opacity: 1;
+  object-fit: contain;
+}
+
 .mods-status {
   font-size: 12.5px;
   color: var(--text-dim);
 }
 
+/* Переключатель каталога: Modrinth / CurseForge. */
+.mods-sources {
+  display: flex;
+  gap: 6px;
+}
+
 .mods-source {
-  color: var(--text-faint);
+  padding: 5px 14px;
+  font-weight: 700;
+  color: var(--text-dim);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  transition:
+    color 0.15s,
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.mods-source:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.mods-source.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.mods-source:disabled {
+  opacity: 0.45;
 }
 
 .mod-list {
