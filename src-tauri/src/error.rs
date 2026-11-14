@@ -62,6 +62,10 @@ pub enum AppError {
     #[error("картинка больше {max_mb} МБ")]
     ImageTooLarge { max_mb: u32 },
 
+    /// У мода нет файла под версию игры и ядро сборки.
+    #[error("у мода нет версии для Minecraft {version} на {loader}")]
+    ModUnavailable { version: String, loader: String },
+
     #[error("плеер: {0}")]
     Media(String),
 
@@ -118,6 +122,7 @@ impl AppError {
             AppError::Launch(_) => "launch",
             AppError::NotAnImage => "notAnImage",
             AppError::ImageTooLarge { .. } => "imageTooLarge",
+            AppError::ModUnavailable { .. } => "modUnavailable",
             AppError::Media(_) => "media",
             AppError::NeedsXrandr => "needsXrandr",
             AppError::ElyCredentials => "elyCredentials",
@@ -177,6 +182,10 @@ impl Serialize for AppError {
             // В отладочной сборке интерфейс подскажет, как запустить игру без входа.
             AppError::NotSignedIn => map.serialize_entry("devBuild", &cfg!(debug_assertions))?,
             AppError::ImageTooLarge { max_mb } => map.serialize_entry("maxMb", max_mb)?,
+            AppError::ModUnavailable { version, loader } => {
+                map.serialize_entry("version", version)?;
+                map.serialize_entry("loader", loader)?;
+            }
             AppError::NotAnImage
             | AppError::NeedsXrandr
             | AppError::ElyCredentials

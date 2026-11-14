@@ -365,8 +365,11 @@ pub(crate) mod test_server {
                     counter.fetch_add(1, Ordering::SeqCst);
                     let request = String::from_utf8_lossy(&request);
                     let path = request.split_whitespace().nth(1).unwrap_or("/");
+                    // Сначала точный адрес, потом — без строки запроса (`?a=b`): тестам API
+                    // не нужно повторять каждый параметр.
                     let (status, body) = routes
                         .get(path)
+                        .or_else(|| routes.get(path.split('?').next().unwrap_or(path)))
                         .cloned()
                         .unwrap_or((404, b"not found".to_vec()));
                     let head = format!(

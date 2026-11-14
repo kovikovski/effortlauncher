@@ -18,6 +18,7 @@ use crate::java;
 use crate::launch::{self, Event, Running};
 use crate::media::visualizer::Visualizer;
 use crate::media::{self, Control, NowPlaying, Volume};
+use crate::mods::{self, InstalledMod};
 use crate::net;
 use crate::paths::Dirs;
 use crate::settings::{Settings, SettingsStore, background};
@@ -289,6 +290,86 @@ pub async fn clear_instance_icon(store: State<'_, InstanceStore>, id: String) ->
 #[tauri::command]
 pub async fn instance_icon(store: State<'_, InstanceStore>, id: String) -> Result<Response> {
     Ok(Response::new(store.icon(&id)?))
+}
+
+// --- Моды (Modrinth) ---
+
+/// Ядро сборки так, как его зовёт Modrinth. В ванильную сборку моды не ставятся.
+fn modrinth_loader(loader: &Loader) -> Result<&'static str> {
+    match loader {
+        Loader::Fabric { .. } => Ok("fabric"),
+        Loader::NeoForge { .. } => Ok("neoforge"),
+        Loader::Forge { .. } => Ok("forge"),
+        Loader::Vanilla => Err(AppError::Invalid(
+            "в ванильную сборку моды не ставятся — выбери сборку с ядром".to_string(),
+        )),
+    }
+}
+
+/// Жанры модов (категории Modrinth) для плашек на странице «моды».
+#[tauri::command]
+pub async fn mod_categories() -> Result<Vec<mods::modrinth::Category>> {
+    mods::modrinth::categories(&net::http_client()?, mods::modrinth::API).await
+}
+
+#[tauri::command]
+pub async fn search_mods(search: mods::modrinth::Search) -> Result<mods::modrinth::SearchPage> {
+    mods::modrinth::search(&net::http_client()?, mods::modrinth::API, &search).await
+}
+
+/// Что поставил лаунчер в эту сборку.
+#[tauri::command]
+pub fn installed_mods(store: State<'_, InstanceStore>, id: String) -> Result<Vec<InstalledMod>> {
+    let instance = store.get(&id)?;
+    mods::installed(&store.dir(&instance), &store.game_dir(&instance))
+}
+
+/// Ставит мод с обязательными зависимостями — под версию игры и ядро сборки.
+#[tauri::command]
+pub async fn install_mod(
+    store: State<'_, InstanceStore>,
+    running: State<'_, Running>,
+    id: String,
+    project_id: String,
+    title: String,
+    icon_url: Option<String>,
+) -> Result<Vec<InstalledMod>> {
+    let instance = store.get(&id)?;
+    // В идущую игру моды не подкладываем: она их уже загрузила, а файлы держит открытыми.
+    let _busy = running.claim(&instance)?;
+    let (instance_dir, game_dir) = (store.dir(&instance), store.game_dir(&instance));
+    let target = mods::Target {
+        instance_dir: &instance_dir,
+        game_dir: &game_dir,
+        game_version: &instance.mc_version,
+        loader: modrinth_loader(&instance.loader)?,
+    };
+    let client = net::http_client()?;
+    mods::install(
+        &client,
+        mods::modrinth::API,
+        &target,
+        &project_id,
+        &title,
+        icon_url,
+    )
+    .await
+}
+
+#[tauri::command]
+pub fn remove_mod(
+    store: State<'_, InstanceStore>,
+    running: State<'_, Running>,
+    id: String,
+    project_id: String,
+) -> Result<Vec<InstalledMod>> {
+    let instance = store.get(&id)?;
+    let _busy = running.claim(&instance)?;
+    mods::remove(
+        &store.dir(&instance),
+        &store.game_dir(&instance),
+        &project_id,
+    )
 }
 
 /// `async`: в инстансе могут быть гигабайты миров, копирование не должно вешать окно.

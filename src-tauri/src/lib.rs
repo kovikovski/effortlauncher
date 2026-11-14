@@ -7,6 +7,7 @@ mod instances;
 mod java;
 mod launch;
 mod media;
+mod mods;
 mod net;
 mod paths;
 mod settings;
@@ -57,6 +58,11 @@ pub fn run() {
             commands::open_ely_registration,
             commands::update_instance,
             commands::duplicate_instance,
+            commands::mod_categories,
+            commands::search_mods,
+            commands::installed_mods,
+            commands::install_mod,
+            commands::remove_mod,
             commands::set_instance_icon,
             commands::clear_instance_icon,
             commands::instance_icon,
