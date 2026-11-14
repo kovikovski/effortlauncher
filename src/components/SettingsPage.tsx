@@ -18,7 +18,7 @@ import {
   type Settings,
   type UiStyle,
 } from "../api";
-import { ACCENT_PRESETS, SCALES } from "../appearance";
+import { ACCENT_PRESETS, LOOK_PRESETS, SCALES, lookPreset, type LookPreset } from "../appearance";
 import { describeError, useT, type Key } from "../i18n";
 import {
   CupIcon,
@@ -28,18 +28,28 @@ import {
   PaletteIcon,
   ResetIcon,
   SlidersIcon,
+  SparkIcon,
   type IconComponent,
 } from "./icons";
 import { VersionsList } from "./VersionsList";
 
 /** Вкладки настроек — по смыслу: так в каждой немного пунктов и сразу понятно, где что. */
-export const SETTINGS_TABS = ["general", "look", "interface", "java", "player", "storage"] as const;
+export const SETTINGS_TABS = [
+  "general",
+  "look",
+  "interface",
+  "motion",
+  "java",
+  "player",
+  "storage",
+] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 const TABS: Record<SettingsTab, [Key, IconComponent]> = {
   general: ["settings.tabGeneral", SlidersIcon],
   look: ["settings.tabLook", PaletteIcon],
   interface: ["settings.tabInterface", LayoutIcon],
+  motion: ["settings.tabMotion", SparkIcon],
   java: ["settings.tabJava", CupIcon],
   player: ["settings.tabPlayer", NoteIcon],
   storage: ["settings.tabStorage", DriveIcon],
@@ -158,6 +168,18 @@ export function SettingsPage({
 
         {tab === "look" && (
           <Card>
+            <Row label={t("settings.look")} hint={t("settings.lookHint")}>
+              <Choice<LookPreset>
+                label={t("settings.look")}
+                value={lookPreset(appearance)}
+                options={[
+                  ["new", t("settings.lookNew")],
+                  ["classic", t("settings.lookClassic")],
+                ]}
+                onChange={(preset) => setAppearance(LOOK_PRESETS[preset])}
+              />
+            </Row>
+
             <Row label={t("settings.accent")} hint={t("settings.accentHint")}>
               <div className="swatches" role="radiogroup" aria-label={t("settings.accent")}>
                 {ACCENT_PRESETS.map(([color, name]) => (
@@ -184,6 +206,30 @@ export function SettingsPage({
                 </label>
                 <code className="accent-code">{appearance.accent}</code>
               </div>
+            </Row>
+
+            <Row label={t("settings.corners")} hint={t("settings.cornersHint")}>
+              <Choice<Corners>
+                label={t("settings.corners")}
+                value={appearance.corners}
+                options={[
+                  ["sharp", t("settings.cornersSharp")],
+                  ["rounded", t("settings.cornersRounded")],
+                ]}
+                onChange={(corners) => setAppearance({ corners })}
+              />
+            </Row>
+
+            <Row label={t("settings.uiStyle")} hint={t("settings.uiStyleHint")}>
+              <Choice<UiStyle>
+                label={t("settings.uiStyle")}
+                value={appearance.uiStyle}
+                options={[
+                  ["modern", t("settings.uiStyleModern")],
+                  ["classic", t("settings.uiStyleClassic")],
+                ]}
+                onChange={(uiStyle) => setAppearance({ uiStyle })}
+              />
             </Row>
 
             <Row label={t("settings.background")} hint={t("settings.backgroundHint")}>
@@ -281,18 +327,6 @@ export function SettingsPage({
               />
             </Row>
 
-            <Row label={t("settings.corners")} hint={t("settings.cornersHint")}>
-              <Choice<Corners>
-                label={t("settings.corners")}
-                value={appearance.corners}
-                options={[
-                  ["sharp", t("settings.cornersSharp")],
-                  ["rounded", t("settings.cornersRounded")],
-                ]}
-                onChange={(corners) => setAppearance({ corners })}
-              />
-            </Row>
-
             <Row label={t("settings.rail")} hint={t("settings.railHint")}>
               <Choice<RailSide>
                 label={t("settings.rail")}
@@ -302,18 +336,6 @@ export function SettingsPage({
                   ["right", t("settings.railRight")],
                 ]}
                 onChange={(railSide) => setAppearance({ railSide })}
-              />
-            </Row>
-
-            <Row label={t("settings.uiStyle")} hint={t("settings.uiStyleHint")}>
-              <Choice<UiStyle>
-                label={t("settings.uiStyle")}
-                value={appearance.uiStyle}
-                options={[
-                  ["modern", t("settings.uiStyleModern")],
-                  ["classic", t("settings.uiStyleClassic")],
-                ]}
-                onChange={(uiStyle) => setAppearance({ uiStyle })}
               />
             </Row>
 
@@ -337,7 +359,11 @@ export function SettingsPage({
                 onChange={(icons) => setAppearance({ icons })}
               />
             </Row>
+          </Card>
+        )}
 
+        {tab === "motion" && (
+          <Card>
             <Row label={t("settings.effects")} hint={t("settings.effectsHint")}>
               <div className="checkboxes">
                 <Check
@@ -482,7 +508,8 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
 
 interface ChoiceProps<T extends string> {
   label: string;
-  value: T;
+  /** `null` — не выбрано ничего (например, вид собран вручную, а не одной из заготовок). */
+  value: T | null;
   options: [T, string][];
   /** Дополнительный класс для варианта — например, чтобы показать шрифт им самим. */
   optionClass?: (option: T) => string;

@@ -262,6 +262,16 @@ export function CupIcon(props: Props) {
   );
 }
 
+/** Искра — вкладка «анимации». */
+export function SparkIcon(props: Props) {
+  return (
+    <Icon {...props}>
+      <path d="M11 3.5l1.8 5.7 5.7 1.8-5.7 1.8-1.8 5.7-1.8-5.7-5.7-1.8 5.7-1.8z" />
+      <path d="M18 15.5v4M16 17.5h4" />
+    </Icon>
+  );
+}
+
 /** Цилиндр-хранилище — вкладка «хранилище». */
 export function DriveIcon(props: Props) {
   return (

@@ -34,6 +34,48 @@ export const DEFAULT_APPEARANCE: Appearance = {
 /** Варианты масштаба. Ползунком неудобно: интерфейс растёт прямо под курсором. */
 export const SCALES = [80, 90, 100, 110, 125, 150];
 
+/** Заготовки «вида целиком» в настройках. */
+export type LookPreset = "new" | "classic";
+
+/** Что переключает «вид целиком» — всё, что появилось с большим обновлением интерфейса. */
+type LookFields = Pick<
+  Appearance,
+  "uiStyle" | "railStyle" | "icons" | "pageAnimation" | "animationSpeed" | "playerAutoHide"
+>;
+
+/**
+ * «Новый» — как по умолчанию; «как было» — интерфейс до обновления: «● ○» и флажки,
+ * панель из надписей, вертикальный свайп страниц, островок висит всегда.
+ * Цвет, фон, шрифт и остальное заготовки не трогают — это выбор человека.
+ */
+export const LOOK_PRESETS: Record<LookPreset, LookFields> = {
+  new: {
+    uiStyle: DEFAULT_APPEARANCE.uiStyle,
+    railStyle: DEFAULT_APPEARANCE.railStyle,
+    icons: DEFAULT_APPEARANCE.icons,
+    pageAnimation: DEFAULT_APPEARANCE.pageAnimation,
+    animationSpeed: DEFAULT_APPEARANCE.animationSpeed,
+    playerAutoHide: DEFAULT_APPEARANCE.playerAutoHide,
+  },
+  classic: {
+    uiStyle: "classic",
+    railStyle: "text",
+    icons: false,
+    pageAnimation: "swipe",
+    animationSpeed: "normal",
+    playerAutoHide: false,
+  },
+};
+
+/** Какой заготовке соответствует оформление; `null` — собрано вручную. */
+export function lookPreset(appearance: Appearance): LookPreset | null {
+  const presets = Object.entries(LOOK_PRESETS) as [LookPreset, LookFields][];
+  const found = presets.find(([, fields]) =>
+    (Object.keys(fields) as (keyof LookFields)[]).every((key) => fields[key] === appearance[key]),
+  );
+  return found?.[0] ?? null;
+}
+
 /** Во сколько раз дольше идут анимации. Тот же множитель — `--speed` в CSS. */
 export const SPEED: Record<AnimationSpeed, number> = { slow: 1.5, normal: 1, fast: 0.6 };
 
