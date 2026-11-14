@@ -137,6 +137,10 @@ pub struct Appearance {
     pub scale: u8,
     pub corners: Corners,
     pub rail_side: RailSide,
+    /// Как выглядят пункты панели разделов: текст, значки с текстом или одни значки.
+    pub rail_style: RailStyle,
+    /// Значки рядом с надписями: на вкладках настроек, кнопках.
+    pub icons: bool,
     /// Переходы и появления элементов. Выключено — интерфейс просто переключается.
     pub animations: bool,
     /// Свечение вокруг выбранного и кнопок.
@@ -167,6 +171,8 @@ impl Default for Appearance {
             scale: 100,
             corners: Corners::Sharp,
             rail_side: RailSide::Left,
+            rail_style: RailStyle::Full,
+            icons: true,
             animations: true,
             glow: true,
             cursor_blink: true,
@@ -213,6 +219,19 @@ pub enum RailSide {
     #[default]
     Left,
     Right,
+}
+
+/// Вид пунктов панели разделов.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RailStyle {
+    /// Только надписи, строки разделены линиями — как в первых версиях.
+    Text,
+    /// Значок и надпись.
+    #[default]
+    Full,
+    /// Одни значки: панель узкая, надпись — во всплывающей подсказке.
+    Icons,
 }
 
 impl Settings {
@@ -581,7 +600,8 @@ mod tests {
                 r##"{"language":"auto","layout":"cards","startupAnimation":true,"appearance":{"##,
                 r##""accent":"#4ee38a","background":null,"backgroundDim":55,"backgroundBlur":0,"##,
                 r##""panelOpacity":78,"font":"jetbrains","scale":100,"corners":"sharp","##,
-                r##""railSide":"left","animations":true,"glow":true,"cursorBlink":true,"##,
+                r##""railSide":"left","railStyle":"full","icons":true,"##,
+                r##""animations":true,"glow":true,"cursorBlink":true,"##,
                 r##""showPlayer":true,"playerPlace":"top","visualizer":true,"##,
                 r##""playerAutoHide":true},"##,
                 r##""java":{"memoryMb":2048,"path":null,"jvmArgs":""}}"##
@@ -598,6 +618,8 @@ mod tests {
         wanted.appearance.scale = 125;
         wanted.appearance.corners = Corners::Rounded;
         wanted.appearance.rail_side = RailSide::Right;
+        wanted.appearance.rail_style = RailStyle::Icons;
+        wanted.appearance.icons = false;
         wanted.appearance.panel_opacity = 40;
         wanted.appearance.animations = false;
         wanted.appearance.glow = false;

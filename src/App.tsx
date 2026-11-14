@@ -408,7 +408,7 @@ function App() {
       )}
 
       <div className={backgroundUrl ? "app has-backdrop" : "app"}>
-        <Rail page={page} onNavigate={setPage} />
+        <Rail page={page} variant={appearance.railStyle} onNavigate={setPage} />
 
         <main className="main">
           {/* Островок — у самого края окна, поэтому раньше ошибок. */}

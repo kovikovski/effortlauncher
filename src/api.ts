@@ -55,6 +55,9 @@ export interface Appearance {
   scale: number;
   corners: Corners;
   railSide: RailSide;
+  railStyle: RailStyle;
+  /** Значки рядом с надписями: на вкладках настроек, кнопках. */
+  icons: boolean;
   animations: boolean;
   glow: boolean;
   cursorBlink: boolean;
@@ -70,6 +73,8 @@ export interface Appearance {
 export type Font = "jetbrains" | "iosevka" | "system";
 export type Corners = "sharp" | "rounded";
 export type RailSide = "left" | "right";
+/** Пункты панели разделов: одни надписи, значок с надписью или одни значки. */
+export type RailStyle = "text" | "full" | "icons";
 export type PlayerPlace = "top" | "bottom";
 
 export function getSettings(): Promise<Settings> {

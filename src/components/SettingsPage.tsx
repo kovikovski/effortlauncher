@@ -12,23 +12,34 @@ import {
   type Layout,
   type PlayerPlace,
   type RailSide,
+  type RailStyle,
   type Settings,
 } from "../api";
 import { ACCENT_PRESETS, SCALES } from "../appearance";
 import { describeError, useT, type Key } from "../i18n";
+import {
+  CupIcon,
+  DriveIcon,
+  LayoutIcon,
+  NoteIcon,
+  PaletteIcon,
+  ResetIcon,
+  SlidersIcon,
+  type IconComponent,
+} from "./icons";
 import { VersionsList } from "./VersionsList";
 
 /** Вкладки настроек — по смыслу: так в каждой немного пунктов и сразу понятно, где что. */
 export const SETTINGS_TABS = ["general", "look", "interface", "java", "player", "storage"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
-const TAB_LABELS: Record<SettingsTab, Key> = {
-  general: "settings.tabGeneral",
-  look: "settings.tabLook",
-  interface: "settings.tabInterface",
-  java: "settings.tabJava",
-  player: "settings.tabPlayer",
-  storage: "settings.tabStorage",
+const TABS: Record<SettingsTab, [Key, IconComponent]> = {
+  general: ["settings.tabGeneral", SlidersIcon],
+  look: ["settings.tabLook", PaletteIcon],
+  interface: ["settings.tabInterface", LayoutIcon],
+  java: ["settings.tabJava", CupIcon],
+  player: ["settings.tabPlayer", NoteIcon],
+  storage: ["settings.tabStorage", DriveIcon],
 };
 
 interface Props {
@@ -73,23 +84,28 @@ export function SettingsPage({
       <header className="page-header">
         <h1 className="prompt">{t("settings.title")}</h1>
         <button type="button" className="button" onClick={onResetAppearance}>
+          {appearance.icons && <ResetIcon size={15} />}
           {t("settings.reset")}
         </button>
       </header>
 
       <div className="settings-tabs" role="tablist" aria-label={t("settings.title")}>
-        {SETTINGS_TABS.map((item) => (
-          <button
-            key={item}
-            type="button"
-            role="tab"
-            aria-selected={item === tab}
-            className={item === tab ? "settings-tab active" : "settings-tab"}
-            onClick={() => onTab(item)}
-          >
-            {t(TAB_LABELS[item])}
-          </button>
-        ))}
+        {SETTINGS_TABS.map((item) => {
+          const [label, Icon] = TABS[item];
+          return (
+            <button
+              key={item}
+              type="button"
+              role="tab"
+              aria-selected={item === tab}
+              className={item === tab ? "settings-tab active" : "settings-tab"}
+              onClick={() => onTab(item)}
+            >
+              {appearance.icons && <Icon size={15} />}
+              {t(label)}
+            </button>
+          );
+        })}
       </div>
 
       {/* key — чтобы при смене вкладки содержимое появлялось заново, с анимацией. */}
@@ -283,6 +299,27 @@ export function SettingsPage({
                   ["right", t("settings.railRight")],
                 ]}
                 onChange={(railSide) => setAppearance({ railSide })}
+              />
+            </Row>
+
+            <Row label={t("settings.railStyle")} hint={t("settings.railStyleHint")}>
+              <Choice<RailStyle>
+                label={t("settings.railStyle")}
+                value={appearance.railStyle}
+                options={[
+                  ["full", t("settings.railStyleFull")],
+                  ["icons", t("settings.railStyleIcons")],
+                  ["text", t("settings.railStyleText")],
+                ]}
+                onChange={(railStyle) => setAppearance({ railStyle })}
+              />
+            </Row>
+
+            <Row label={t("settings.icons")} hint={t("settings.iconsHint")}>
+              <Check
+                label={t("settings.iconsShow")}
+                checked={appearance.icons}
+                onChange={(icons) => setAppearance({ icons })}
               />
             </Row>
 

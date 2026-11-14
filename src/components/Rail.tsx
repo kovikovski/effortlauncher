@@ -1,5 +1,7 @@
 import type { CSSProperties } from "react";
+import type { RailStyle } from "../api";
 import { useT, type Key } from "../i18n";
+import { BoxIcon, GamepadIcon, GearIcon, PuzzleIcon, type IconComponent } from "./icons";
 import { Logo } from "./Logo";
 
 /**
@@ -9,26 +11,28 @@ import { Logo } from "./Logo";
 export const PAGES = ["account", "play", "settings", "mods", "packs"] as const;
 export type Page = (typeof PAGES)[number];
 
-/** Текстовые пункты под логотипом. Логотип — сам по себе пункт: он ведёт к аккаунту. */
-const ITEMS: [Page, Key][] = [
-  ["play", "nav.play"],
-  ["settings", "nav.settings"],
-  ["mods", "nav.mods"],
-  ["packs", "nav.packs"],
+/** Пункты под логотипом. Логотип — сам по себе пункт: он ведёт к аккаунту. */
+const ITEMS: [Page, Key, IconComponent][] = [
+  ["play", "nav.play", GamepadIcon],
+  ["settings", "nav.settings", GearIcon],
+  ["mods", "nav.mods", PuzzleIcon],
+  ["packs", "nav.packs", BoxIcon],
 ];
 
 interface Props {
   page: Page;
+  /** `text` — одни надписи (как в первых версиях), `full` — значок и надпись, `icons` — одни значки. */
+  variant: RailStyle;
   onNavigate: (page: Page) => void;
 }
 
 /** Панель слева (или справа — как выбрано в настройках): логотип и разделы лаунчера. */
-export function Rail({ page, onNavigate }: Props) {
+export function Rail({ page, variant, onNavigate }: Props) {
   const t = useT();
   const active = ITEMS.findIndex(([item]) => item === page);
 
   return (
-    <nav className="rail">
+    <nav className={`rail ${variant}`}>
       <button
         type="button"
         className={page === "account" ? "rail-logo active" : "rail-logo"}
@@ -44,15 +48,23 @@ export function Rail({ page, onNavigate }: Props) {
           перескакивает. Пока открыт аккаунт, её не видно. */}
       <div className="rail-items" style={{ "--active": Math.max(active, 0) } as CSSProperties}>
         <span className={active < 0 ? "rail-marker hidden" : "rail-marker"} aria-hidden="true" />
-        {ITEMS.map(([item, label]) => (
+        {ITEMS.map(([item, label, Icon]) => (
           <button
             key={item}
             type="button"
             className={item === page ? "rail-item active" : "rail-item"}
             onClick={() => onNavigate(item)}
             aria-current={item === page ? "page" : undefined}
+            // Без надписи название раздела — во всплывающей подсказке и для экранного диктора.
+            aria-label={variant === "icons" ? t(label) : undefined}
+            title={variant === "icons" ? t(label) : undefined}
           >
-            {t(label)}
+            {variant !== "text" && (
+              <span className="rail-icon">
+                <Icon size={18} />
+              </span>
+            )}
+            {variant !== "icons" && <span className="rail-label">{t(label)}</span>}
           </button>
         ))}
       </div>

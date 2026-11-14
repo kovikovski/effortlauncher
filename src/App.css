@@ -254,6 +254,88 @@ button:disabled {
   visibility: hidden;
 }
 
+/* Панель со значками («значки и текст» или «только значки»): пункты — отдельные плашки
+   с отступами, без линий между ними. Подсветка — та же плашка, едет с шагом «высота +
+   зазор». Углы плашек — как выбрано в настройках. */
+:root[data-rail-style="full"] {
+  --rail-width: 168px;
+}
+
+:root[data-rail-style="icons"] {
+  --rail-width: 64px;
+}
+
+.rail:not(.text) .rail-items {
+  --item-height: 40px;
+  --item-gap: 4px;
+
+  gap: var(--item-gap);
+  padding: 0 10px;
+  border-top: none;
+}
+
+.rail:not(.text) .rail-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  border-bottom: none;
+  border-radius: var(--radius);
+  transition:
+    color 0.2s,
+    background 0.2s;
+}
+
+.rail:not(.text) .rail-item:not(.active):hover {
+  background: var(--surface-hover);
+}
+
+.rail:not(.text) .rail-marker {
+  right: 10px;
+  left: 10px;
+  height: var(--item-height);
+  border-radius: var(--radius);
+  transform: translateY(calc(var(--active) * (var(--item-height) + var(--item-gap))));
+}
+
+/* Метка — короткая черта внутри плашки, а не во всю высоту у края окна. */
+.rail:not(.text) .rail-marker::before {
+  top: 11px;
+  bottom: 11px;
+  border-radius: 2px;
+}
+
+.rail-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+}
+
+.rail-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Одни значки: узкая панель, значок по центру плашки. */
+.rail.icons .rail-logo {
+  margin: 0 8px 14px;
+}
+
+.rail.icons .rail-items {
+  padding: 0 8px;
+}
+
+.rail.icons .rail-item {
+  justify-content: center;
+  padding: 0;
+}
+
+.rail.icons .rail-marker {
+  right: 8px;
+  left: 8px;
+}
+
 .main {
   display: flex;
   flex-direction: column;
@@ -1495,6 +1577,9 @@ select {
 }
 
 .settings-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   padding: 8px 14px;
   margin-bottom: -1px;
   color: var(--text-dim);
