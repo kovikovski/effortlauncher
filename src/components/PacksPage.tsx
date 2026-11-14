@@ -97,6 +97,8 @@ export function PacksPage({
               type="button"
               className={instance.id === current.id ? "packs-item active" : "packs-item"}
               aria-current={instance.id === current.id}
+              // В узком окне список — одни картинки: название видно при наведении.
+              title={instance.name}
               onClick={() => setCurrentId(instance.id)}
             >
               {instance.icon ? (
@@ -236,9 +238,11 @@ function PackDetail({
           type="button"
           className="play mod-install pack-add"
           onClick={() => onBrowse(instance, tab)}
+          title={t("packs.add")}
+          aria-label={t("packs.add")}
         >
           <PlusIcon size={14} />
-          {t("packs.add")}
+          <span className="pack-add-text">{t("packs.add")}</span>
         </button>
       </div>
 

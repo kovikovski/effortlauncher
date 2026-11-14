@@ -676,7 +676,9 @@ button:disabled {
 .catalog {
   display: grid;
   flex: 1;
-  grid-template-columns: 236px 1fr;
+  /* minmax(0, …): иначе колонка не сужается меньше длинного описания мода и всё уезжает
+     за край окна. */
+  grid-template-columns: 236px minmax(0, 1fr);
   min-height: 0;
   border-top: 1px solid var(--border);
 }
@@ -969,17 +971,81 @@ button:disabled {
   color: var(--text-dim);
 }
 
-/* Узкое окно: фильтры над результатами, колонка не съедает место у списка. */
-@media (max-width: 900px) {
+.catalog-search-row {
+  display: flex;
+  gap: 8px;
+}
+
+.catalog-search-row .mods-search {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Кнопка «фильтры» и затемнение нужны только в узком окне. Через .catalog — чтобы
+   общий .button (он ниже в файле) не включил кнопку обратно. */
+.catalog .filters-toggle,
+.catalog-scrim {
+  display: none;
+}
+
+.filters-toggle {
+  align-items: center;
+  gap: 7px;
+}
+
+.filters-toggle[aria-expanded="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Узкое окно: колонка фильтров прячется и по кнопке выезжает слева поверх результатов —
+   у списка остаётся вся ширина, а не полоска под фильтрами. */
+@media (max-width: 1000px) {
   .catalog {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .catalog-filters {
-    max-height: 38vh;
-    border-right: none;
-    border-bottom: 1px solid var(--border);
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 3;
+    width: min(280px, 85%);
+    background: var(--bg-solid);
+    box-shadow: 12px 0 32px rgba(0, 0, 0, 0.5);
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition:
+      transform calc(0.3s * var(--speed)) var(--ease-swipe),
+      visibility 0s linear calc(0.3s * var(--speed));
+  }
+
+  .catalog.filters-open .catalog-filters {
+    visibility: visible;
+    transform: none;
+    transition: transform calc(0.3s * var(--speed)) var(--ease-swipe);
+  }
+
+  .catalog-scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: block;
+    background: rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity calc(0.3s * var(--speed));
+  }
+
+  .catalog.filters-open .catalog-scrim {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .catalog .filters-toggle {
+    display: inline-flex;
   }
 }
 
@@ -3538,7 +3604,7 @@ select,
 .packs {
   display: grid;
   flex: 1;
-  grid-template-columns: 220px 1fr;
+  grid-template-columns: 220px minmax(0, 1fr);
   min-height: 0;
   border-top: 1px solid var(--border);
 }
@@ -3797,6 +3863,7 @@ input.pack-name:not([type="checkbox"]):focus,
 
 .play.pack-add {
   margin: 0 0 6px auto;
+  white-space: nowrap;
 }
 
 .pack-tools {
@@ -3819,7 +3886,12 @@ input.pack-name:not([type="checkbox"]):focus,
 }
 
 .pack-show {
-  min-width: 260px;
+  flex: none;
+}
+
+.pack-show .segment {
+  flex: none;
+  padding: 5px 10px;
 }
 
 .pack-count {
@@ -3980,20 +4052,39 @@ input.pack-name:not([type="checkbox"]):focus,
   opacity: 0.5;
 }
 
-@media (max-width: 900px) {
+/* Узкое окно: список сборок — колонка картинок, «добавить» — один «+», шапка компактнее. */
+@media (max-width: 1000px) {
   .packs {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
+    grid-template-columns: 64px minmax(0, 1fr);
   }
 
   .packs-list {
-    flex-direction: row;
-    overflow-x: auto;
-    border-right: none;
-    border-bottom: 1px solid var(--border);
+    align-items: center;
+    padding: 12px 8px;
   }
 
   .packs-item {
-    flex: none;
+    padding: 5px;
+  }
+
+  .packs-item-text {
+    display: none;
+  }
+
+  .pack-head {
+    gap: 14px;
+  }
+
+  .icon-picker.compact .icon-picker-preview {
+    width: 72px;
+    height: 72px;
+  }
+
+  .pack-add-text {
+    display: none;
+  }
+
+  .play.pack-add {
+    padding: 6px 9px;
   }
 }

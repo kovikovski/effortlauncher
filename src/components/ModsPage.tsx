@@ -23,7 +23,15 @@ import {
 import { hasShaderMod } from "../content";
 import { describeError, isKey, useT } from "../i18n";
 import { Dropdown } from "./Dropdown";
-import { CheckIcon, CloseIcon, DownloadIcon, PuzzleIcon, SearchIcon, TrashIcon } from "./icons";
+import {
+  CheckIcon,
+  CloseIcon,
+  DownloadIcon,
+  PuzzleIcon,
+  SearchIcon,
+  SlidersIcon,
+  TrashIcon,
+} from "./icons";
 
 /** Ждём, пока человек допечатает, — не ищем на каждую букву. */
 const SEARCH_DELAY_MS = 300;
@@ -89,6 +97,8 @@ export function ModsPage({ instances, selectedId, initialKind = "mod", busyIds, 
   const [failure, setFailure] = useState<AppError | null>(null);
   const [installed, setInstalled] = useState<InstalledMod[]>([]);
   const [working, setWorking] = useState<string[]>([]);
+  /** Узкое окно: колонка фильтров выдвигается поверх результатов по кнопке «фильтры». */
+  const [filtersOpen, setFiltersOpen] = useState(false);
   /** Есть ли в сборке Iris/Oculus/OptiFine — иначе на шейдерах подсказка, что он нужен. */
   const [shaderMod, setShaderMod] = useState(true);
   /** Номер последнего поиска: ответы на старые запросы не перебивают новый. */
@@ -211,6 +221,19 @@ export function ModsPage({ instances, selectedId, initialKind = "mod", busyIds, 
       maximumFractionDigits: 1,
     }).format(value);
 
+  /** Сколько фильтров не «как у сборки» — число на кнопке «фильтры» в узком окне. */
+  const activeFilters =
+    genres.length +
+    (gameVersion.trim() !== (target?.mcVersion ?? "") ? 1 : 0) +
+    (kind === "mod" && loader !== (targetLoader ?? "") ? 1 : 0);
+
+  useEffect(() => {
+    if (!filtersOpen) return;
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setFiltersOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [filtersOpen]);
+
   function resetFilters() {
     setGenres([]);
     setGameVersion(target?.mcVersion ?? "");
@@ -315,7 +338,9 @@ export function ModsPage({ instances, selectedId, initialKind = "mod", busyIds, 
         )}
       </header>
 
-      <div className="catalog">
+      <div className={filtersOpen ? "catalog filters-open" : "catalog"}>
+        {/* Затемнение под выдвинутыми фильтрами: клик мимо — закрыть. */}
+        <div className="catalog-scrim" onClick={() => setFiltersOpen(false)} aria-hidden="true" />
         <aside className="catalog-filters" aria-label={t("mods.filters")}>
           <FilterGroup title={t("mods.sourceLabel")}>
             <div className="segmented" role="radiogroup" aria-label={t("mods.sourceLabel")}>
@@ -402,15 +427,27 @@ export function ModsPage({ instances, selectedId, initialKind = "mod", busyIds, 
             ))}
           </div>
           <div className="catalog-top">
-            <label className="mods-search">
-              <SearchIcon size={16} />
-              <input
-                value={query}
-                placeholder={t("mods.search")}
-                spellCheck={false}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </label>
+            <div className="catalog-search-row">
+              <label className="mods-search">
+                <SearchIcon size={16} />
+                <input
+                  value={query}
+                  placeholder={t("mods.search")}
+                  spellCheck={false}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                className="button filters-toggle"
+                aria-expanded={filtersOpen}
+                onClick={() => setFiltersOpen((open) => !open)}
+              >
+                <SlidersIcon size={14} />
+                {t("mods.filters")}
+                {activeFilters > 0 && <span className="filter-count">{activeFilters}</span>}
+              </button>
+            </div>
             {genres.length > 0 && (
               <div className="active-genres">
                 {genres.map((id) => (
