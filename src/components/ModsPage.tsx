@@ -24,8 +24,6 @@ import { CheckIcon, DownloadIcon, PuzzleIcon, SearchIcon, TrashIcon } from "./ic
 /** Ждём, пока человек допечатает, — не ищем на каждую букву. */
 const SEARCH_DELAY_MS = 300;
 
-const SORTS: ModSort[] = ["relevance", "downloads", "follows", "newest", "updated"];
-
 /** Жанры Modrinth, для которых есть перевод. Остальные (и все CurseForge) — как есть. */
 const KNOWN_GENRES = new Set([
   "adventure",
@@ -90,7 +88,6 @@ export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
   const [curseforge, setCurseforge] = useState(false);
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
-  const [sort, setSort] = useState<ModSort>("relevance");
   const [genres, setGenres] = useState<string[]>([]);
   const [gameVersion, setGameVersion] = useState(target?.mcVersion ?? "");
   const [loader, setLoader] = useState(target ? (catalogLoader(target.loader) ?? "") : "");
@@ -142,9 +139,10 @@ export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
       gameVersion: gameVersion.trim() || null,
       loader: loader || null,
       categories: genres,
-      sort,
+      // Всегда — лучшее совпадение: отдельная сортировка оказалась не нужна.
+      sort: "relevance" as ModSort,
     }),
-    [debounced, gameVersion, loader, genres, sort],
+    [debounced, gameVersion, loader, genres],
   );
 
   useEffect(() => {
@@ -316,12 +314,6 @@ export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
-          <Dropdown<ModSort>
-            value={sort}
-            label={t("mods.sort")}
-            options={SORTS.map((item) => [item, t(`mods.sort.${item}`)])}
-            onChange={setSort}
-          />
           <input
             className="mods-version"
             value={gameVersion}
