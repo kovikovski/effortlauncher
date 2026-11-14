@@ -350,41 +350,27 @@ button:disabled {
 }
 
 /* «Выезжает»: в покое узкая, одни значки; под мышью (или когда фокус внутри — с клавиатуры)
-   раскрывается до полной ширины поверх страницы, и появляются надписи. Колонка сетки
-   остаётся узкой, панель просто шире своей клетки — страница под ней не двигается.
+   раскрывается до полной ширины, и появляются надписи. Колонка сетки — по ширине панели
+   (`auto`), поэтому страница не перекрывается, а плавно отодвигается вместе с краем панели.
    Раскрывается с небольшой задержкой: мышь, пролетевшая мимо, её не дёргает; сворачивается
    сразу. Значки и логотип в обоих состояниях на одном месте — выезжают только надписи. */
-:root[data-rail-style="auto"] {
-  --rail-width: 64px;
+:root[data-rail-style="auto"] .app {
+  grid-template-columns: auto 1fr;
+}
+
+:root[data-rail-style="auto"][data-rail="right"] .app {
+  grid-template-columns: 1fr auto;
 }
 
 .rail.auto {
-  position: relative;
-  z-index: 30;
-  width: var(--rail-width);
+  width: 64px;
   overflow: hidden;
-  transition:
-    width calc(0.32s * var(--speed)) var(--ease-swipe),
-    box-shadow calc(0.32s * var(--speed)) ease;
+  transition: width calc(0.32s * var(--speed)) var(--ease-swipe);
 }
 
 .rail.auto:is(:hover, :focus-within) {
   width: 168px;
-  box-shadow: 10px 0 32px rgba(0, 0, 0, 0.5);
   transition-delay: 0.12s;
-}
-
-/* Поверх страницы полупрозрачная (с картинкой фона) панель читалась бы плохо. */
-.app.has-backdrop .rail.auto:is(:hover, :focus-within) {
-  background: rgba(17, 17, 17, 0.97);
-}
-
-:root[data-rail="right"] .rail.auto {
-  justify-self: end;
-}
-
-:root[data-rail="right"] .rail.auto:is(:hover, :focus-within) {
-  box-shadow: -10px 0 32px rgba(0, 0, 0, 0.5);
 }
 
 /* Значок ровно по центру узкой панели: (44 − 18) / 2 = 13. */
