@@ -1,4 +1,5 @@
 mod auth;
+mod bridge;
 mod commands;
 mod crash;
 mod desktop;
@@ -10,6 +11,7 @@ mod media;
 mod mods;
 mod net;
 mod paths;
+mod player;
 mod settings;
 mod system;
 mod versions;
@@ -69,6 +71,8 @@ pub fn run() {
             commands::set_content_enabled,
             commands::delete_content,
             commands::describe_instance,
+            commands::player_supported,
+            commands::set_instance_player,
             commands::set_instance_icon,
             commands::clear_instance_icon,
             commands::instance_icon,

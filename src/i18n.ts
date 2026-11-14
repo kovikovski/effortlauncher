@@ -143,6 +143,11 @@ const ru = {
   "genre.low": "лёгкие",
   "genre.potato": "для слабых ПК",
   "genre.screenshot": "для скриншотов",
+  "create.player": "плеер в игре",
+  "create.playerHint": "лаунчер положит в сборку свой мод: что играет в системе — прямо поверх игры",
+  "packs.player": "плеер в игре",
+  "packs.playerHint":
+    "Мод effortlauncher: что играет в системе — поверх игры, с клавишами и настройками. Кладётся в сборку при запуске.",
   "packs.empty": "Сборок пока нет — создай первую на странице «играть».",
   "packs.list": "сборки",
   "packs.name": "название",
@@ -676,6 +681,11 @@ const en: Record<Key, string> = {
   "genre.low": "light",
   "genre.potato": "potato PCs",
   "genre.screenshot": "screenshots",
+  "create.player": "in-game player",
+  "create.playerHint": "the launcher adds its own mod: what's playing on your system, right over the game",
+  "packs.player": "in-game player",
+  "packs.playerHint":
+    "An effortlauncher mod: what's playing on your system, over the game, with keys and settings. Added to the instance at launch.",
   "packs.empty": "No instances yet — create one on the “play” page.",
   "packs.list": "instances",
   "packs.name": "name",

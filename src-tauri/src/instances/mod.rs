@@ -47,6 +47,10 @@ pub struct Instance {
     /// Описание сборки своими словами — для себя или для друзей; может быть пустым.
     #[serde(default)]
     pub description: String,
+    /// Плеер в игре: лаунчер кладёт в сборку свой мод (`crate::player`) — если он есть под
+    /// её ядро и версию. У сборок из старых версий лаунчера поля нет — выключен.
+    #[serde(default)]
+    pub player: bool,
 }
 
 /// Ядро (загрузчик модов), на котором запускается игра.
@@ -161,7 +165,13 @@ impl InstanceStore {
         Ok(game)
     }
 
-    pub fn create(&self, name: &str, mc_version: &str, loader: Loader) -> Result<Instance> {
+    pub fn create(
+        &self,
+        name: &str,
+        mc_version: &str,
+        loader: Loader,
+        player: bool,
+    ) -> Result<Instance> {
         let name = checked_field(name, "название")?;
         let mc_version = checked_field(mc_version, "версия игры")?;
         let loader = loader.checked()?;
@@ -175,6 +185,7 @@ impl InstanceStore {
             loader,
             icon: None,
             description: String::new(),
+            player,
         };
         if let Err(err) = write_instance(&dir, &instance) {
             // Не оставляем после себя пустую папку без instance.json.
@@ -216,6 +227,14 @@ impl InstanceStore {
         Ok(instance)
     }
 
+    /// Включает или выключает плеер в игре. Сам мод кладётся или убирается при запуске.
+    pub fn set_player(&self, id: &str, enabled: bool) -> Result<Instance> {
+        let mut instance = self.get(id)?;
+        instance.player = enabled;
+        write_instance(&self.dir(&instance), &instance)?;
+        Ok(instance)
+    }
+
     /// Копия инстанса со всем содержимым: миры, моды, настройки игры.
     /// Распакованные natives не копируются — они пересоздаются при запуске.
     pub fn duplicate(&self, id: &str, name: &str) -> Result<Instance> {
@@ -231,6 +250,7 @@ impl InstanceStore {
             loader: source.loader.clone(),
             icon: source.icon.clone(),
             description: source.description.clone(),
+            player: source.player,
         };
         let result = copy_dir(&self.game_dir(&source), &self.game_dir(&copy))
             .and_then(|()| copy_icon(&self.dir(&source), &dir, copy.icon.as_deref()))
@@ -457,7 +477,7 @@ mod tests {
     fn created_instance_is_saved_and_listed() {
         let (tmp, store) = store();
         let created = store
-            .create("  My World  ", " 1.21.4 ", Loader::Vanilla)
+            .create("  My World  ", " 1.21.4 ", Loader::Vanilla, false)
             .unwrap();
 
         assert_eq!(created.id, "my-world");
@@ -477,9 +497,15 @@ mod tests {
     #[test]
     fn same_name_gets_a_numbered_folder() {
         let (_tmp, store) = store();
-        let first = store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
-        let second = store.create("Мир", "1.20.1", Loader::Vanilla).unwrap();
-        let third = store.create("мир", "1.20.1", Loader::Vanilla).unwrap();
+        let first = store
+            .create("Мир", "1.21.4", Loader::Vanilla, false)
+            .unwrap();
+        let second = store
+            .create("Мир", "1.20.1", Loader::Vanilla, false)
+            .unwrap();
+        let third = store
+            .create("мир", "1.20.1", Loader::Vanilla, false)
+            .unwrap();
 
         assert_eq!(first.id, "мир");
         assert_eq!(second.id, "мир-2");
@@ -491,15 +517,20 @@ mod tests {
     fn empty_and_too_long_fields_are_rejected() {
         let (_tmp, store) = store();
         assert!(matches!(
-            store.create("   ", "1.21.4", Loader::Vanilla),
+            store.create("   ", "1.21.4", Loader::Vanilla, false),
             Err(AppError::Invalid(_))
         ));
         assert!(matches!(
-            store.create("Мир", "", Loader::Vanilla),
+            store.create("Мир", "", Loader::Vanilla, false),
             Err(AppError::Invalid(_))
         ));
         assert!(matches!(
-            store.create(&"я".repeat(MAX_FIELD_LEN + 1), "1.21.4", Loader::Vanilla),
+            store.create(
+                &"я".repeat(MAX_FIELD_LEN + 1),
+                "1.21.4",
+                Loader::Vanilla,
+                false
+            ),
             Err(AppError::Invalid(_))
         ));
         assert!(store.list().unwrap().is_empty());
@@ -520,7 +551,9 @@ mod tests {
     #[test]
     fn get_does_not_escape_the_instances_folder() {
         let (tmp, store) = store();
-        store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
+        store
+            .create("Мир", "1.21.4", Loader::Vanilla, false)
+            .unwrap();
         // Приманка: валидный instance.json на уровень выше папки инстансов.
         fs::write(
             tmp.path().join(INSTANCE_FILE),
@@ -539,7 +572,9 @@ mod tests {
     #[test]
     fn broken_instance_does_not_hide_the_rest() {
         let (tmp, store) = store();
-        let good = store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
+        let good = store
+            .create("Мир", "1.21.4", Loader::Vanilla, false)
+            .unwrap();
         let broken = tmp.path().join("instances").join("broken");
         fs::create_dir(&broken).unwrap();
         fs::write(broken.join(INSTANCE_FILE), "{ это не json").unwrap();
@@ -551,7 +586,9 @@ mod tests {
     #[test]
     fn update_changes_name_and_version_but_keeps_the_folder() {
         let (_tmp, store) = store();
-        let created = store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
+        let created = store
+            .create("Мир", "1.21.4", Loader::Vanilla, false)
+            .unwrap();
 
         let updated = store
             .update("мир", " Выживание ", "1.20.1", Loader::Vanilla)
@@ -575,7 +612,9 @@ mod tests {
     #[test]
     fn describe_sets_name_and_description_and_old_files_read_without_it() {
         let (_tmp, store) = store();
-        store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
+        store
+            .create("Мир", "1.21.4", Loader::Vanilla, false)
+            .unwrap();
         assert_eq!(store.get("мир").unwrap().description, "");
 
         let described = store
@@ -594,7 +633,9 @@ mod tests {
     #[test]
     fn duplicate_copies_the_game_folder_but_not_natives() {
         let (_tmp, store) = store();
-        let source = store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
+        let source = store
+            .create("Мир", "1.21.4", Loader::Vanilla, false)
+            .unwrap();
         let level = store.game_dir(&source).join("saves").join("дом");
         fs::create_dir_all(&level).unwrap();
         fs::write(level.join("level.dat"), "мир").unwrap();
@@ -621,7 +662,9 @@ mod tests {
         assert_eq!(store.list().unwrap().len(), 2);
 
         // Ни разу не запускавшийся инстанс тоже копируется — просто без папки игры.
-        let fresh = store.create("Новый", "1.21.4", Loader::Vanilla).unwrap();
+        let fresh = store
+            .create("Новый", "1.21.4", Loader::Vanilla, false)
+            .unwrap();
         let fresh_copy = store.duplicate(&fresh.id, "Новый 2").unwrap();
         assert!(store.get(&fresh_copy.id).is_ok());
     }
@@ -629,7 +672,9 @@ mod tests {
     #[test]
     fn id_follows_the_folder_name() {
         let (tmp, store) = store();
-        store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
+        store
+            .create("Мир", "1.21.4", Loader::Vanilla, false)
+            .unwrap();
         let root = tmp.path().join("instances");
         fs::rename(root.join("мир"), root.join("renamed")).unwrap();
 
@@ -642,7 +687,9 @@ mod tests {
     #[test]
     fn opened_game_folder_is_not_empty() {
         let (_tmp, store) = store();
-        let vanilla = store.create("Ванила", "1.20.1", Loader::Vanilla).unwrap();
+        let vanilla = store
+            .create("Ванила", "1.20.1", Loader::Vanilla, false)
+            .unwrap();
         let game = store.prepare_game_dir(&vanilla).unwrap();
         assert_eq!(game, store.game_dir(&vanilla));
         assert!(game.join("saves").is_dir() && game.join("resourcepacks").is_dir());
@@ -651,7 +698,7 @@ mod tests {
         let fabric = Loader::Fabric {
             version: "0.16.14".to_string(),
         };
-        let modded = store.create("Моды", "1.20.1", fabric).unwrap();
+        let modded = store.create("Моды", "1.20.1", fabric, false).unwrap();
         let game = store.prepare_game_dir(&modded).unwrap();
         assert!(game.join("mods").is_dir() && game.join("config").is_dir());
         // Второй раз — ничего не ломается: папки уже есть.
@@ -666,7 +713,9 @@ mod tests {
         let fabric = Loader::Fabric {
             version: "0.16.14".to_string(),
         };
-        let created = store.create("Моды", "1.21.1", fabric.clone()).unwrap();
+        let created = store
+            .create("Моды", "1.21.1", fabric.clone(), false)
+            .unwrap();
         assert_eq!(store.get(&created.id).unwrap().loader, fabric);
         let copy = store.duplicate(&created.id, "Моды 2").unwrap();
         assert_eq!(copy.loader, fabric, "копия — на том же ядре");
@@ -678,7 +727,7 @@ mod tests {
         let bad = Loader::Fabric {
             version: "../../x".to_string(),
         };
-        assert!(store.create("Плохо", "1.21.1", bad).is_err());
+        assert!(store.create("Плохо", "1.21.1", bad, false).is_err());
 
         // Так instance.json записывали версии лаунчера до появления ядер.
         let old: Instance = serde_json::from_str(
@@ -699,7 +748,9 @@ mod tests {
     #[test]
     fn icon_is_stored_replaced_copied_and_cleared() {
         let (_tmp, store) = store();
-        let created = store.create("Сборка", "1.21.1", Loader::Vanilla).unwrap();
+        let created = store
+            .create("Сборка", "1.21.1", Loader::Vanilla, false)
+            .unwrap();
         let dir = store.dir(&created);
 
         let with_icon = store.set_icon(&created.id, PNG).unwrap();
@@ -742,7 +793,9 @@ mod tests {
     #[test]
     fn icon_must_be_a_picture_inside_the_instance() {
         let (_tmp, store) = store();
-        let created = store.create("Сборка", "1.21.1", Loader::Vanilla).unwrap();
+        let created = store
+            .create("Сборка", "1.21.1", Loader::Vanilla, false)
+            .unwrap();
         assert!(matches!(
             store.set_icon(&created.id, b"MZ not a picture"),
             Err(AppError::NotAnImage)

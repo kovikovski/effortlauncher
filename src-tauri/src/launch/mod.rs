@@ -216,6 +216,8 @@ pub struct Request {
     pub java: JavaSettings,
     /// Навести порядок в папке игры до запуска и после (`instances::tidy`).
     pub tidy_game_folder: bool,
+    /// Цвет акцента лаунчера (`#rrggbb`) — плеер в игре берёт его же.
+    pub accent: String,
 }
 
 /// Готовит всё нужное и запускает игру. Возвращается, как только процесс стартовал:
@@ -234,6 +236,7 @@ pub async fn launch(
         account,
         java: java_settings,
         tidy_game_folder,
+        accent,
     } = request;
     let report = |status: Status| {
         events(Event::Status(StatusEvent {
@@ -345,6 +348,20 @@ pub async fn launch(
         None => None,
     };
 
+    // Плеер в игре: мод кладётся (или убирается) перед каждым запуском, и игре говорят,
+    // где мост к плееру системы.
+    let with_player = {
+        let (game_dir, instance) = (game_dir.clone(), instance.clone());
+        tokio::task::spawn_blocking(move || crate::player::sync(&game_dir, &instance))
+            .await
+            .map_err(|err| AppError::Launch(err.to_string()))??
+    };
+    let mut extra_jvm_args = java_settings.extra_args();
+    if with_player {
+        extra_jvm_args.extend(crate::bridge::get().await?.jvm_args());
+        extra_jvm_args.push(format!("-Deffortlauncher.accent={accent}"));
+    }
+
     let paths = LaunchPaths {
         game_dir,
         assets_root: dirs.assets(),
@@ -354,7 +371,7 @@ pub async fn launch(
         classpath: game_files.classpath,
         log_config: game_files.log_config,
         java_agent,
-        extra_jvm_args: java_settings.extra_args(),
+        extra_jvm_args,
     };
     let arguments = args::build(&meta, &env, &account, &paths, java_settings.memory_mb);
 
@@ -644,6 +661,7 @@ mod tests {
             loader: crate::instances::Loader::Vanilla,
             icon: None,
             description: String::new(),
+            player: false,
         }
     }
 

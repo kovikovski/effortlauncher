@@ -33,7 +33,12 @@ export function Dialog({ title, onClose, children, wide = false }: DialogProps) 
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className={wide ? "dialog wide" : "dialog"} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <div
+        className={wide ? "dialog wide" : "dialog"}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+      >
         <header className="dialog-header">
           <h2 id={titleId} className="prompt">
             {title}
@@ -59,7 +64,7 @@ interface Props {
   instance?: Instance;
   onClose: () => void;
   /** Должна сама показать ошибку; окно закрывается только при успехе. */
-  onSubmit: (name: string, mcVersion: string, loader: Loader) => Promise<boolean>;
+  onSubmit: (name: string, mcVersion: string, loader: Loader, player: boolean) => Promise<boolean>;
   /** Картинка сборки поменялась (только при изменении — у новой сборки её ещё нет). */
   onIconChange?: (instance: Instance) => void;
 }
@@ -73,8 +78,8 @@ export function CreateDialog({ instance, onClose, onSubmit, onIconChange }: Prop
       {instance && onIconChange && <IconPicker instance={instance} onChange={onIconChange} />}
       <CreateInstanceForm
         initial={instance}
-        onSubmit={async (name, mcVersion, loader) => {
-          const done = await onSubmit(name, mcVersion, loader);
+        onSubmit={async (name, mcVersion, loader, player) => {
+          const done = await onSubmit(name, mcVersion, loader, player);
           if (done) onClose();
           return done;
         }}

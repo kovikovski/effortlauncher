@@ -219,8 +219,25 @@ pub fn create_instance(
     name: String,
     mc_version: String,
     loader: Loader,
+    player: bool,
 ) -> Result<Instance> {
-    store.create(&name, &mc_version, loader)
+    store.create(&name, &mc_version, loader, player)
+}
+
+/// Есть ли мод «плеер в игре» под это ядро и версию — тогда в интерфейсе есть галочка.
+#[tauri::command]
+pub fn player_supported(mc_version: String, loader: Loader) -> bool {
+    crate::player::supported(&mc_version, &loader)
+}
+
+/// Включает или выключает плеер в игре у сборки; мод кладётся или убирается при запуске.
+#[tauri::command]
+pub fn set_instance_player(
+    store: State<'_, InstanceStore>,
+    id: String,
+    enabled: bool,
+) -> Result<Instance> {
+    store.set_player(&id, enabled)
 }
 
 /// `async`: подготовка к первому запуску — это скачивание сотен мегабайт, окно в это время
@@ -241,6 +258,7 @@ pub async fn launch_instance(
         account: auth::current_account().await?,
         java: settings.get().java,
         tidy_game_folder: settings.get().tidy_game_folder,
+        accent: settings.get().appearance.accent,
         instance,
     };
     let events: launch::EventSink = Arc::new(move |event| {

@@ -4088,3 +4088,28 @@ input.pack-name:not([type="checkbox"]):focus,
     padding: 6px 9px;
   }
 }
+
+/* «Плеер в игре» в шапке сборки и в окне создания. */
+.pack-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.create-player {
+  align-items: flex-start;
+}
+
+.create-player > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.create-player-hint {
+  font-size: 11.5px;
+  color: var(--text-faint);
+}

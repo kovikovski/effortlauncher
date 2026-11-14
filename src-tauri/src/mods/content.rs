@@ -169,7 +169,12 @@ fn entries(folder: &Path) -> Result<Vec<(PathBuf, String)>> {
             // Имя не в UTF-8 в интерфейс не передать — такой файл пропускаем.
             continue;
         };
-        if !name.starts_with('.') {
+        // Мод «плеер в игре» — не содержимое сборки: им управляет галочка (crate::player).
+        let player = name
+            .strip_suffix(DISABLED)
+            .unwrap_or(&name)
+            .eq(crate::player::FILE_NAME);
+        if !name.starts_with('.') && !player {
             list.push((entry.path(), name));
         }
     }

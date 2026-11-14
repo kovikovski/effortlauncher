@@ -3,6 +3,7 @@ import {
   asAppError,
   listVersions,
   loaderVersions,
+  playerSupported,
   type AppError,
   type Instance,
   type Loader,
@@ -27,7 +28,8 @@ interface Props {
   /** Есть — форма меняет этот инстанс: поля заполнены его названием, версией и ядром. */
   initial?: Instance;
   /** Должна сама показать ошибку; новая форма очищается только при успехе. */
-  onSubmit: (name: string, mcVersion: string, loader: Loader) => Promise<boolean>;
+  /** `player` — галочка «плеер в игре» (только у новой сборки и только если мод есть). */
+  onSubmit: (name: string, mcVersion: string, loader: Loader, player: boolean) => Promise<boolean>;
 }
 
 export function CreateInstanceForm({ initial, onSubmit }: Props) {
@@ -51,6 +53,9 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
     newestStable !== undefined &&
     versionIndex(loaderVersion) > versionIndex(newestStable);
   const [busy, setBusy] = useState(false);
+  const [player, setPlayer] = useState(true);
+  /** Есть ли мод «плеер в игре» под выбранные версию и ядро. */
+  const [playerAvailable, setPlayerAvailable] = useState(false);
 
   function loadVersions() {
     setLoadError(null);
@@ -83,6 +88,23 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
       : loaderVersion
         ? { kind: loaderKind, version: loaderVersion }
         : null;
+
+  // Мод плеера есть не под всё: спрашиваем бэкенд при каждой смене версии или ядра.
+  const loaderKey = JSON.stringify(chosenLoader);
+  useEffect(() => {
+    if (initial || !mcVersion || !chosenLoader) {
+      setPlayerAvailable(false);
+      return;
+    }
+    let current = true;
+    playerSupported(mcVersion, chosenLoader)
+      .then((supported) => current && setPlayerAvailable(supported))
+      .catch(() => current && setPlayerAvailable(false));
+    return () => {
+      current = false;
+    };
+  }, [mcVersion, loaderKey]);
+
   const visible =
     manifest?.versions.filter((version) => showAll || version.type === "release") ?? [];
   const unchanged =
@@ -106,7 +128,11 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
     setBusy(true);
     try {
       // Без названия инстанс называется по версии: «26.3».
-      if ((await onSubmit(name.trim() || mcVersion, mcVersion, chosenLoader)) && !initial) {
+      const withPlayer = !initial && playerAvailable && player;
+      if (
+        (await onSubmit(name.trim() || mcVersion, mcVersion, chosenLoader, withPlayer)) &&
+        !initial
+      ) {
         setName("");
       }
     } finally {
@@ -114,7 +140,9 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
     }
   }
 
-  const loaderName = t(LOADERS.find(([kind]) => kind === loaderKind)?.[1] ?? "create.loaderVanilla");
+  const loaderName = t(
+    LOADERS.find(([kind]) => kind === loaderKind)?.[1] ?? "create.loaderVanilla",
+  );
 
   return (
     <form className="create-form" onSubmit={submit}>
@@ -188,7 +216,10 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
         (loader.versions === null ? (
           loader.error ? (
             <p className="form-error">
-              {t("create.loaderFailed", { loader: loaderName, detail: describeError(loader.error, t) })}
+              {t("create.loaderFailed", {
+                loader: loaderName,
+                detail: describeError(loader.error, t),
+              })}
             </p>
           ) : (
             <span className="versions-loading">
@@ -225,6 +256,20 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
             )}
           </>
         ))}
+
+      {!initial && playerAvailable && (
+        <label className="checkbox create-player" title={t("create.playerHint")}>
+          <input
+            type="checkbox"
+            checked={player}
+            onChange={(event) => setPlayer(event.currentTarget.checked)}
+          />
+          <span>
+            {t("create.player")}
+            <span className="create-player-hint">{t("create.playerHint")}</span>
+          </span>
+        </label>
+      )}
 
       <button type="submit" disabled={!canSubmit}>
         {initial ? t("create.save") : t("create.submit")}
