@@ -3113,31 +3113,31 @@ select,
    Тот же терминальный минимализм, но спокойнее и «живее»: выбранное подсвечено мягко,
    акцент — только там, куда нажимать, элементы откликаются на мышь. */
 
-/* Выбор из нескольких — сегменты в одной рамке вместо отдельных «● ○». */
+/* Выбор из нескольких — отдельные плашки вместо «● ○»: у каждой своя рамка и зазор,
+   поэтому варианты не сливаются и аккуратно переносятся в узком окне. Выбранный —
+   в акценте. Фон задан явно: в окне создания сборки у кнопок формы свой фон. */
 :root[data-style="modern"] .choice {
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) * 1.5);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-/* Фон — явно пустой: в окне создания сборки у кнопок формы свой фон, он просвечивал бы. */
 :root[data-style="modern"] .choice-option {
-  padding: 4px 12px;
-  background: none;
-  border: none;
+  padding: 5px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 
 :root[data-style="modern"] .choice-option:hover {
-  background: var(--surface-hover);
+  color: var(--text);
+  border-color: var(--border-strong);
 }
 
 :root[data-style="modern"] .choice-option.active {
   color: var(--accent);
   background: var(--accent-soft);
+  border-color: var(--accent);
 }
 
 :root[data-style="modern"] .choice-option .mark {
