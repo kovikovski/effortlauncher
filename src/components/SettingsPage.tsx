@@ -327,6 +327,19 @@ export function SettingsPage({
               />
             </Row>
             {appearance.showPlayer && (
+              <Row label={t("settings.playerWhen")} hint={t("settings.playerWhenHint")}>
+                <Choice<"playing" | "always">
+                  label={t("settings.playerWhen")}
+                  value={appearance.playerAutoHide ? "playing" : "always"}
+                  options={[
+                    ["playing", t("settings.playerWhenPlaying")],
+                    ["always", t("settings.playerWhenAlways")],
+                  ]}
+                  onChange={(when) => setAppearance({ playerAutoHide: when === "playing" })}
+                />
+              </Row>
+            )}
+            {appearance.showPlayer && (
               <Row label={t("settings.playerPlace")} hint={t("settings.playerPlaceHint")}>
                 <Choice<PlayerPlace>
                   label={t("settings.playerPlace")}

@@ -63,6 +63,8 @@ export interface Appearance {
   playerPlace: PlayerPlace;
   /** Полоски спектра по бокам островка. */
   visualizer: boolean;
+  /** Островок прячется за край окна, когда ничего не играет и не стоит на паузе. */
+  playerAutoHide: boolean;
 }
 
 export type Font = "jetbrains" | "iosevka" | "system";

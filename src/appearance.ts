@@ -23,6 +23,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   showPlayer: true,
   playerPlace: "top",
   visualizer: true,
+  playerAutoHide: true,
 };
 
 /** Варианты масштаба. Ползунком неудобно: интерфейс растёт прямо под курсором. */

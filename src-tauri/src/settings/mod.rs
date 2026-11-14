@@ -149,6 +149,9 @@ pub struct Appearance {
     pub player_place: PlayerPlace,
     /// Полоски спектра по бокам островка — «как cava».
     pub visualizer: bool,
+    /// Островок уезжает за край окна, когда ничего не играет и не стоит на паузе.
+    /// Выключено — висит всегда («ничего не играет»), как в первых версиях.
+    pub player_auto_hide: bool,
 }
 
 impl Default for Appearance {
@@ -170,6 +173,7 @@ impl Default for Appearance {
             show_player: true,
             player_place: PlayerPlace::Top,
             visualizer: true,
+            player_auto_hide: true,
         }
     }
 }
@@ -578,7 +582,8 @@ mod tests {
                 r##""accent":"#4ee38a","background":null,"backgroundDim":55,"backgroundBlur":0,"##,
                 r##""panelOpacity":78,"font":"jetbrains","scale":100,"corners":"sharp","##,
                 r##""railSide":"left","animations":true,"glow":true,"cursorBlink":true,"##,
-                r##""showPlayer":true,"playerPlace":"top","visualizer":true},"##,
+                r##""showPlayer":true,"playerPlace":"top","visualizer":true,"##,
+                r##""playerAutoHide":true},"##,
                 r##""java":{"memoryMb":2048,"path":null,"jvmArgs":""}}"##
             )
         );
@@ -600,6 +605,7 @@ mod tests {
         wanted.appearance.show_player = false;
         wanted.appearance.player_place = PlayerPlace::Bottom;
         wanted.appearance.visualizer = false;
+        wanted.appearance.player_auto_hide = false;
 
         SettingsStore::load(&path)
             .save_choice(wanted.clone())

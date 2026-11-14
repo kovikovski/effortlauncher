@@ -48,6 +48,8 @@ interface Props {
   place: PlayerPlace;
   /** Полоски спектра по бокам. */
   visualizer: boolean;
+  /** Ничего не играет и не стоит на паузе — островок уезжает за край окна. */
+  autoHide: boolean;
 }
 
 /**
@@ -59,11 +61,16 @@ interface Props {
  * раз в полсекунды перерисовывался только плеер, а не весь лаунчер; полоски рисуются
  * прямо в canvas, мимо React.
  */
-export function Player({ place, visualizer }: Props) {
+export function Player({ place, visualizer, autoHide }: Props) {
   const t = useT();
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [, setTick] = useState(0);
   const [expanded, setExpanded] = useState(false);
+  // Обычно трек есть, только пока играет или на паузе (так отвечает бэкенд). Плеер без
+  // названия и не играющий — это тоже «ничего»: показывать в островке нечего.
+  const track = snapshot?.now;
+  const present = !!track && (track.playing || track.title !== "" || track.artist !== "");
+  const hidden = autoHide && !present;
   const collapseTimer = useRef<number | undefined>(undefined);
   const artUrl = useArt(snapshot?.now.artKey ?? null);
   const visible = useWindowVisible();
@@ -112,6 +119,11 @@ export function Player({ place, visualizer }: Props) {
   }, [playing]);
 
   useEffect(() => () => window.clearTimeout(collapseTimer.current), []);
+
+  // Музыка кончилась, пока островок был раскрыт: прячется он уже свёрнутым.
+  useEffect(() => {
+    if (hidden) setExpanded(false);
+  }, [hidden]);
 
   async function control(command: MediaControl) {
     // ⏯ отвечает сразу, не дожидаясь плеера: иначе кажется, что кнопка не нажалась.
@@ -194,7 +206,9 @@ export function Player({ place, visualizer }: Props) {
   );
 
   return (
-    <div className={`island-dock ${place}`}>
+    // Спрятанный островок остаётся в документе: так он плавно уезжает и выезжает, а опрос
+    // плеера не прерывается — иначе было бы не узнать, что музыка снова заиграла.
+    <div className={`island-dock ${place}${hidden ? " hidden" : ""}`} aria-hidden={hidden || undefined}>
       <div className={expanded ? "island-row expanded" : "island-row"}>
         <canvas ref={left} className="island-bars" style={barsStyle} aria-hidden="true" />
 

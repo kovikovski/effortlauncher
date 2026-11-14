@@ -413,7 +413,11 @@ function App() {
         <main className="main">
           {/* Островок — у самого края окна, поэтому раньше ошибок. */}
           {appearance.showPlayer && appearance.playerPlace === "top" && (
-            <Player place="top" visualizer={appearance.visualizer} />
+            <Player
+              place="top"
+              visualizer={appearance.visualizer}
+              autoHide={appearance.playerAutoHide}
+            />
           )}
 
           {error && (
@@ -442,7 +446,11 @@ function App() {
           />
 
           {appearance.showPlayer && appearance.playerPlace === "bottom" && (
-            <Player place="bottom" visualizer={appearance.visualizer} />
+            <Player
+              place="bottom"
+              visualizer={appearance.visualizer}
+              autoHide={appearance.playerAutoHide}
+            />
           )}
         </main>
 

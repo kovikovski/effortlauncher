@@ -1935,6 +1935,32 @@ select,
   z-index: 20;
   flex-shrink: 0;
   height: var(--island-height);
+  transition: height var(--island-time) var(--island-ease);
+}
+
+/* Ничего не играет: островок уезжает за край окна вместе с полосками, а место под ним
+   схлопывается — страница плавно поднимается. Заиграло — всё в обратную сторону. */
+.island-dock.hidden {
+  height: 0;
+}
+
+.island-dock .island-row {
+  transition:
+    transform var(--island-time) var(--island-ease),
+    visibility 0s;
+}
+
+.island-dock.hidden .island-row {
+  visibility: hidden;
+  transform: translateY(calc(-100% - 2px));
+  /* Прячется, когда уже уехал: пока едет, его видно. */
+  transition:
+    transform var(--island-time) var(--island-ease),
+    visibility 0s var(--island-time);
+}
+
+.island-dock.bottom.hidden .island-row {
+  transform: translateY(calc(100% + 2px));
 }
 
 /* Ряд: полоски — островок — полоски. Мышь ловят только сам островок. */
