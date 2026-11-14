@@ -3,6 +3,7 @@ import {
   asAppError,
   checkJava,
   systemMemory,
+  type AnimationSpeed,
   type AppError,
   type Appearance,
   type Corners,
@@ -10,6 +11,7 @@ import {
   type JavaSettings,
   type LanguageSetting,
   type Layout,
+  type PageAnimation,
   type PlayerPlace,
   type RailSide,
   type RailStyle,
@@ -342,6 +344,37 @@ export function SettingsPage({
                 />
               </div>
             </Row>
+
+            {appearance.animations && (
+              <Row label={t("settings.pageAnimation")} hint={t("settings.pageAnimationHint")}>
+                <Choice<PageAnimation>
+                  label={t("settings.pageAnimation")}
+                  value={appearance.pageAnimation}
+                  options={[
+                    ["rise", t("settings.pageAnimationRise")],
+                    ["fade", t("settings.pageAnimationFade")],
+                    ["slide", t("settings.pageAnimationSlide")],
+                    ["swipe", t("settings.pageAnimationSwipe")],
+                  ]}
+                  onChange={(pageAnimation) => setAppearance({ pageAnimation })}
+                />
+              </Row>
+            )}
+
+            {appearance.animations && (
+              <Row label={t("settings.speed")} hint={t("settings.speedHint")}>
+                <Choice<AnimationSpeed>
+                  label={t("settings.speed")}
+                  value={appearance.animationSpeed}
+                  options={[
+                    ["slow", t("settings.speedSlow")],
+                    ["normal", t("settings.speedNormal")],
+                    ["fast", t("settings.speedFast")],
+                  ]}
+                  onChange={(animationSpeed) => setAppearance({ animationSpeed })}
+                />
+              </Row>
+            )}
           </Card>
         )}
 

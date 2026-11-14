@@ -59,6 +59,8 @@ export interface Appearance {
   /** Значки рядом с надписями: на вкладках настроек, кнопках. */
   icons: boolean;
   animations: boolean;
+  pageAnimation: PageAnimation;
+  animationSpeed: AnimationSpeed;
   glow: boolean;
   cursorBlink: boolean;
   /** Плеер-островок: что играет в системе. */
@@ -75,6 +77,9 @@ export type Corners = "sharp" | "rounded";
 export type RailSide = "left" | "right";
 /** Пункты панели разделов: одни надписи, значок с надписью или одни значки. */
 export type RailStyle = "text" | "full" | "icons";
+/** Переход между страницами; `swipe` — вертикальный, как в первых версиях. */
+export type PageAnimation = "rise" | "fade" | "slide" | "swipe";
+export type AnimationSpeed = "slow" | "normal" | "fast";
 export type PlayerPlace = "top" | "bottom";
 
 export function getSettings(): Promise<Settings> {

@@ -143,6 +143,10 @@ pub struct Appearance {
     pub icons: bool,
     /// Переходы и появления элементов. Выключено — интерфейс просто переключается.
     pub animations: bool,
+    /// Как одна страница сменяет другую.
+    pub page_animation: PageAnimation,
+    /// Скорость всех заметных анимаций: переходов, островка, подсветки на панели.
+    pub animation_speed: AnimationSpeed,
     /// Свечение вокруг выбранного и кнопок.
     pub glow: bool,
     /// Мигающий курсор после заголовков. Выключено — курсор просто стоит.
@@ -174,6 +178,8 @@ impl Default for Appearance {
             rail_style: RailStyle::Full,
             icons: true,
             animations: true,
+            page_animation: PageAnimation::Rise,
+            animation_speed: AnimationSpeed::Normal,
             glow: true,
             cursor_blink: true,
             show_player: true,
@@ -232,6 +238,30 @@ pub enum RailStyle {
     Full,
     /// Одни значки: панель узкая, надпись — во всплывающей подсказке.
     Icons,
+}
+
+/// Переход между страницами.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PageAnimation {
+    /// Новая страница всплывает снизу и проявляется, старая быстро гаснет.
+    #[default]
+    Rise,
+    /// Просто растворение одной в другой.
+    Fade,
+    /// Страницы листаются вбок.
+    Slide,
+    /// Вертикальный «свайп», как воркспейсы в Hyprland, — как в первых версиях.
+    Swipe,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AnimationSpeed {
+    Slow,
+    #[default]
+    Normal,
+    Fast,
 }
 
 impl Settings {
@@ -601,7 +631,8 @@ mod tests {
                 r##""accent":"#4ee38a","background":null,"backgroundDim":55,"backgroundBlur":0,"##,
                 r##""panelOpacity":78,"font":"jetbrains","scale":100,"corners":"sharp","##,
                 r##""railSide":"left","railStyle":"full","icons":true,"##,
-                r##""animations":true,"glow":true,"cursorBlink":true,"##,
+                r##""animations":true,"pageAnimation":"rise","animationSpeed":"normal","##,
+                r##""glow":true,"cursorBlink":true,"##,
                 r##""showPlayer":true,"playerPlace":"top","visualizer":true,"##,
                 r##""playerAutoHide":true},"##,
                 r##""java":{"memoryMb":2048,"path":null,"jvmArgs":""}}"##
@@ -622,6 +653,8 @@ mod tests {
         wanted.appearance.icons = false;
         wanted.appearance.panel_opacity = 40;
         wanted.appearance.animations = false;
+        wanted.appearance.page_animation = PageAnimation::Slide;
+        wanted.appearance.animation_speed = AnimationSpeed::Fast;
         wanted.appearance.glow = false;
         wanted.appearance.cursor_blink = false;
         wanted.appearance.show_player = false;

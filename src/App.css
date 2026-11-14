@@ -30,7 +30,9 @@
   /* Кривая и время «свайпа» — как переключение воркспейсов в Hyprland у разработчика:
      быстрый старт и мягкое «доезжание» (bezier swipe, speed 4.5). */
   --ease-swipe: cubic-bezier(0.16, 1, 0.3, 1);
-  --swipe-time: 0.45s;
+  /* Скорость анимаций из настроек: 1.5 — медленно, 0.6 — быстро (appearance.ts). */
+  --speed: 1;
+  --swipe-time: calc(0.45s * var(--speed));
 
   /* "Effort Symbols" вторым: символы, которых нет в основном шрифте, — из него (fonts.css). */
   --mono: "JetBrains Mono", "Effort Symbols", ui-monospace, "Cascadia Mono", Consolas, monospace;
@@ -366,25 +368,110 @@ button:disabled {
   min-height: 0;
 }
 
-/* Как slidefadevert в Hyprland: страница сдвигается на 15% высоты и растворяется. */
-.page-layer.in.down {
-  animation: page-in-from-below var(--swipe-time) var(--ease-swipe) both;
-}
-
-.page-layer.in.up {
-  animation: page-in-from-above var(--swipe-time) var(--ease-swipe) both;
-}
-
 .page-layer.out {
   pointer-events: none;
 }
 
-.page-layer.out.down {
+/* Переход между страницами — как выбрано в настройках (data-page-animation). */
+
+/* «Свайп» — как slidefadevert в Hyprland: страница сдвигается на 15% высоты и растворяется. */
+:root[data-page-animation="swipe"] .page-layer.in.down {
+  animation: page-in-from-below var(--swipe-time) var(--ease-swipe) both;
+}
+
+:root[data-page-animation="swipe"] .page-layer.in.up {
+  animation: page-in-from-above var(--swipe-time) var(--ease-swipe) both;
+}
+
+:root[data-page-animation="swipe"] .page-layer.out.down {
   animation: page-out-upwards var(--swipe-time) var(--ease-swipe) both;
 }
 
-.page-layer.out.up {
+:root[data-page-animation="swipe"] .page-layer.out.up {
   animation: page-out-downwards var(--swipe-time) var(--ease-swipe) both;
+}
+
+/* «Всплытие»: новая страница поднимается на пару строк и проявляется, старая не двигается,
+   а гаснет вдвое быстрее — глаз сразу смотрит на новую. */
+:root[data-page-animation="rise"] .page-layer.in {
+  animation: page-rise var(--swipe-time) var(--ease-swipe) both;
+}
+
+:root[data-page-animation="rise"] .page-layer.out {
+  animation: page-fade-out calc(var(--swipe-time) * 0.5) ease-out both;
+}
+
+@keyframes page-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+  }
+}
+
+/* «Растворение»: одна страница перетекает в другую, без движения. */
+:root[data-page-animation="fade"] .page-layer.in {
+  animation: page-fade-in calc(var(--swipe-time) * 0.8) ease both;
+}
+
+:root[data-page-animation="fade"] .page-layer.out {
+  animation: page-fade-out calc(var(--swipe-time) * 0.8) ease both;
+}
+
+@keyframes page-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes page-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* «Вбок»: к пункту ниже на панели — листаем вперёд (новая справа), выше — назад. */
+:root[data-page-animation="slide"] .page-layer.in.down {
+  animation: page-in-from-right var(--swipe-time) var(--ease-swipe) both;
+}
+
+:root[data-page-animation="slide"] .page-layer.in.up {
+  animation: page-in-from-left var(--swipe-time) var(--ease-swipe) both;
+}
+
+:root[data-page-animation="slide"] .page-layer.out.down {
+  animation: page-out-leftwards var(--swipe-time) var(--ease-swipe) both;
+}
+
+:root[data-page-animation="slide"] .page-layer.out.up {
+  animation: page-out-rightwards var(--swipe-time) var(--ease-swipe) both;
+}
+
+@keyframes page-in-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(8%);
+  }
+}
+
+@keyframes page-in-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-8%);
+  }
+}
+
+@keyframes page-out-leftwards {
+  to {
+    opacity: 0;
+    transform: translateX(-8%);
+  }
+}
+
+@keyframes page-out-rightwards {
+  to {
+    opacity: 0;
+    transform: translateX(8%);
+  }
 }
 
 @keyframes page-in-from-below {
@@ -1434,7 +1521,7 @@ select {
   gap: 10px;
   max-width: min(560px, 100%);
   text-align: center;
-  animation: focus-in 0.35s var(--ease-swipe);
+  animation: focus-in calc(0.35s * var(--speed)) var(--ease-swipe);
 }
 
 /* Новая сборка всплывает сдвигом — без прозрачности, она в WebKitGTK дорогая. */
@@ -1611,7 +1698,7 @@ select {
   max-width: 860px;
   background: var(--surface);
   border: 1px solid var(--border);
-  animation: settings-in 0.25s var(--ease-swipe);
+  animation: settings-in calc(0.25s * var(--speed)) var(--ease-swipe);
 }
 
 /* Новая вкладка чуть всплывает — сдвигом, без прозрачности (её WebKitGTK считает дорого). */
@@ -2011,7 +2098,7 @@ select,
   --island-full-width: 540px;
   --island-full-height: 156px;
   --island-ease: cubic-bezier(0.23, 1, 0.32, 1);
-  --island-time: 0.42s;
+  --island-time: calc(0.42s * var(--speed));
   --island-bg: #000;
   /* 0 в «острой» теме, ~14px в скруглённой. */
   --island-radius: calc(var(--radius) * 2.4);

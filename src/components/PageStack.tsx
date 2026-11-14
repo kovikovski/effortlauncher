@@ -1,8 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { PAGES, type Page } from "./Rail";
 
-/** Сколько едет страница. Как переключение воркспейсов в Hyprland у разработчика: speed 4.5. */
-const SWIPE_MS = 450;
+/**
+ * Сколько едет страница при обычной скорости — как переключение воркспейсов в Hyprland
+ * у разработчика (speed 4.5). То же время — `--swipe-time` в App.css.
+ */
+export const SWIPE_MS = 450;
 
 interface Layer {
   page: Page;
@@ -16,15 +19,18 @@ interface Props {
   page: Page;
   /** Выключено — страницы просто сменяются, без движения. */
   animate: boolean;
+  /** Сколько идёт переход, мс (с учётом выбранной скорости анимаций). */
+  duration: number;
   render: (page: Page) => ReactNode;
 }
 
 /**
- * Страницы лаунчера с переключением «свайпом», как воркспейсы: новая выезжает снизу
- * или сверху, старая уезжает в другую сторону и растворяется. Пока они едут, на экране
- * обе; потом старая убирается.
+ * Страницы лаунчера с анимированным переключением. Как именно они сменяются (всплытие,
+ * растворение, вбок, вертикальный «свайп») — решает CSS по `data-page-animation`; здесь —
+ * только слои: пока переход идёт, на экране обе страницы, потом старая убирается.
+ * Направление (`down` — к пункту ниже на панели) нужно «свайпу» и «вбок».
  */
-export function PageStack({ page, animate, render }: Props) {
+export function PageStack({ page, animate, duration, render }: Props) {
   const [shown, setShown] = useState(page);
   const [layers, setLayers] = useState<Layer[]>([{ page, phase: "idle", direction: "down" }]);
 
@@ -48,9 +54,9 @@ export function PageStack({ page, animate, render }: Props) {
   const moving = layers.length > 1 || layers[0].phase !== "idle";
   useEffect(() => {
     if (!moving) return;
-    const timer = window.setTimeout(settle, SWIPE_MS + 60);
+    const timer = window.setTimeout(settle, duration + 60);
     return () => window.clearTimeout(timer);
-  }, [moving, shown]);
+  }, [moving, shown, duration]);
 
   function settle() {
     setLayers((current) =>

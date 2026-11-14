@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { getBackground, type Appearance } from "./api";
+import { getBackground, type AnimationSpeed, type Appearance } from "./api";
 import type { Key } from "./i18n";
 
 /** Как в бэкенде (`Appearance::default`): пока настройки не прочитаны и для «сбросить». */
@@ -20,6 +20,8 @@ export const DEFAULT_APPEARANCE: Appearance = {
   railStyle: "full",
   icons: true,
   animations: true,
+  pageAnimation: "rise",
+  animationSpeed: "normal",
   glow: true,
   cursorBlink: true,
   showPlayer: true,
@@ -30,6 +32,9 @@ export const DEFAULT_APPEARANCE: Appearance = {
 
 /** Варианты масштаба. Ползунком неудобно: интерфейс растёт прямо под курсором. */
 export const SCALES = [80, 90, 100, 110, 125, 150];
+
+/** Во сколько раз дольше идут анимации. Тот же множитель — `--speed` в CSS. */
+export const SPEED: Record<AnimationSpeed, number> = { slow: 1.5, normal: 1, fast: 0.6 };
 
 /**
  * Применяет оформление к окну. Цвета — переменными CSS, остальное — атрибутами `data-*`
@@ -42,6 +47,8 @@ export function applyAppearance(appearance: Appearance) {
     root.style.setProperty(name, value);
   }
   root.style.setProperty("--panel-alpha", String(appearance.panelOpacity / 100));
+  root.style.setProperty("--speed", String(SPEED[appearance.animationSpeed]));
+  root.dataset.pageAnimation = appearance.pageAnimation;
   root.dataset.font = appearance.font;
   root.dataset.corners = appearance.corners;
   root.dataset.rail = appearance.railSide;

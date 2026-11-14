@@ -23,6 +23,7 @@ import {
 } from "./api";
 import {
   DEFAULT_APPEARANCE,
+  SPEED,
   applyAppearance,
   applyScale,
   useBackdrop,
@@ -38,7 +39,7 @@ import { FocusLayout } from "./components/FocusLayout";
 import { ListLayout } from "./components/ListLayout";
 import { Player } from "./components/Player";
 import { shouldLog, type LogEntry } from "./components/LogPanel";
-import { PageStack } from "./components/PageStack";
+import { PageStack, SWIPE_MS } from "./components/PageStack";
 import { Rail, type Page } from "./components/Rail";
 import { SettingsPage, type SettingsTab } from "./components/SettingsPage";
 import { SoonPage } from "./components/SoonPage";
@@ -442,6 +443,7 @@ function App() {
           <PageStack
             page={page}
             animate={appearance.animations && !REDUCED_MOTION}
+            duration={SWIPE_MS * SPEED[appearance.animationSpeed]}
             render={renderPage}
           />
 
