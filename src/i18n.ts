@@ -88,11 +88,6 @@ const ru = {
   "mods.empty": "Ничего не нашлось — попробуй другое название или сними часть жанров.",
   "mods.found": "найдено: {count}",
   "mods.by": "от {author}",
-  "mods.tabFind": "найти",
-  "mods.tabInstalled": "в сборке · {count}",
-  "mods.installedEmpty":
-    "Лаунчер ещё ничего не ставил в эту сборку. Моды, положенные в папку mods руками, здесь не видны.",
-  "mods.dependency": "зависимость",
   "mods.source": "каталог: Modrinth · CurseForge — позже",
   "mods.offline": "Каталог не загрузился — проверь интернет.",
   "error.modUnavailable": "У этого мода нет версии для Minecraft {version} на {loader}",
@@ -533,11 +528,6 @@ const en: Record<Key, string> = {
   "mods.empty": "Nothing found — try another name or deselect some genres.",
   "mods.found": "found: {count}",
   "mods.by": "by {author}",
-  "mods.tabFind": "find",
-  "mods.tabInstalled": "in instance · {count}",
-  "mods.installedEmpty":
-    "The launcher hasn't installed anything into this instance yet. Mods put into the mods folder by hand aren't shown here.",
-  "mods.dependency": "dependency",
   "mods.source": "catalogue: Modrinth · CurseForge — later",
   "mods.offline": "The catalogue didn't load — check your internet connection.",
   "error.modUnavailable": "This mod has no version for Minecraft {version} on {loader}",

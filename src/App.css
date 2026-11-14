@@ -584,11 +584,6 @@ button:disabled {
   overflow-y: auto;
 }
 
-/* Вкладки страницы модов — без отступа общих вкладок настроек. */
-.settings-tabs.mods-tabs {
-  margin: 0;
-}
-
 .mods-note {
   max-width: 640px;
   color: var(--text-dim);

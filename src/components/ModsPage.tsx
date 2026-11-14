@@ -81,7 +81,6 @@ export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
   );
   const target = modded.find((instance) => instance.id === targetId) ?? null;
 
-  const [tab, setTab] = useState<"find" | "installed">("find");
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [sort, setSort] = useState<ModSort>("relevance");
@@ -243,172 +242,123 @@ export function ModsPage({ instances, selectedId, busyIds, onError }: Props) {
       <div className="mods-scroll">
         {modded.length === 0 && <p className="mods-note">{t("mods.noTarget")}</p>}
 
-        {target && (
-          <div className="settings-tabs mods-tabs" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "find"}
-              className={tab === "find" ? "settings-tab active" : "settings-tab"}
-              onClick={() => setTab("find")}
-            >
-              <SearchIcon size={15} />
-              {t("mods.tabFind")}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "installed"}
-              className={tab === "installed" ? "settings-tab active" : "settings-tab"}
-              onClick={() => setTab("installed")}
-            >
-              <PuzzleIcon size={15} />
-              {t("mods.tabInstalled", { count: installed.length })}
-            </button>
+        <div className="mods-filters">
+          <label className="mods-search">
+            <SearchIcon size={16} />
+            <input
+              value={query}
+              placeholder={t("mods.search")}
+              spellCheck={false}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
+          <select
+            value={sort}
+            aria-label={t("mods.sort")}
+            title={t("mods.sort")}
+            onChange={(event) => setSort(event.target.value as ModSort)}
+          >
+            {SORTS.map((item) => (
+              <option key={item} value={item}>
+                {t(`mods.sort.${item}`)}
+              </option>
+            ))}
+          </select>
+          <input
+            className="mods-version"
+            value={gameVersion}
+            placeholder={t("mods.anyVersion")}
+            aria-label={t("mods.version")}
+            title={t("mods.version")}
+            spellCheck={false}
+            onChange={(event) => setGameVersion(event.target.value)}
+          />
+          <select
+            value={loader}
+            aria-label={t("mods.loader")}
+            title={t("mods.loader")}
+            onChange={(event) => setLoader(event.target.value)}
+          >
+            <option value="">{t("mods.anyLoader")}</option>
+            <option value="fabric">fabric</option>
+            <option value="forge">forge</option>
+            <option value="neoforge">neoforge</option>
+          </select>
+        </div>
+
+        {categories.length > 0 && (
+          <div className="mods-genres" role="group" aria-label={t("mods.genres")}>
+            {categories.map((category) => {
+              const on = genres.includes(category.name);
+              return (
+                <button
+                  key={category.name}
+                  type="button"
+                  aria-pressed={on}
+                  className={on ? "genre active" : "genre"}
+                  onClick={() =>
+                    setGenres((current) =>
+                      on
+                        ? current.filter((name) => name !== category.name)
+                        : [...current, category.name],
+                    )
+                  }
+                >
+                  {/* Значок Modrinth — картинкой из data:-адреса: SVG в <img> не выполняет
+                      ничего, в отличие от вставки разметкой. */}
+                  <img className="genre-icon" alt="" src={svgImage(category.icon)} />
+                  {genreName(category.name)}
+                </button>
+              );
+            })}
           </div>
         )}
 
-        {tab === "installed" && target ? (
-          <div className="mod-list">
-            {installed.length === 0 && <p className="mods-note">{t("mods.installedEmpty")}</p>}
-            {installed.map((item) => (
-              <article key={item.projectId} className="mod">
-                <ModIcon url={item.iconUrl} />
-                <div className="mod-text">
-                  <div className="mod-head">
-                    <span className="mod-title">{item.title}</span>
-                    <span className="mod-author">{item.versionNumber}</span>
-                    {item.dependency && <span className="mod-tag">{t("mods.dependency")}</span>}
-                  </div>
-                  <p className="mod-description">{item.fileName}</p>
+        <p className="mods-status">
+          {offline
+            ? t("mods.offline")
+            : loading && hits.length === 0
+              ? t("mods.loading")
+              : t("mods.found", { count: count(total) })}
+          <span className="mods-source"> · {t("mods.source")}</span>
+        </p>
+
+        <div className="mod-list">
+          {!loading && !offline && hits.length === 0 && (
+            <p className="mods-note">{t("mods.empty")}</p>
+          )}
+          {hits.map((hit) => (
+            <article key={hit.projectId} className="mod">
+              <ModIcon url={hit.iconUrl} />
+              <div className="mod-text">
+                <div className="mod-head">
+                  <span className="mod-title">{hit.title}</span>
+                  <span className="mod-author">{t("mods.by", { author: hit.author })}</span>
                 </div>
-                <div className="mod-action">
-                  {action(item.projectId, item.title, item.iconUrl)}
-                </div>
-              </article>
-            ))}
-          </div>
-        ) : (
-          <>
-            <div className="mods-filters">
-              <label className="mods-search">
-                <SearchIcon size={16} />
-                <input
-                  value={query}
-                  placeholder={t("mods.search")}
-                  spellCheck={false}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-              </label>
-              <select
-                value={sort}
-                aria-label={t("mods.sort")}
-                title={t("mods.sort")}
-                onChange={(event) => setSort(event.target.value as ModSort)}
-              >
-                {SORTS.map((item) => (
-                  <option key={item} value={item}>
-                    {t(`mods.sort.${item}`)}
-                  </option>
-                ))}
-              </select>
-              <input
-                className="mods-version"
-                value={gameVersion}
-                placeholder={t("mods.anyVersion")}
-                aria-label={t("mods.version")}
-                title={t("mods.version")}
-                spellCheck={false}
-                onChange={(event) => setGameVersion(event.target.value)}
-              />
-              <select
-                value={loader}
-                aria-label={t("mods.loader")}
-                title={t("mods.loader")}
-                onChange={(event) => setLoader(event.target.value)}
-              >
-                <option value="">{t("mods.anyLoader")}</option>
-                <option value="fabric">fabric</option>
-                <option value="forge">forge</option>
-                <option value="neoforge">neoforge</option>
-              </select>
-            </div>
-
-            {categories.length > 0 && (
-              <div className="mods-genres" role="group" aria-label={t("mods.genres")}>
-                {categories.map((category) => {
-                  const on = genres.includes(category.name);
-                  return (
-                    <button
-                      key={category.name}
-                      type="button"
-                      aria-pressed={on}
-                      className={on ? "genre active" : "genre"}
-                      onClick={() =>
-                        setGenres((current) =>
-                          on
-                            ? current.filter((name) => name !== category.name)
-                            : [...current, category.name],
-                        )
-                      }
-                    >
-                      {/* Значок Modrinth — картинкой из data:-адреса: SVG в <img> не выполняет
-                          ничего, в отличие от вставки разметкой. */}
-                      <img className="genre-icon" alt="" src={svgImage(category.icon)} />
-                      {genreName(category.name)}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            <p className="mods-status">
-              {offline
-                ? t("mods.offline")
-                : loading && hits.length === 0
-                  ? t("mods.loading")
-                  : t("mods.found", { count: count(total) })}
-              <span className="mods-source"> · {t("mods.source")}</span>
-            </p>
-
-            <div className="mod-list">
-              {!loading && !offline && hits.length === 0 && (
-                <p className="mods-note">{t("mods.empty")}</p>
-              )}
-              {hits.map((hit) => (
-                <article key={hit.projectId} className="mod">
-                  <ModIcon url={hit.iconUrl} />
-                  <div className="mod-text">
-                    <div className="mod-head">
-                      <span className="mod-title">{hit.title}</span>
-                      <span className="mod-author">{t("mods.by", { author: hit.author })}</span>
-                    </div>
-                    <p className="mod-description">{hit.description}</p>
-                    <div className="mod-meta">
-                      <span className="mod-count" title={String(hit.downloads)}>
-                        <DownloadIcon size={13} />
-                        {count(hit.downloads)}
+                <p className="mod-description">{hit.description}</p>
+                <div className="mod-meta">
+                  <span className="mod-count" title={String(hit.downloads)}>
+                    <DownloadIcon size={13} />
+                    {count(hit.downloads)}
+                  </span>
+                  {hit.displayCategories
+                    .filter((name) => genreSet.has(name))
+                    .map((name) => (
+                      <span key={name} className="mod-tag">
+                        {genreName(name)}
                       </span>
-                      {hit.displayCategories
-                        .filter((name) => genreSet.has(name))
-                        .map((name) => (
-                          <span key={name} className="mod-tag">
-                            {genreName(name)}
-                          </span>
-                        ))}
-                    </div>
-                  </div>
-                  <div className="mod-action">{action(hit.projectId, hit.title, hit.iconUrl)}</div>
-                </article>
-              ))}
-            </div>
+                    ))}
+                </div>
+              </div>
+              <div className="mod-action">{action(hit.projectId, hit.title, hit.iconUrl)}</div>
+            </article>
+          ))}
+        </div>
 
-            {hits.length < total && (
-              <button type="button" className="button mods-more" disabled={loading} onClick={more}>
-                {loading ? t("mods.loading") : t("mods.more")}
-              </button>
-            )}
-          </>
+        {hits.length < total && (
+          <button type="button" className="button mods-more" disabled={loading} onClick={more}>
+            {loading ? t("mods.loading") : t("mods.more")}
+          </button>
         )}
       </div>
     </section>
