@@ -57,6 +57,10 @@ const ru = {
   "state.preparing": "подготовка…",
   "state.running": "игра запущена",
   "state.stopping": "закрываю игру…",
+  "step.java": "java",
+  "step.files": "файлы игры",
+  "step.loader": "ядро",
+  "step.start": "запуск",
   "state.exitedCode": "упала с кодом {code}",
 
   "log.title": "лог",
@@ -370,6 +374,10 @@ const en: Record<Key, string> = {
   "state.preparing": "preparing…",
   "state.running": "running",
   "state.stopping": "closing the game…",
+  "step.java": "java",
+  "step.files": "game files",
+  "step.loader": "loader",
+  "step.start": "starting",
   "state.exitedCode": "crashed with code {code}",
 
   "log.title": "log",

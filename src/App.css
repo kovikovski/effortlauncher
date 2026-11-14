@@ -987,6 +987,42 @@ select {
   letter-spacing: -1px;
 }
 
+/* «Живой прогресс» запуска: шаги в духе вывода терминала. */
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.step {
+  overflow: hidden;
+  color: var(--text-faint);
+  text-overflow: ellipsis;
+}
+
+.step.done {
+  color: var(--text-dim);
+}
+
+.step.done .step-mark {
+  color: var(--accent);
+}
+
+.step.active {
+  color: var(--text);
+}
+
+.step.active .step-mark {
+  color: var(--warning);
+}
+
+.step .bar {
+  color: var(--warning);
+  letter-spacing: -1px;
+}
+
 .state.running {
   color: var(--accent);
 }
