@@ -10,6 +10,7 @@ import {
   type Profile,
 } from "../api";
 import { describeError, useT } from "../i18n";
+import { UserIcon } from "./icons";
 import { SoonBlock } from "./SoonPage";
 
 /**
@@ -17,7 +18,7 @@ import { SoonBlock } from "./SoonPage";
  * пока это заглушка. В отладочной сборке сверху — вход через Ely.by для тестов без
  * лицензии; в релизе бэкенд говорит, что его нет, и этой части не видно.
  */
-export function AccountPage() {
+export function AccountPage({ icons }: { icons: boolean }) {
   const t = useT();
   const [state, setState] = useState<AccountState | null>(null);
   const [error, setError] = useState<AppError | null>(null);
@@ -38,7 +39,11 @@ export function AccountPage() {
         {state?.elyAvailable && (
           <ElyCard profile={state.ely} onChange={(ely) => setState({ ...state, ely })} />
         )}
-        <SoonBlock command="effort account" text="account.text" />
+        <SoonBlock
+          command="effort account"
+          text="account.text"
+          icon={icons ? UserIcon : undefined}
+        />
       </div>
     </section>
   );

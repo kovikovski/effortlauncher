@@ -33,7 +33,7 @@ import { AccountPage } from "./components/AccountPage";
 import { CardsLayout } from "./components/CardsLayout";
 import { CompactLayout } from "./components/CompactLayout";
 import { ConfirmDialog, CreateDialog } from "./components/CreateDialog";
-import { CloseIcon } from "./components/icons";
+import { BoxIcon, CloseIcon, PuzzleIcon } from "./components/icons";
 import { InstanceMenu, type InstanceAction, type MenuAnchor } from "./components/InstanceMenu";
 import { FocusLayout } from "./components/FocusLayout";
 import { ListLayout } from "./components/ListLayout";
@@ -339,11 +339,25 @@ function App() {
   function renderPage(shown: Page) {
     switch (shown) {
       case "account":
-        return <AccountPage />;
+        return <AccountPage icons={appearance.icons} />;
       case "mods":
-        return <SoonPage title="mods.title" command="effort mods" text="mods.text" />;
+        return (
+          <SoonPage
+            title="mods.title"
+            command="effort mods"
+            text="mods.text"
+            icon={appearance.icons ? PuzzleIcon : undefined}
+          />
+        );
       case "packs":
-        return <SoonPage title="packs.title" command="effort packs" text="packs.text" />;
+        return (
+          <SoonPage
+            title="packs.title"
+            command="effort packs"
+            text="packs.text"
+            icon={appearance.icons ? BoxIcon : undefined}
+          />
+        );
       case "settings":
         return (
           <SettingsPage
