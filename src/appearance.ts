@@ -17,6 +17,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   scale: 100,
   corners: "sharp",
   railSide: "left",
+  uiStyle: "modern",
   railStyle: "full",
   icons: true,
   animations: true,
@@ -53,6 +54,7 @@ export function applyAppearance(appearance: Appearance) {
   root.dataset.corners = appearance.corners;
   root.dataset.rail = appearance.railSide;
   root.dataset.railStyle = appearance.railStyle;
+  root.dataset.style = appearance.uiStyle;
   root.dataset.animations = appearance.animations ? "on" : "off";
   root.dataset.glow = appearance.glow ? "on" : "off";
   root.dataset.cursorBlink = appearance.cursorBlink ? "on" : "off";

@@ -16,6 +16,7 @@ import {
   type RailSide,
   type RailStyle,
   type Settings,
+  type UiStyle,
 } from "../api";
 import { ACCENT_PRESETS, SCALES } from "../appearance";
 import { describeError, useT, type Key } from "../i18n";
@@ -301,6 +302,18 @@ export function SettingsPage({
                   ["right", t("settings.railRight")],
                 ]}
                 onChange={(railSide) => setAppearance({ railSide })}
+              />
+            </Row>
+
+            <Row label={t("settings.uiStyle")} hint={t("settings.uiStyleHint")}>
+              <Choice<UiStyle>
+                label={t("settings.uiStyle")}
+                value={appearance.uiStyle}
+                options={[
+                  ["modern", t("settings.uiStyleModern")],
+                  ["classic", t("settings.uiStyleClassic")],
+                ]}
+                onChange={(uiStyle) => setAppearance({ uiStyle })}
               />
             </Row>
 

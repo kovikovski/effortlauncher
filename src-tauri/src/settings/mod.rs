@@ -137,6 +137,8 @@ pub struct Appearance {
     pub scale: u8,
     pub corners: Corners,
     pub rail_side: RailSide,
+    /// Стиль элементов: переключатели, флажки, карточки, отклик кнопок.
+    pub ui_style: UiStyle,
     /// Как выглядят пункты панели разделов: текст, значки с текстом или одни значки.
     pub rail_style: RailStyle,
     /// Значки рядом с надписями: на вкладках настроек, кнопках.
@@ -175,6 +177,7 @@ impl Default for Appearance {
             scale: 100,
             corners: Corners::Sharp,
             rail_side: RailSide::Left,
+            ui_style: UiStyle::Modern,
             rail_style: RailStyle::Full,
             icons: true,
             animations: true,
@@ -225,6 +228,17 @@ pub enum RailSide {
     #[default]
     Left,
     Right,
+}
+
+/// Стиль элементов интерфейса.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UiStyle {
+    /// Переключатели-сегменты, тумблеры, спокойные карточки с откликом на мышь.
+    #[default]
+    Modern,
+    /// Как в первых версиях: «● ○», обычные флажки, все кнопки «играть» в акценте.
+    Classic,
 }
 
 /// Вид пунктов панели разделов.
@@ -630,7 +644,7 @@ mod tests {
                 r##"{"language":"auto","layout":"cards","startupAnimation":true,"appearance":{"##,
                 r##""accent":"#4ee38a","background":null,"backgroundDim":55,"backgroundBlur":0,"##,
                 r##""panelOpacity":78,"font":"jetbrains","scale":100,"corners":"sharp","##,
-                r##""railSide":"left","railStyle":"full","icons":true,"##,
+                r##""railSide":"left","uiStyle":"modern","railStyle":"full","icons":true,"##,
                 r##""animations":true,"pageAnimation":"rise","animationSpeed":"normal","##,
                 r##""glow":true,"cursorBlink":true,"##,
                 r##""showPlayer":true,"playerPlace":"top","visualizer":true,"##,
@@ -649,6 +663,7 @@ mod tests {
         wanted.appearance.scale = 125;
         wanted.appearance.corners = Corners::Rounded;
         wanted.appearance.rail_side = RailSide::Right;
+        wanted.appearance.ui_style = UiStyle::Classic;
         wanted.appearance.rail_style = RailStyle::Icons;
         wanted.appearance.icons = false;
         wanted.appearance.panel_opacity = 40;

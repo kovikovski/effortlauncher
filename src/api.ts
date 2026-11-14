@@ -55,6 +55,7 @@ export interface Appearance {
   scale: number;
   corners: Corners;
   railSide: RailSide;
+  uiStyle: UiStyle;
   railStyle: RailStyle;
   /** Значки рядом с надписями: на вкладках настроек, кнопках. */
   icons: boolean;
@@ -75,6 +76,8 @@ export interface Appearance {
 export type Font = "jetbrains" | "iosevka" | "system";
 export type Corners = "sharp" | "rounded";
 export type RailSide = "left" | "right";
+/** Стиль элементов: `classic` — как в первых версиях. */
+export type UiStyle = "modern" | "classic";
 /** Пункты панели разделов: одни надписи, значок с надписью или одни значки. */
 export type RailStyle = "text" | "full" | "icons";
 /** Переход между страницами; `swipe` — вертикальный, как в первых версиях. */
