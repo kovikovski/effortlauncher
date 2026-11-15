@@ -11,6 +11,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Мод «плеер в игре» для effortlauncher: что играет в системе — поверх игры, с кнопками на
@@ -19,8 +20,11 @@ import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 @Mod(EffortPlayer.MODID)
 public final class EffortPlayer {
     public static final String MODID = "effortplayer";
-    /** Для проверки без рук (smoke-тест лаунчера): открыть настройки, как только покажется меню. */
-    private static boolean openSettingsOnTitle = Boolean.getBoolean("effortplayer.debug.openSettings");
+    /**
+     * Для проверки без рук (smoke-тест лаунчера): {@code -Deffortplayer.debug.open=panel}
+     * (visualizer, general, layout) — открыть этот экран настроек, как только покажется меню.
+     */
+    private static @Nullable String openOnTitle = System.getProperty("effortplayer.debug.open");
 
     public EffortPlayer(FMLJavaModLoadingContext context) {
         context.registerConfig(ModConfig.Type.CLIENT, PlayerConfig.SPEC);
@@ -34,10 +38,12 @@ public final class EffortPlayer {
             Minecraft minecraft = Minecraft.getInstance();
             // Первый запуск начинается с экрана приветствия, а не с меню — годится и он.
             var screen = minecraft.gui.screen();
-            if (openSettingsOnTitle
+            if (openOnTitle != null
                 && (screen instanceof TitleScreen || screen instanceof AccessibilityOnboardingScreen)) {
-                openSettingsOnTitle = false;
-                minecraft.gui.setScreen(new SettingsScreen(screen));
+                minecraft.gui.setScreen(openOnTitle.equals("layout")
+                    ? new LayoutScreen(screen)
+                    : SettingsScreen.onTab(screen, openOnTitle));
+                openOnTitle = null;
             }
         });
         // Свой слой поверх всего HUD.

@@ -8,8 +8,9 @@ import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Клавиши плеера — в «Управлении» игры, своим разделом. По умолчанию — цифровой блок
- * клавиатуры: игра его не занимает. Нажатия разбираются раз в тик ({@link #tick}).
+ * Клавиши плеера — в «Управлении» игры, своим разделом. Музыка по умолчанию — на цифровом
+ * блоке (игра его не занимает), настройки — на K (в игре свободна). Нажатия разбираются раз
+ * в тик ({@link #tick}).
  */
 public final class Keys {
     private static final KeyMapping.Category CATEGORY =
@@ -23,7 +24,7 @@ public final class Keys {
     private static final KeyMapping VOLUME_UP = key("volume_up", GLFW.GLFW_KEY_KP_8);
     private static final KeyMapping VOLUME_DOWN = key("volume_down", GLFW.GLFW_KEY_KP_2);
     private static final KeyMapping TOGGLE = key("toggle", GLFW.GLFW_KEY_KP_0);
-    private static final KeyMapping SETTINGS = key("settings", GLFW.GLFW_KEY_KP_MULTIPLY);
+    private static final KeyMapping SETTINGS = key("settings", GLFW.GLFW_KEY_K);
 
     private Keys() {}
 

@@ -110,7 +110,25 @@ public final class Bridge {
     }
 
     public static int[] bars() {
+        if (FAKE_BARS && requestedBars > 0) return fakeBars(requestedBars);
         return bars;
+    }
+
+    /** Для снимков без звука (smoke-тест лаунчера): ровный «музыкальный» спектр, который дышит. */
+    private static final boolean FAKE_BARS = Boolean.getBoolean("effortplayer.debug.fakeBars");
+
+    private static int[] fakeBars(int perChannel) {
+        double t = System.nanoTime() / 1e9;
+        int[] out = new int[perChannel * 2];
+        for (int channel = 0; channel < 2; channel++) {
+            for (int i = 0; i < perChannel; i++) {
+                double f = i / (double) perChannel;
+                double level = 0.85 * Math.exp(-2.2 * f) + 0.25 * Math.sin(f * 9 + t * 3 + channel) * Math.exp(-f);
+                level *= 0.75 + 0.25 * Math.sin(t * 5 + i * 0.7);
+                out[channel * perChannel + i] = (int) Math.round(Math.max(0.03, Math.min(1, level)) * 100);
+            }
+        }
+        return out;
     }
 
     // --- Команды лаунчеру ---
