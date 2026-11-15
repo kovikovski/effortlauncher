@@ -113,6 +113,7 @@ mod tests {
             loader: crate::instances::Loader::Vanilla,
             icon: None,
             description: String::new(),
+            player: false,
         }
     }
 

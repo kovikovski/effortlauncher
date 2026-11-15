@@ -5,7 +5,9 @@ import {
   deleteContent,
   describeInstance,
   instanceContent,
+  playerSupported,
   setContentEnabled,
+  setInstancePlayer,
   type AppError,
   type ContentItem,
   type ContentKind,
@@ -388,6 +390,26 @@ function PackHead({ instance, busy, onInstanceChange, onEdit, onOpenFolder, onEr
   const [description, setDescription] = useState(instance.description);
   const [saved, setSaved] = useState(false);
   const timer = useRef<number | undefined>(undefined);
+  /** Есть ли мод «плеер в игре» под ядро и версию этой сборки. */
+  const [playerAvailable, setPlayerAvailable] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    playerSupported(instance.mcVersion, instance.loader)
+      .then((supported) => current && setPlayerAvailable(supported))
+      .catch(() => current && setPlayerAvailable(false));
+    return () => {
+      current = false;
+    };
+  }, [instance.mcVersion, JSON.stringify(instance.loader)]);
+
+  async function togglePlayer() {
+    try {
+      onInstanceChange(await setInstancePlayer(instance.id, !instance.player));
+    } catch (err) {
+      onError(asAppError(err));
+    }
+  }
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -456,6 +478,22 @@ function PackHead({ instance, busy, onInstanceChange, onEdit, onOpenFolder, onEr
           </button>
           {saved && <span className="pack-saved">{t("packs.saved")}</span>}
         </div>
+        {playerAvailable && (
+          <div className="pack-player" title={t("packs.playerHint")}>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={instance.player}
+              className="switch"
+              disabled={busy}
+              onClick={togglePlayer}
+              aria-label={t("packs.player")}
+            >
+              <span className="switch-knob" />
+            </button>
+            <span className="pack-player-label">{t("packs.player")}</span>
+          </div>
+        )}
       </div>
     </div>
   );

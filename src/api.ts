@@ -197,6 +197,8 @@ export interface Instance {
   icon: string | null;
   /** Описание своими словами; пустая строка — нет. */
   description: string;
+  /** Плеер в игре: лаунчер кладёт в сборку свой мод, если он есть под её ядро и версию. */
+  player: boolean;
 }
 
 /** Ставит картинку сборки — уже квадратную и ужатую (instanceIcon.ts). */
@@ -279,8 +281,23 @@ export function listVersions(): Promise<VersionManifest> {
   return invoke("list_versions");
 }
 
-export function createInstance(name: string, mcVersion: string, loader: Loader): Promise<Instance> {
-  return invoke("create_instance", { name, mcVersion, loader });
+export function createInstance(
+  name: string,
+  mcVersion: string,
+  loader: Loader,
+  player: boolean,
+): Promise<Instance> {
+  return invoke("create_instance", { name, mcVersion, loader, player });
+}
+
+/** Есть ли мод «плеер в игре» под это ядро и версию игры. */
+export function playerSupported(mcVersion: string, loader: Loader): Promise<boolean> {
+  return invoke("player_supported", { mcVersion, loader });
+}
+
+/** Плеер в игре у сборки: мод кладётся или убирается при следующем запуске. */
+export function setInstancePlayer(id: string, enabled: boolean): Promise<Instance> {
+  return invoke("set_instance_player", { id, enabled });
 }
 
 /** Новое название и версия; папка инстанса не меняется. Запущенный инстанс не изменить. */

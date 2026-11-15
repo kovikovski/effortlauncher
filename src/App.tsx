@@ -274,9 +274,14 @@ function App() {
     }
   }
 
-  async function handleCreate(name: string, mcVersion: string, loader: Loader): Promise<boolean> {
+  async function handleCreate(
+    name: string,
+    mcVersion: string,
+    loader: Loader,
+    player: boolean,
+  ): Promise<boolean> {
     try {
-      const created = await createInstance(name, mcVersion, loader);
+      const created = await createInstance(name, mcVersion, loader, player);
       setInstances((current) => [...current, created]);
       setSelectedId(created.id);
       setError(null);

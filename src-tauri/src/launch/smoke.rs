@@ -15,6 +15,9 @@
 //! Случай — `версия[:ядро[:версия ядра]]` (ядро — fabric, forge, neoForge); без версии ядра
 //! берётся свежая стабильная. Данные — в EFFORTLAUNCHER_SMOKE_ROOT (иначе во временной
 //! папке, и всё качается заново). EFFORTLAUNCHER_SMOKE_SHOTS — папка для снимков меню (grim).
+//! EFFORTLAUNCHER_SMOKE_PLAYER=1 — с плеером в игре (`crate::player`), где он есть;
+//! EFFORTLAUNCHER_SMOKE_JVM — свои аргументы Java (например `-Deffortplayer.debug.openSettings=true`,
+//! чтобы мод сам открыл свои настройки с плеером поверх меню и его было видно на снимке).
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -132,7 +135,11 @@ async fn run_case(
         .list()
         .ok()
         .and_then(|list| list.into_iter().find(|instance| instance.name == label));
-    let instance = match existing.map_or_else(|| store.create(&label, &mc, loader), Ok) {
+    let player = std::env::var_os("EFFORTLAUNCHER_SMOKE_PLAYER").is_some();
+    let instance = match existing
+        .map_or_else(|| store.create(&label, &mc, loader, player), Ok)
+        .and_then(|instance| store.set_player(&instance.id, player))
+    {
         Ok(instance) => instance,
         Err(err) => return (label, Outcome::Failed(err.to_string()), Vec::new()),
     };
@@ -152,8 +159,12 @@ async fn run_case(
             demo: false,
             auth_server: None,
         },
-        java: JavaSettings::default(),
+        java: JavaSettings {
+            jvm_args: std::env::var("EFFORTLAUNCHER_SMOKE_JVM").unwrap_or_default(),
+            ..JavaSettings::default()
+        },
         tidy_game_folder: true,
+        accent: "#4ee38a".into(),
         instance: instance.clone(),
     };
     if let Err(err) = launch(dirs, request, running, sink).await {

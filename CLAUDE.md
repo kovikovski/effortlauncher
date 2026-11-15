@@ -69,6 +69,10 @@
   на сервер анализа.
 - `mods` — (позже) Fabric/Quilt/NeoForge/Forge, поиск и установка модов через Modrinth.
 
+- `player` + `bridge` — мод «плеер в игре» (Java, папка `mod/`, Forge 26.2): jar вшит в лаунчер и
+  кладётся в сборки с галочкой «плеер в игре»; данные о музыке мод берёт у лаунчера по мосту
+  (TCP 127.0.0.1 + токен, строки JSON). Протокол меняется — поднимать `PROTOCOL` в обоих местах.
+
 Сервис ИИ-разбора крашей — **отдельный проект/сервер**, лаунчер общается с ним по HTTP.
 
 Как это разложено в коде:
@@ -89,6 +93,7 @@ cd src-tauri && EFFORTLAUNCHER_SMOKE="1.20.1,1.21.1:fabric,26.2:forge" cargo tes
                                                  # игры по-настоящему до меню; окна — в невидимый cage (см. launch/smoke.rs)
 sh scripts/install-local.sh <ник>                # поставить себе: меню приложений + команда effortlauncher
 sh scripts/fonts.sh                              # пересобрать урезанные шрифты src/fonts/ (нужен fonttools)
+sh scripts/build-player-mod.sh                   # собрать мод «плеер в игре» (mod/) → src-tauri/resources/player/
 ```
 `tauri dev` быстрые правки одного файла подряд иногда теряет и отдаёт устаревший модуль
 (пустое окно, «Can't find variable»): после серии правок перезапускать dev или `touch` файл.
