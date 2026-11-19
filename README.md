@@ -1,66 +1,64 @@
 # effortlauncher
 
-Лаунчер для Minecraft: Java Edition под Linux и Windows. Tauri 2: бэкенд на Rust, интерфейс на React + TypeScript.
+Лаунчер для Minecraft: Java Edition под Windows и Linux. Rust + Tauri 2, интерфейс на React.
 
-Проект в самом начале: лаунчер умеет скачать любую версию игры вместе с нужной Java и запустить её,
-но входа через Microsoft ещё нет — поэтому обычная сборка игру пока не запускает.
-План и прогресс — в [PLAN.md](PLAN.md).
+## Скачать
 
-Вход будет только через аккаунт Microsoft, с проверкой владения игрой. Оффлайн-аккаунтов нет и не будет.
+| Система | Файл |
+|---|---|
+| Windows 10 / 11 | [**effortlauncher-windows.exe**](https://github.com/kovikovski/effortlauncher/releases/download/dev/effortlauncher-windows.exe) |
+| Linux x86_64 | [**effortlauncher-linux-x86_64.tar.gz**](https://github.com/kovikovski/effortlauncher/releases/download/dev/effortlauncher-linux-x86_64.tar.gz) |
+
+Это тестовая сборка, она обновляется сама после каждого изменения в `main`.
+Как запустить и что делать, если Windows ругается: [страница релиза](https://github.com/kovikovski/effortlauncher/releases/tag/dev).
+
+Вход через Microsoft пока не сделан, поэтому в тестовой сборке играют через Ely.by или по нику без входа.
+В настоящем релизе вход будет только через Microsoft, с проверкой, что игра куплена.
+
+## Что умеет
+
+- Ставит любую версию игры вместе с нужной Java: vanilla, Fabric, Forge (и старый, 1.7.10–1.12.2), NeoForge
+- Сборки: название, версия, ядро, своя картинка, папка игры без мусора
+- Моды из Modrinth и CurseForge, с зависимостями
+- Разбор крашей: объясняет, что сломалось и что сделать
+- Плеер-островок с визуализатором и громкостью (MPRIS на Linux, SMTC на Windows)
+- Оформление: акцентный цвет, свой фон, шрифты, анимации; русский и английский
+
+Что дальше — в [PLAN.md](PLAN.md).
 
 ## Разработка
 
-Нужны Rust, Node.js и системные библиотеки Tauri
-([список по дистрибутивам](https://tauri.app/start/prerequisites/); на Gentoo — `net-libs/webkit-gtk:4.1`).
+Нужны Rust, Node.js и [системные библиотеки Tauri](https://tauri.app/start/prerequisites/)
+(на Gentoo — `net-libs/webkit-gtk:4.1`).
 
 ```sh
 npm install
-npm run tauri dev      # запустить приложение с автоперезагрузкой
+EFFORTLAUNCHER_DEV_OFFLINE=Steve npm run tauri dev   # запуск с автоперезагрузкой, игра — под ником Steve
 ```
 
-Пока нет входа через Microsoft, в отладочной сборке игру можно запустить без входа — это видно
-только разработчику и в релиз не попадает:
+Без входа игра запускается только в отладочной сборке, в релиз это не попадает.
+Добавь `EFFORTLAUNCHER_DEV_DEMO=1` — будет демо-режим.
+
+Поставить себе как обычную программу (Linux, в `~/.local`, без sudo):
 
 ```sh
-EFFORTLAUNCHER_DEV_OFFLINE=Steve npm run tauri dev                         # под ником Steve
-EFFORTLAUNCHER_DEV_OFFLINE=Steve EFFORTLAUNCHER_DEV_DEMO=1 npm run tauri dev  # в демо-режиме
-```
-
-### Поставить себе (Linux)
-
-Чтобы запускать лаунчер как обычную программу — из меню приложений или командой `effortlauncher`:
-
-```sh
-sh scripts/install-local.sh <ник>     # собрать и поставить в ~/.local (без sudo); повтор — обновить
+sh scripts/install-local.sh <ник>     # собрать и поставить; повтор — обновить
 sh scripts/uninstall-local.sh         # убрать (данные лаунчера остаются)
 ```
 
-Ставится отладочная сборка с готовым интерфейсом: быстрая, как настоящая, но с запуском игры
-без входа под указанным ником. Сборки для других людей — только через CI.
-
-### Шрифты
-
-Шрифты интерфейса лежат в `src/fonts/` уже урезанными до нужных символов (JetBrains Mono и Iosevka,
-лицензия OFL 1.1). Пересобрать их из пакетов `@fontsource` — `scripts/fonts.sh` (нужен `fonttools`).
-
-### Проверки
-
-Те же, что гоняет CI на Linux и Windows:
+Проверки, те же, что в CI:
 
 ```sh
-npm run build                                             # типы TypeScript + сборка фронтенда
-cd src-tauri
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
+npm run build
+cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
 ## Устройство
 
-- `src/` — интерфейс. С бэкендом общается только через `src/api.ts`.
-- `src-tauri/src/commands.rs` — команды, которые интерфейс вызывает у бэкенда.
-- `src-tauri/src/<модуль>/` — логика: `instances`, `launch`, `versions`, `java`, `auth`, `crash`.
-  Модули не зависят от Tauri, поэтому тестируются без окна.
+- `src/` — интерфейс; с бэкендом общается только через `src/api.ts`
+- `src-tauri/src/commands.rs` — команды, которые вызывает интерфейс
+- `src-tauri/src/<модуль>/` — логика: `instances`, `launch`, `versions`, `java`, `auth`, `mods`, `crash`;
+  от Tauri не зависят, тестируются без окна
+- `src/fonts/` — шрифты, урезанные до нужных символов (OFL 1.1); пересобрать — `scripts/fonts.sh`
 
-Данные лежат в `~/.local/share/dev.effortlauncher.launcher` (Linux)
-и `%APPDATA%\dev.effortlauncher.launcher` (Windows).
+Данные: `~/.local/share/dev.effortlauncher.launcher` (Linux), `%APPDATA%\dev.effortlauncher.launcher` (Windows).
