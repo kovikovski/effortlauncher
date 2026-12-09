@@ -1,20 +1,23 @@
-//! Моды: поиск и установка в сборку прямо из лаунчера — из Modrinth ([`modrinth`], открытый
-//! API без ключа) и CurseForge ([`curseforge`], только со своим ключом разработчика).
+//! Моды, ресурспаки и шейдеры ([`Kind`]): поиск и установка в сборку прямо из лаунчера —
+//! из Modrinth ([`modrinth`], открытый API без ключа) и CurseForge ([`curseforge`], только со
+//! своим ключом разработчика).
 //!
 //! Ответы источников переводятся в единый вид для интерфейса ([`ModHit`], [`ModCategory`]).
-//! Установка: под версию игры и ядро сборки берётся свежий стабильный выпуск мода (нет
-//! стабильных — самый свежий), к нему — обязательные зависимости, каждая один раз; уже
-//! стоящие пропускаются. Всё качается с проверкой SHA1 в `mods/` папки игры. Что поставил
-//! лаунчер, записано в `<инстанс>/mods.json` (рядом с instance.json, не в папке игры): так
-//! видно «установлен» и можно убрать. Моды, положенные руками, лаунчер не трогает.
+//! Установка: под версию игры (и ядро — у модов) берётся свежий стабильный выпуск (нет
+//! стабильных — самый свежий), к моду — обязательные зависимости, каждая один раз; уже
+//! стоящие пропускаются. Всё качается с проверкой SHA1 в папку типа ([`Kind::folder`]).
+//! Что поставил лаунчер, записано в `<инстанс>/mods.json` (рядом с instance.json, не в папке
+//! игры): так видно «установлен» и можно убрать. Всё содержимое папок сборки, и положенное
+//! руками тоже, — в [`content`]: там же включение и выключение.
 
+pub mod content;
 pub mod curseforge;
 pub mod modrinth;
 
 use std::collections::{HashSet, VecDeque};
 use std::fs;
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
@@ -36,6 +39,56 @@ pub enum Source {
     #[default]
     Modrinth,
     Curseforge,
+}
+
+/// Что лежит в сборке и ищется в каталогах.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    #[default]
+    Mod,
+    Resourcepack,
+    Shader,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 3] = [Kind::Mod, Kind::Resourcepack, Kind::Shader];
+
+    /// Папка в папке игры, откуда это берут игра и ядро.
+    pub fn folder(self) -> &'static str {
+        match self {
+            Kind::Mod => "mods",
+            Kind::Resourcepack => "resourcepacks",
+            Kind::Shader => "shaderpacks",
+        }
+    }
+
+    /// `project_type` у Modrinth — он же кусок адреса страницы на сайте.
+    pub fn modrinth_type(self) -> &'static str {
+        match self {
+            Kind::Mod => "mod",
+            Kind::Resourcepack => "resourcepack",
+            Kind::Shader => "shader",
+        }
+    }
+
+    /// Номер «класса» у CurseForge.
+    pub fn curseforge_class(self) -> u32 {
+        match self {
+            Kind::Mod => 6,
+            Kind::Resourcepack => 12,
+            Kind::Shader => 6552,
+        }
+    }
+
+    /// Раздел в адресе страницы на CurseForge.
+    fn curseforge_section(self) -> &'static str {
+        match self {
+            Kind::Mod => "mc-mods",
+            Kind::Resourcepack => "texture-packs",
+            Kind::Shader => "shaders",
+        }
+    }
 }
 
 /// Где API источника. Настоящие адреса — [`Api::real`]; в тестах — локальный сервер.
@@ -98,33 +151,43 @@ pub struct ModPage {
 pub struct ModCategory {
     pub id: String,
     pub name: String,
+    /// Группа, если источник их делит (Modrinth: `categories`, `features`, `resolutions`,
+    /// `performance impact`); нет — все в одной.
+    pub group: Option<String>,
     pub icon_svg: Option<String>,
     pub icon_url: Option<String>,
 }
 
-pub async fn categories(client: &reqwest::Client, api: &Api) -> Result<Vec<ModCategory>> {
+pub async fn categories(
+    client: &reqwest::Client,
+    api: &Api,
+    kind: Kind,
+) -> Result<Vec<ModCategory>> {
     Ok(match api {
-        Api::Modrinth { base } => modrinth::categories(client, base)
+        Api::Modrinth { base } => modrinth::categories(client, base, kind)
             .await?
             .into_iter()
             .map(|category| ModCategory {
                 id: category.name.clone(),
                 name: category.name,
+                group: Some(category.header),
                 icon_svg: Some(category.icon),
                 icon_url: None,
             })
             .collect(),
         Api::CurseForge { base, key } => {
-            let mut list: Vec<ModCategory> = curseforge::categories(client, base, key)
-                .await?
-                .into_iter()
-                .map(|category| ModCategory {
-                    id: category.id.to_string(),
-                    name: category.name,
-                    icon_svg: None,
-                    icon_url: category.icon_url,
-                })
-                .collect();
+            let mut list: Vec<ModCategory> =
+                curseforge::categories(client, base, key, kind.curseforge_class())
+                    .await?
+                    .into_iter()
+                    .map(|category| ModCategory {
+                        id: category.id.to_string(),
+                        name: category.name,
+                        group: None,
+                        icon_svg: None,
+                        icon_url: category.icon_url,
+                    })
+                    .collect();
             list.sort_by(|a, b| a.name.cmp(&b.name));
             list
         }
@@ -142,7 +205,11 @@ pub async fn search(client: &reqwest::Client, api: &Api, search: &Search) -> Res
                     .into_iter()
                     .map(|hit| ModHit {
                         source: Source::Modrinth,
-                        page_url: format!("https://modrinth.com/mod/{}", hit.slug),
+                        page_url: format!(
+                            "https://modrinth.com/{}/{}",
+                            search.kind.modrinth_type(),
+                            hit.slug
+                        ),
                         project_id: hit.project_id,
                         slug: hit.slug,
                         title: hit.title,
@@ -171,6 +238,7 @@ pub async fn search(client: &reqwest::Client, api: &Api, search: &Search) -> Res
                 modrinth::Sort::Updated => "3",
             };
             let query = curseforge::Search {
+                class_id: search.kind.curseforge_class(),
                 query: &search.query,
                 game_version: search.game_version.as_deref(),
                 loader: search.loader.as_deref(),
@@ -182,17 +250,20 @@ pub async fn search(client: &reqwest::Client, api: &Api, search: &Search) -> Res
             let (mods, pagination) = curseforge::search(client, base, key, &query).await?;
             Ok(ModPage {
                 total_hits: pagination.total_count.min(curseforge::MAX_RESULTS),
-                hits: mods.into_iter().map(curseforge_hit).collect(),
+                hits: mods
+                    .into_iter()
+                    .map(|item| curseforge_hit(item, search.kind))
+                    .collect(),
             })
         }
     }
 }
 
-fn curseforge_hit(item: curseforge::Mod) -> ModHit {
+fn curseforge_hit(item: curseforge::Mod, kind: Kind) -> ModHit {
     ModHit {
         source: Source::Curseforge,
         project_id: item.id.to_string(),
-        page_url: curseforge_page(&item),
+        page_url: curseforge_page(&item, kind),
         title: item.name,
         description: item.summary,
         author: item
@@ -212,17 +283,26 @@ fn curseforge_hit(item: curseforge::Mod) -> ModHit {
     }
 }
 
-fn curseforge_page(item: &curseforge::Mod) -> String {
+fn curseforge_page(item: &curseforge::Mod, kind: Kind) -> String {
     item.links
         .as_ref()
         .and_then(|links| links.website_url.clone())
-        .unwrap_or_else(|| format!("https://www.curseforge.com/minecraft/mc-mods/{}", item.slug))
+        .unwrap_or_else(|| {
+            format!(
+                "https://www.curseforge.com/minecraft/{}/{}",
+                kind.curseforge_section(),
+                item.slug
+            )
+        })
 }
 
-/// Мод, который поставил лаунчер.
+/// Мод (ресурспак, шейдер), который поставил лаунчер.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InstalledMod {
+    /// У записей до ресурспаков и шейдеров поля нет — значит, мод.
+    #[serde(default)]
+    pub kind: Kind,
     /// Откуда; у записей до появления CurseForge поля нет — значит, Modrinth.
     #[serde(default)]
     pub source: Source,
@@ -230,6 +310,7 @@ pub struct InstalledMod {
     pub version_id: String,
     pub version_number: String,
     pub title: String,
+    /// Имя файла во включённом виде (выключенный лежит как `<имя>.disabled`).
     pub file_name: String,
     #[serde(default)]
     pub icon_url: Option<String>,
@@ -247,20 +328,21 @@ struct Index {
 pub struct Target<'a> {
     /// Папка инстанса (там лежит mods.json).
     pub instance_dir: &'a Path,
-    /// Папка игры (там — mods/).
+    /// Папка игры (там — mods/, resourcepacks/, shaderpacks/).
     pub game_dir: &'a Path,
     pub game_version: &'a str,
-    /// Ядро: `fabric`, `forge`, `neoforge`.
-    pub loader: &'a str,
+    /// Ядро: `fabric`, `forge`, `neoforge`; у ванильной сборки — `None`, и туда ставятся
+    /// только ресурспаки и шейдеры.
+    pub loader: Option<&'a str>,
 }
 
-/// Что поставил лаунчер — из тех модов, файлы которых всё ещё на месте (человек мог
-/// удалить файл руками).
+/// Что поставил лаунчер — из того, что всё ещё на месте, включённым или выключенным
+/// (человек мог удалить файл руками).
 pub fn installed(instance_dir: &Path, game_dir: &Path) -> Result<Vec<InstalledMod>> {
     Ok(read_index(instance_dir)?
         .mods
         .into_iter()
-        .filter(|item| mods_dir(game_dir).join(&item.file_name).is_file())
+        .filter(|item| content::locate(game_dir, item.kind, &item.file_name).is_some())
         .collect())
 }
 
@@ -283,33 +365,49 @@ struct Release {
     needs: Vec<Wanted>,
 }
 
-/// Свежий подходящий выпуск мода под сборку; `None` — подходящего нет.
+/// Свежий подходящий выпуск под сборку; `None` — подходящего нет.
+///
+/// Мод — строго под версию игры и ядро. Ресурспаки и шейдеры авторы помечают версиями
+/// игры небрежно, а работают они обычно и на соседних: нет выпуска под версию сборки —
+/// берём самый свежий вообще (игра сама предупредит, если пак для другой версии).
 async fn latest(
     client: &reqwest::Client,
     api: &Api,
     id: &str,
+    kind: Kind,
     target: &Target<'_>,
 ) -> Result<Option<Release>> {
+    let loader = if kind == Kind::Mod {
+        target.loader
+    } else {
+        None
+    };
+    let fallback = kind != Kind::Mod;
     match api {
         Api::Modrinth { base } => {
-            let versions =
-                modrinth::versions(client, base, id, target.game_version, target.loader).await?;
+            let mut versions =
+                modrinth::versions(client, base, id, Some(target.game_version), loader).await?;
+            if versions.is_empty() && fallback {
+                versions = modrinth::versions(client, base, id, None, None).await?;
+            }
             pick(versions, |v| v.version_type == "release")
-                .map(modrinth_release)
+                .map(|version| modrinth_release(version, kind))
                 .transpose()
         }
         Api::CurseForge { base, key } => {
-            let files =
-                curseforge::files(client, base, key, id, target.game_version, target.loader)
-                    .await?;
+            let mut files =
+                curseforge::files(client, base, key, id, Some(target.game_version), loader).await?;
+            if files.is_empty() && fallback {
+                files = curseforge::files(client, base, key, id, None, None).await?;
+            }
             let Some(file) = pick(files, |file| file.release_type == 1) else {
                 return Ok(None);
             };
             let Some(url) = file.download_url.clone() else {
-                // Автор запретил скачивание из лаунчеров — даём ссылку на страницу мода.
+                // Автор запретил скачивание из лаунчеров — даём ссылку на страницу.
                 let info = curseforge::mod_info(client, base, key, id).await?;
                 return Err(AppError::ModDownloadBlocked {
-                    url: curseforge_page(&info),
+                    url: curseforge_page(&info, kind),
                 });
             };
             Ok(Some(Release {
@@ -320,10 +418,12 @@ async fn latest(
                 url,
                 sha1: file.sha1().map(str::to_string),
                 size: file.file_length,
+                // Зависимости бывают только у модов: «зависимость» ресурспака — это обычно
+                // мод (OptiFine, CIT), его в папку ресурспаков класть нельзя.
                 needs: file
                     .dependencies
                     .iter()
-                    .filter(|dependency| dependency.relation_type == 3)
+                    .filter(|dependency| kind == Kind::Mod && dependency.relation_type == 3)
                     .map(|dependency| Wanted::Project(dependency.mod_id.to_string()))
                     .collect(),
             }))
@@ -334,14 +434,16 @@ async fn latest(
 /// Точный выпуск по id — только у Modrinth (CurseForge указывает зависимости проектами).
 async fn exact(client: &reqwest::Client, api: &Api, id: &str) -> Result<Release> {
     match api {
-        Api::Modrinth { base } => modrinth_release(modrinth::version(client, base, id).await?),
+        Api::Modrinth { base } => {
+            modrinth_release(modrinth::version(client, base, id).await?, Kind::Mod)
+        }
         Api::CurseForge { .. } => Err(AppError::Invalid(
             "CurseForge не указывает зависимости выпусками".to_string(),
         )),
     }
 }
 
-fn modrinth_release(version: modrinth::Version) -> Result<Release> {
+fn modrinth_release(version: modrinth::Version, kind: Kind) -> Result<Release> {
     let file = version
         .primary_file()
         .cloned()
@@ -349,7 +451,7 @@ fn modrinth_release(version: modrinth::Version) -> Result<Release> {
     let needs = version
         .dependencies
         .iter()
-        .filter(|dependency| dependency.dependency_type == "required")
+        .filter(|dependency| kind == Kind::Mod && dependency.dependency_type == "required")
         .filter_map(|dependency| {
             dependency
                 .version_id
@@ -388,11 +490,13 @@ async fn project_info(
     }
 }
 
-/// Ставит мод с обязательными зависимостями. Возвращает всё, что теперь стоит.
+/// Ставит мод с обязательными зависимостями (ресурспак, шейдер — без них). Возвращает
+/// всё, что теперь стоит.
 pub async fn install(
     client: &reqwest::Client,
     api: &Api,
     target: &Target<'_>,
+    kind: Kind,
     project_id: &str,
     title: &str,
     icon_url: Option<String>,
@@ -401,9 +505,15 @@ pub async fn install(
     let mut index = Index {
         mods: installed(target.instance_dir, target.game_dir)?,
     };
+    if kind == Kind::Mod && target.loader.is_none() {
+        return Err(AppError::Invalid(
+            "в ванильную сборку моды не ставятся".to_string(),
+        ));
+    }
     let mut seen: HashSet<(Source, String)> = index
         .mods
         .iter()
+        .filter(|item| item.kind == kind)
         .map(|item| (item.source, item.project_id.clone()))
         .collect();
     let mut queue = VecDeque::from([(Wanted::Project(project_id.to_string()), false)]);
@@ -420,11 +530,11 @@ pub async fn install(
                 if seen.contains(&(source, id.clone())) {
                     continue;
                 }
-                latest(client, api, &id, target)
+                latest(client, api, &id, kind, target)
                     .await?
                     .ok_or_else(|| AppError::ModUnavailable {
                         version: target.game_version.to_string(),
-                        loader: target.loader.to_string(),
+                        loader: target.loader.unwrap_or("vanilla").to_string(),
                     })?
             }
             Wanted::Version(id) => exact(client, api, &id).await?,
@@ -439,6 +549,7 @@ pub async fn install(
             (title.to_string(), icon_url.clone())
         };
         let item = InstalledMod {
+            kind,
             source,
             project_id: release.project_id.clone(),
             version_id: release.version_id.clone(),
@@ -460,7 +571,7 @@ pub async fn install(
         .iter()
         .map(|(release, _)| Download {
             url: release.url.clone(),
-            path: mods_dir(target.game_dir).join(&release.file_name),
+            path: target.game_dir.join(kind.folder()).join(&release.file_name),
             sha1: release.sha1.clone(),
             size: Some(release.size),
             executable: false,
@@ -473,21 +584,27 @@ pub async fn install(
     Ok(index.mods)
 }
 
-/// Убирает мод, который поставил лаунчер: файл из mods/ и запись из mods.json.
-/// Зависимости остаются — ими могут пользоваться другие моды.
+/// Убирает то, что поставил лаунчер: файл (включённый или выключенный) и запись из
+/// mods.json. Зависимости остаются — ими могут пользоваться другие моды.
 pub fn remove(
     instance_dir: &Path,
     game_dir: &Path,
+    kind: Kind,
     source: Source,
     project_id: &str,
 ) -> Result<Vec<InstalledMod>> {
     let mut index = read_index(instance_dir)?;
-    let mine = |item: &InstalledMod| item.source == source && item.project_id == project_id;
+    let mine = |item: &InstalledMod| {
+        item.kind == kind && item.source == source && item.project_id == project_id
+    };
     if let Some(item) = index.mods.iter().find(|item| mine(item)) {
-        match fs::remove_file(mods_dir(game_dir).join(safe_name(&item.file_name)?)) {
-            Ok(()) => {}
-            Err(err) if err.kind() == ErrorKind::NotFound => {}
-            Err(err) => return Err(err.into()),
+        safe_name(&item.file_name)?;
+        if let Some(path) = content::locate(game_dir, kind, &item.file_name) {
+            match fs::remove_file(path) {
+                Ok(()) => {}
+                Err(err) if err.kind() == ErrorKind::NotFound => {}
+                Err(err) => return Err(err.into()),
+            }
         }
     }
     index.mods.retain(|item| !mine(item));
@@ -501,16 +618,25 @@ fn pick<T>(items: Vec<T>, stable: impl Fn(&T) -> bool) -> Option<T> {
     items.into_iter().nth(at)
 }
 
-fn mods_dir(game_dir: &Path) -> PathBuf {
-    game_dir.join("mods")
-}
-
 fn read_index(instance_dir: &Path) -> Result<Index> {
     match fs::read(instance_dir.join(INDEX_FILE)) {
         Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
         Err(err) if err.kind() == ErrorKind::NotFound => Ok(Index::default()),
         Err(err) => Err(err.into()),
     }
+}
+
+/// Забыть запись о файле: человек удалил его из сборки.
+pub fn forget(instance_dir: &Path, kind: Kind, file_name: &str) -> Result<()> {
+    let mut index = read_index(instance_dir)?;
+    let before = index.mods.len();
+    index
+        .mods
+        .retain(|item| !(item.kind == kind && item.file_name == file_name));
+    if index.mods.len() != before {
+        write_index(instance_dir, &index)?;
+    }
+    Ok(())
 }
 
 fn write_index(instance_dir: &Path, index: &Index) -> Result<()> {
@@ -592,7 +718,7 @@ mod tests {
             instance_dir: instance,
             game_dir: &game,
             game_version: "1.21.1",
-            loader: "fabric",
+            loader: Some("fabric"),
         };
         let client = net::http_client().unwrap();
         let installed_now = install(
@@ -601,6 +727,7 @@ mod tests {
                 base: server.base.clone(),
             },
             &target,
+            Kind::Mod,
             "P1",
             "Main",
             None,
@@ -626,6 +753,7 @@ mod tests {
                 base: server.base.clone(),
             },
             &target,
+            Kind::Mod,
             "P1",
             "Main",
             None,
@@ -634,7 +762,7 @@ mod tests {
         .unwrap();
         assert_eq!(again.len(), 2);
 
-        let left = remove(instance, &game, Source::Modrinth, "P1").unwrap();
+        let left = remove(instance, &game, Kind::Mod, Source::Modrinth, "P1").unwrap();
         assert_eq!(left.len(), 1);
         assert!(!game.join("mods/main.jar").exists());
         assert!(game.join("mods/lib.jar").exists(), "зависимость остаётся");
@@ -653,7 +781,7 @@ mod tests {
             instance_dir: tmp.path(),
             game_dir: &game,
             game_version: "1.7.10",
-            loader: "neoforge",
+            loader: Some("neoforge"),
         };
         let client = net::http_client().unwrap();
         let result = install(
@@ -662,6 +790,7 @@ mod tests {
                 base: server.base.clone(),
             },
             &target,
+            Kind::Mod,
             "P1",
             "Main",
             None,
@@ -680,6 +809,7 @@ mod tests {
         fs::create_dir_all(game.join("mods")).unwrap();
         fs::write(game.join("mods/kept.jar"), "x").unwrap();
         let entry = |name: &str| InstalledMod {
+            kind: Kind::Mod,
             source: Source::Modrinth,
             project_id: name.into(),
             version_id: "v".into(),
@@ -768,14 +898,14 @@ mod tests {
             instance_dir: tmp.path(),
             game_dir: &game,
             game_version: "1.21.1",
-            loader: "neoforge",
+            loader: Some("neoforge"),
         };
         let api = Api::CurseForge {
             base: server.base.clone(),
             key: "test".into(),
         };
         let client = net::http_client().unwrap();
-        let list = install(&client, &api, &target, "10", "CF Main", None)
+        let list = install(&client, &api, &target, Kind::Mod, "10", "CF Main", None)
             .await
             .unwrap();
         let got: Vec<_> = list
@@ -792,9 +922,9 @@ mod tests {
         assert_eq!(fs::read(game.join("mods/lib.jar")).unwrap(), lib_jar);
 
         // У Modrinth может быть проект с тем же id — это другой мод, его не путаем.
-        let left = remove(tmp.path(), &game, Source::Modrinth, "10").unwrap();
+        let left = remove(tmp.path(), &game, Kind::Mod, Source::Modrinth, "10").unwrap();
         assert_eq!(left.len(), 2);
-        let left = remove(tmp.path(), &game, Source::Curseforge, "10").unwrap();
+        let left = remove(tmp.path(), &game, Kind::Mod, Source::Curseforge, "10").unwrap();
         assert_eq!(left.len(), 1);
     }
 
@@ -820,14 +950,14 @@ mod tests {
             instance_dir: tmp.path(),
             game_dir: &game,
             game_version: "1.21.1",
-            loader: "fabric",
+            loader: Some("fabric"),
         };
         let api = Api::CurseForge {
             base: server.base.clone(),
             key: "test".into(),
         };
         let client = net::http_client().unwrap();
-        let result = install(&client, &api, &target, "10", "Closed", None).await;
+        let result = install(&client, &api, &target, Kind::Mod, "10", "Closed", None).await;
         assert!(
             matches!(&result, Err(AppError::ModDownloadBlocked { url }) if url.ends_with("/closed")),
             "{result:?}"
@@ -842,5 +972,95 @@ mod tests {
         )
         .unwrap();
         assert_eq!(item.source, Source::Modrinth);
+    }
+}
+
+#[cfg(test)]
+mod live_tests {
+    use super::*;
+
+    /// Шейдер и ресурспак — в ванильную сборку, из обоих каталогов, в свои папки.
+    #[tokio::test]
+    #[ignore = "нужен интернет и ключ: EFFORTLAUNCHER_CURSEFORGE_KEY"]
+    async fn real_packs_and_shaders_install_into_their_folders() {
+        let client = net::http_client().unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let game = tmp.path().join("minecraft");
+        let target = Target {
+            instance_dir: tmp.path(),
+            game_dir: &game,
+            game_version: "1.21.1",
+            loader: None,
+        };
+        let modrinth = Api::real(Source::Modrinth).unwrap();
+        let curseforge = Api::real(Source::Curseforge).unwrap();
+        for (api, kind, query) in [
+            (&modrinth, Kind::Shader, "complementary"),
+            (&modrinth, Kind::Resourcepack, "faithful"),
+            (&curseforge, Kind::Shader, "bsl"),
+            (&curseforge, Kind::Resourcepack, "faithful"),
+        ] {
+            let genres = categories(&client, api, kind).await.unwrap();
+            assert!(!genres.is_empty(), "{kind:?}");
+            let page = search(
+                &client,
+                api,
+                &Search {
+                    kind,
+                    query: query.into(),
+                    game_version: Some("1.21.1".into()),
+                    ..Search::default()
+                },
+            )
+            .await
+            .unwrap();
+            let hit = page
+                .hits
+                .iter()
+                .find(|hit| hit.can_install)
+                .unwrap_or_else(|| panic!("{kind:?} {query}: ничего"));
+            println!(
+                "{:?} {kind:?}: {} → {}",
+                hit.source, hit.title, hit.page_url
+            );
+            install(
+                &client,
+                api,
+                &target,
+                kind,
+                &hit.project_id,
+                &hit.title,
+                None,
+            )
+            .await
+            .unwrap();
+        }
+        let items = content::list(tmp.path(), &game).unwrap();
+        for item in &items {
+            println!("{:?} {} {:?}", item.kind, item.name, item.size);
+        }
+        assert_eq!(items.iter().filter(|i| i.kind == Kind::Shader).count(), 2);
+        assert_eq!(
+            items
+                .iter()
+                .filter(|i| i.kind == Kind::Resourcepack)
+                .count(),
+            2
+        );
+        assert!(items.iter().all(|i| i.installed.is_some() && i.enabled));
+        // Мод в ванильную сборку — нельзя.
+        assert!(
+            install(
+                &client,
+                &modrinth,
+                &target,
+                Kind::Mod,
+                "AANobbMI",
+                "Sodium",
+                None
+            )
+            .await
+            .is_err()
+        );
     }
 }

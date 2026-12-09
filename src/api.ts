@@ -195,6 +195,8 @@ export interface Instance {
   loader: Loader;
   /** Своя картинка сборки (имя файла); `null` — её нет. */
   icon: string | null;
+  /** Описание своими словами; пустая строка — нет. */
+  description: string;
 }
 
 /** Ставит картинку сборки — уже квадратную и ужатую (instanceIcon.ts). */
@@ -289,6 +291,11 @@ export function updateInstance(
   loader: Loader,
 ): Promise<Instance> {
   return invoke("update_instance", { id, name, mcVersion, loader });
+}
+
+/** Новое название и описание — правятся прямо на странице «сборки». */
+export function describeInstance(id: string, name: string, description: string): Promise<Instance> {
+  return invoke("describe_instance", { id, name, description });
 }
 
 /** Копия со всеми мирами и модами. */
@@ -417,16 +424,20 @@ export function onLaunchLog(handler: (line: LogLine) => void): Promise<UnlistenF
   return listen<LogLine>("launch-log", (event) => handler(event.payload));
 }
 
-// --- Моды: Modrinth и CurseForge (повторяет src-tauri/src/mods) ---
+// --- Моды, ресурспаки, шейдеры: Modrinth и CurseForge (повторяет src-tauri/src/mods) ---
 
 export type ModSource = "modrinth" | "curseforge";
+/** Что ищем и что лежит в сборке. */
+export type ContentKind = "mod" | "resourcepack" | "shader";
+export const CONTENT_KINDS: ContentKind[] = ["mod", "resourcepack", "shader"];
 export type ModSort = "relevance" | "downloads" | "follows" | "newest" | "updated";
 
 export interface ModSearch {
+  kind: ContentKind;
   query: string;
   /** Версия игры; `null` — любая. */
   gameVersion: string | null;
-  /** Ядро: `fabric`, `forge`, `neoforge`; `null` — любое. */
+  /** Ядро: `fabric`, `forge`, `neoforge`; `null` — любое. Только у модов. */
   loader: string | null;
   /** id жанров (у Modrinth — имена, у CurseForge — номера). */
   categories: string[];
@@ -460,17 +471,21 @@ export interface ModPage {
 export interface ModCategory {
   id: string;
   name: string;
+  /** Группа (Modrinth: `categories`, `features`, `resolutions`, `performance impact`). */
+  group: string | null;
   iconSvg: string | null;
   iconUrl: string | null;
 }
 
-/** Мод, который поставил лаунчер. */
+/** Мод (ресурспак, шейдер), который поставил лаунчер. */
 export interface InstalledMod {
+  kind: ContentKind;
   source: ModSource;
   projectId: string;
   versionId: string;
   versionNumber: string;
   title: string;
+  /** Имя файла во включённом виде. */
   fileName: string;
   iconUrl: string | null;
   /** Поставился сам — как обязательная зависимость. */
@@ -482,8 +497,8 @@ export function modSources(): Promise<{ curseforge: boolean }> {
   return invoke("mod_sources");
 }
 
-export function modCategories(source: ModSource): Promise<ModCategory[]> {
-  return invoke("mod_categories", { source });
+export function modCategories(source: ModSource, kind: ContentKind): Promise<ModCategory[]> {
+  return invoke("mod_categories", { source, kind });
 }
 
 export function searchMods(source: ModSource, search: ModSearch): Promise<ModPage> {
@@ -497,16 +512,57 @@ export function installedMods(id: string): Promise<InstalledMod[]> {
 /** Ставит мод с обязательными зависимостями; возвращает всё, что теперь стоит. */
 export function installMod(
   id: string,
+  kind: ContentKind,
   source: ModSource,
   projectId: string,
   title: string,
   iconUrl: string | null,
 ): Promise<InstalledMod[]> {
-  return invoke("install_mod", { id, source, projectId, title, iconUrl });
+  return invoke("install_mod", { id, kind, source, projectId, title, iconUrl });
 }
 
-export function removeMod(id: string, source: ModSource, projectId: string): Promise<InstalledMod[]> {
-  return invoke("remove_mod", { id, source, projectId });
+export function removeMod(
+  id: string,
+  kind: ContentKind,
+  source: ModSource,
+  projectId: string,
+): Promise<InstalledMod[]> {
+  return invoke("remove_mod", { id, kind, source, projectId });
+}
+
+/** Мод (ресурспак, шейдер) в папке сборки — поставленный лаунчером или руками. */
+export interface ContentItem {
+  kind: ContentKind;
+  /** Имя во включённом виде — по нему его находят команды. */
+  name: string;
+  enabled: boolean;
+  /** Распакованная папка, а не архив. */
+  directory: boolean;
+  /** Размер архива в байтах; у папки — `null`. */
+  size: number | null;
+  /** Секунды с 1970 года. */
+  modified: number;
+  /** Поставил лаунчер — что о нём известно; `null` — положили руками. */
+  installed: InstalledMod | null;
+}
+
+export function instanceContent(id: string): Promise<ContentItem[]> {
+  return invoke("instance_content", { id });
+}
+
+/** Выключенный файл — `<имя>.disabled`, выключенная папка — в `.disabled/` рядом. */
+export function setContentEnabled(
+  id: string,
+  kind: ContentKind,
+  name: string,
+  enabled: boolean,
+): Promise<void> {
+  return invoke("set_content_enabled", { id, kind, name, enabled });
+}
+
+/** В системную корзину. */
+export function deleteContent(id: string, kind: ContentKind, name: string): Promise<void> {
+  return invoke("delete_content", { id, kind, name });
 }
 
 /** Страница мода на сайте (только Modrinth и CurseForge). */

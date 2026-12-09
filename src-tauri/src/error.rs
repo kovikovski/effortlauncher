@@ -78,6 +78,14 @@ pub enum AppError {
     #[error("CurseForge недоступен: лаунчер собран без ключа API")]
     CurseForgeKeyMissing,
 
+    /// В папке сборки нет такого мода (ресурспака, шейдера) — ни включённым, ни выключенным.
+    #[error("«{0}» больше нет в папке сборки")]
+    ContentMissing(String),
+
+    /// Включить или выключить нельзя: на этом месте уже лежит файл с тем же именем.
+    #[error("«{0}» лежит в сборке дважды — включённым и выключенным; убери лишний файл руками")]
+    ContentClash(String),
+
     #[error("плеер: {0}")]
     Media(String),
 
@@ -138,6 +146,8 @@ impl AppError {
             AppError::ModDownloadBlocked { .. } => "modDownloadBlocked",
             AppError::CurseForgeKeyMissing => "curseForgeKeyMissing",
             AppError::CurseForgeForbidden => "curseForgeForbidden",
+            AppError::ContentMissing(_) => "contentMissing",
+            AppError::ContentClash(_) => "contentClash",
             AppError::Media(_) => "media",
             AppError::NeedsXrandr => "needsXrandr",
             AppError::ElyCredentials => "elyCredentials",
@@ -171,9 +181,10 @@ impl Serialize for AppError {
         let mut map = serializer.serialize_map(None)?;
         map.serialize_entry("kind", self.kind())?;
         match self {
-            AppError::InstanceNotFound(name) | AppError::AlreadyRunning(name) => {
-                map.serialize_entry("name", name)?
-            }
+            AppError::InstanceNotFound(name)
+            | AppError::AlreadyRunning(name)
+            | AppError::ContentMissing(name)
+            | AppError::ContentClash(name) => map.serialize_entry("name", name)?,
             AppError::VersionNotFound(version) => map.serialize_entry("version", version)?,
             AppError::VersionInUse { version, name } => {
                 map.serialize_entry("version", version)?;

@@ -672,13 +672,268 @@ button:disabled {
 }
 
 
+/* Каталог: слева колонка фильтров (своя прокрутка), справа поиск сверху и результаты. */
+.catalog {
+  display: grid;
+  flex: 1;
+  /* minmax(0, …): иначе колонка не сужается меньше длинного описания мода и всё уезжает
+     за край окна. */
+  grid-template-columns: 236px minmax(0, 1fr);
+  min-height: 0;
+  border-top: 1px solid var(--border);
+}
+
+.catalog-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 0;
+  padding: 16px 16px 22px 22px;
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+}
+
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+/* Заголовок группы — как комментарий в коде: мелко, бледно, строчными. */
+.filter-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-faint);
+  letter-spacing: 0.04em;
+}
+
+.filter-title::before {
+  content: "//";
+  color: var(--border-strong);
+}
+
+.filter-count {
+  padding: 0 6px;
+  font-size: 10.5px;
+  line-height: 16px;
+  color: var(--on-accent);
+  background: var(--accent);
+  border-radius: var(--radius);
+}
+
+.filter-group .dropdown,
+.filter-group .dropdown-button {
+  width: 100%;
+  min-width: 0;
+}
+
+.filter-input {
+  width: 100%;
+  min-width: 0;
+}
+
+.filter-input.small {
+  padding-top: 4px;
+  padding-bottom: 4px;
+  font-size: 12px;
+}
+
+/* Сегменты: варианты слитной полосой, выбранный — залит акцентом. */
+.segmented {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.segment {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 6px;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--text-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: none;
+  border: none;
+  transition:
+    color 0.15s,
+    background 0.15s;
+}
+
+.segment + .segment {
+  border-left: 1px solid var(--border);
+}
+
+.segment:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.segment.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.segment:disabled {
+  opacity: 0.45;
+}
+
+.genre-list {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Жанр — строка с галочкой: так длинный список читается сверху вниз, а не кашей плашек. */
+.genre-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 6px;
+  margin: 0 -6px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: var(--radius);
+  transition:
+    color 0.12s,
+    background 0.12s;
+}
+
+.genre-row:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.genre-row.active {
+  color: var(--accent);
+}
+
+.genre-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  color: var(--on-accent);
+  border: 1px solid var(--border-strong);
+  border-radius: min(var(--radius), 3px);
+  transition:
+    background 0.12s,
+    border-color 0.12s;
+}
+
+.genre-row.active .genre-check {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.genre-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Значки Modrinth — белые (см. GenreIcon); у невыбранного жанра — приглушённые. */
+.genre-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  opacity: 0.5;
+}
+
+.genre-row.active .genre-icon {
+  opacity: 0.9;
+}
+
+/* Картинки категорий CurseForge — цветные, их не приглушаем. */
+.genre-icon.picture {
+  opacity: 1;
+  object-fit: contain;
+}
+
+.genre-none {
+  padding: 4px 0;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.filters-reset {
+  align-self: flex-start;
+}
+
+.catalog-results {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Что ищем — вкладками над поиском, как содержимое на странице «сборки». */
+.catalog-kinds {
+  display: flex;
+  gap: 4px;
+  margin: 10px 22px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.catalog-top {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 22px 12px;
+}
+
+/* Выбранные жанры над результатами — видно, что отфильтровано, и снять в один клик. */
+.active-genres {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  font-size: 12px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+}
+
+.chip:hover {
+  color: var(--text);
+}
+
+.chip-reset {
+  padding: 3px 6px;
+  font-size: 12px;
+  color: var(--text-faint);
+  background: none;
+  border: none;
+}
+
+.chip-reset:hover {
+  color: var(--text);
+}
+
 .mods-scroll {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: 12px;
   min-height: 0;
-  padding: 2px 22px 22px;
+  padding: 0 22px 22px;
   overflow-y: auto;
 }
 
@@ -687,19 +942,10 @@ button:disabled {
   color: var(--text-dim);
 }
 
-.mods-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-
 .mods-search {
   display: flex;
-  flex: 1;
   align-items: center;
   gap: 8px;
-  min-width: 220px;
   padding: 0 10px;
   color: var(--text-faint);
   background: var(--bg);
@@ -713,64 +959,11 @@ button:disabled {
 
 /* Поле внутри рамки поиска — без своей рамки. */
 .mods-search input:not([type="checkbox"]) {
-  padding: 7px 0;
+  flex: 1;
+  padding: 8px 0;
   color: var(--text);
   background: none;
   border: none;
-}
-
-.mods-version {
-  max-width: 120px;
-}
-
-.mods-genres {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.genre {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  font-size: 12.5px;
-  color: var(--text-dim);
-  background: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  transition:
-    color 0.15s,
-    background 0.15s,
-    border-color 0.15s;
-}
-
-.genre:hover {
-  color: var(--text);
-  border-color: var(--border-strong);
-}
-
-.genre.active {
-  color: var(--accent);
-  background: var(--accent-soft);
-  border-color: var(--accent);
-}
-
-/* Значки Modrinth — белые (см. svgImage); у невыбранного жанра — приглушённые. */
-.genre-icon {
-  width: 14px;
-  height: 14px;
-  opacity: 0.55;
-}
-
-.genre.active .genre-icon {
-  opacity: 0.9;
-}
-
-/* Картинки категорий CurseForge — цветные, их не приглушаем. */
-.genre-icon.picture {
-  opacity: 1;
-  object-fit: contain;
 }
 
 .mods-status {
@@ -778,38 +971,82 @@ button:disabled {
   color: var(--text-dim);
 }
 
-/* Переключатель каталога: Modrinth / CurseForge. */
-.mods-sources {
+.catalog-search-row {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 
-.mods-source {
-  padding: 5px 14px;
-  font-weight: 700;
-  color: var(--text-dim);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  transition:
-    color 0.15s,
-    background 0.15s,
-    border-color 0.15s;
+.catalog-search-row .mods-search {
+  flex: 1;
+  min-width: 0;
 }
 
-.mods-source:hover:not(:disabled) {
-  color: var(--text);
-  border-color: var(--border-strong);
+/* Кнопка «фильтры» и затемнение нужны только в узком окне. Через .catalog — чтобы
+   общий .button (он ниже в файле) не включил кнопку обратно. */
+.catalog .filters-toggle,
+.catalog-scrim {
+  display: none;
 }
 
-.mods-source.active {
+.filters-toggle {
+  align-items: center;
+  gap: 7px;
+}
+
+.filters-toggle[aria-expanded="true"] {
   color: var(--accent);
-  background: var(--accent-soft);
   border-color: var(--accent);
 }
 
-.mods-source:disabled {
-  opacity: 0.45;
+/* Узкое окно: колонка фильтров прячется и по кнопке выезжает слева поверх результатов —
+   у списка остаётся вся ширина, а не полоска под фильтрами. */
+@media (max-width: 1000px) {
+  .catalog {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .catalog-filters {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 3;
+    width: min(280px, 85%);
+    background: var(--bg-solid);
+    box-shadow: 12px 0 32px rgba(0, 0, 0, 0.5);
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition:
+      transform calc(0.3s * var(--speed)) var(--ease-swipe),
+      visibility 0s linear calc(0.3s * var(--speed));
+  }
+
+  .catalog.filters-open .catalog-filters {
+    visibility: visible;
+    transform: none;
+    transition: transform calc(0.3s * var(--speed)) var(--ease-swipe);
+  }
+
+  .catalog-scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: block;
+    background: rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity calc(0.3s * var(--speed));
+  }
+
+  .catalog.filters-open .catalog-scrim {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .catalog .filters-toggle {
+    display: inline-flex;
+  }
 }
 
 .mod-list {
@@ -3354,5 +3591,500 @@ select,
   from {
     opacity: 0;
     transform: translateY(-8px);
+  }
+}
+
+/* --- Сборки: слева список, справа выбранная — шапка, вкладки содержимого, строки ---- */
+
+.packs-empty {
+  padding: 0 22px;
+  color: var(--text-dim);
+}
+
+.packs {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 220px minmax(0, 1fr);
+  min-height: 0;
+  border-top: 1px solid var(--border);
+}
+
+.packs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: 12px 10px 12px 16px;
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+}
+
+.packs-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  color: var(--text-dim);
+  text-align: left;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  transition:
+    color 0.12s,
+    background 0.12s,
+    border-color 0.12s;
+}
+
+.packs-item:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.packs-item.active {
+  color: var(--text);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.packs-item-icon {
+  width: 30px;
+  height: 30px;
+}
+
+.packs-item-icon.blank {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  color: var(--text-faint);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.packs-item.active .packs-item-icon.blank {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.packs-item-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.packs-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.packs-item-version {
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.pack-detail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  animation: settings-in calc(0.25s * var(--speed)) var(--ease-swipe);
+}
+
+.pack-head {
+  display: flex;
+  gap: 18px;
+  padding: 18px 22px 16px;
+}
+
+.icon-picker.compact {
+  position: relative;
+  flex-direction: column;
+  align-items: flex-start;
+  margin: 0;
+}
+
+.icon-picker.compact .icon-picker-preview {
+  width: 96px;
+  height: 96px;
+  font-size: 28px;
+}
+
+/* Крестик «убрать картинку» — в углу, только под мышью. */
+.icon-picker-clear {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.7);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.icon-picker.compact:hover .icon-picker-clear,
+.icon-picker-clear:focus-visible {
+  opacity: 1;
+}
+
+.icon-picker.compact .form-error {
+  max-width: 96px;
+  font-size: 11px;
+}
+
+.pack-fields {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Название и описание — как обычный текст, рамка появляется под мышью и при правке. */
+.pack-name,
+.pack-description {
+  width: 100%;
+  margin-left: -8px;
+  padding: 3px 8px;
+  color: var(--text);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+
+input.pack-name:not([type="checkbox"]) {
+  font-size: 18px;
+  font-weight: 700;
+  background: none;
+  border-color: transparent;
+}
+
+.pack-description {
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-dim);
+  resize: none;
+}
+
+input.pack-name:not([type="checkbox"]):hover,
+.pack-description:hover {
+  border-color: var(--border);
+}
+
+input.pack-name:not([type="checkbox"]):focus,
+.pack-description:focus {
+  color: var(--text);
+  background: var(--bg);
+  border-color: var(--accent);
+  outline: none;
+}
+
+.pack-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.pack-meta .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pack-version {
+  margin-right: 6px;
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.pack-saved {
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.pack-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  margin: 0 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pack-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  margin-bottom: -1px;
+  color: var(--text-dim);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  transition:
+    color 0.15s,
+    border-color 0.15s;
+}
+
+.pack-tab:hover {
+  color: var(--text);
+}
+
+.pack-tab.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.pack-tab-count {
+  min-width: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--text-faint);
+  text-align: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.pack-tab.active .pack-tab-count {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.play.pack-add {
+  margin: 0 0 6px auto;
+  white-space: nowrap;
+}
+
+.pack-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 22px;
+}
+
+.pack-filter {
+  flex: 1;
+  min-width: 180px;
+  max-width: 340px;
+}
+
+.pack-filter input:not([type="checkbox"]) {
+  padding: 5px 0;
+  font-size: 12.5px;
+}
+
+.pack-show {
+  flex: none;
+}
+
+.pack-show .segment {
+  flex: none;
+  padding: 5px 10px;
+}
+
+.pack-count {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.pack-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 0 22px 22px;
+  overflow-y: auto;
+}
+
+.pack-note {
+  max-width: 680px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.pack-note.warn {
+  padding: 8px 12px;
+  color: var(--warning);
+  border-left: 2px solid var(--warning);
+  background: rgba(229, 192, 123, 0.06);
+}
+
+.content-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.content-list:empty {
+  display: none;
+}
+
+.content-row {
+  display: grid;
+  grid-template-columns: auto 40px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--surface);
+  transition: background 0.12s;
+}
+
+.content-row + .content-row {
+  border-top: 1px solid var(--border);
+}
+
+.content-row:hover {
+  background: var(--surface-hover);
+}
+
+.content-row .mod-icon {
+  width: 40px;
+  height: 40px;
+}
+
+/* Выключенное — бледное, но читаемое: видно, что лежит, и что не загрузится. */
+.content-row.off .mod-icon,
+.content-row.off .content-text {
+  opacity: 0.45;
+}
+
+.content-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.content-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.content-title {
+  font-weight: 700;
+}
+
+.content-tag {
+  padding: 0 6px;
+  font-size: 10.5px;
+  line-height: 16px;
+  color: var(--text-dim);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+
+.content-tag.manual {
+  color: var(--warning);
+  border-color: rgba(229, 192, 123, 0.45);
+}
+
+.content-file {
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--text-faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Переключатель вкл/выкл. Углы — как у всего интерфейса (--radius): в острых углах он
+   квадратный, в скруглённых — привычная «таблетка». */
+.switch {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 18px;
+  padding: 0;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: calc(var(--radius) * 2);
+  transition:
+    background 0.18s,
+    border-color 0.18s;
+}
+
+.switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  background: var(--text-faint);
+  border-radius: var(--radius);
+  transition:
+    transform 0.18s var(--ease-swipe),
+    background 0.18s;
+}
+
+.switch[aria-checked="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.switch[aria-checked="true"] .switch-knob {
+  background: var(--accent);
+  transform: translateX(16px);
+}
+
+.switch:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.switch:disabled {
+  opacity: 0.5;
+}
+
+/* Узкое окно: список сборок — колонка картинок, «добавить» — один «+», шапка компактнее. */
+@media (max-width: 1000px) {
+  .packs {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+
+  .packs-list {
+    align-items: center;
+    padding: 12px 8px;
+  }
+
+  .packs-item {
+    padding: 5px;
+  }
+
+  .packs-item-text {
+    display: none;
+  }
+
+  .pack-head {
+    gap: 14px;
+  }
+
+  .icon-picker.compact .icon-picker-preview {
+    width: 72px;
+    height: 72px;
+  }
+
+  .pack-add-text {
+    display: none;
+  }
+
+  .play.pack-add {
+    padding: 6px 9px;
   }
 }
