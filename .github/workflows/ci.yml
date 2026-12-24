@@ -112,3 +112,39 @@ jobs:
           path: effortlauncher-linux-x86_64.tar.gz
           if-no-files-found: error
           retention-days: 7
+
+  # После каждого пуша в main свежие сборки попадают в один постоянный релиз «dev»,
+  # поэтому ссылки на скачивание в README никогда не меняются.
+  publish-dev:
+    name: Релиз «dev»
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Собрать файлы для релиза
+        run: |
+          mkdir dist
+          cp artifacts/effortlauncher-windows-debug/effortlauncher.exe dist/effortlauncher-windows.exe
+          cp artifacts/effortlauncher-linux-debug/effortlauncher-linux-x86_64.tar.gz dist/
+
+      - name: Обновить релиз «dev»
+        run: |
+          if gh release view dev >/dev/null 2>&1; then
+            # Тег переезжает на свежий коммит, файлы заменяются.
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/dev" -f sha="$GITHUB_SHA" -F force=true
+            gh release edit dev --notes-file .github/release-dev.md
+          else
+            gh release create dev --prerelease --target "$GITHUB_SHA" \
+              --title "effortlauncher — свежая тестовая сборка" --notes-file .github/release-dev.md
+          fi
+          gh release upload dev dist/* --clobber
