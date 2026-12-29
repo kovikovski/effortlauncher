@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { loaderSuffix, loaderTag, type Instance, type Status } from "../api";
 import { useT } from "../i18n";
+import { useMediaQuery } from "../media";
 import { isBusy, runState } from "../runState";
 import { MoreIcon, PlusIcon } from "./icons";
 import { InstanceIcon } from "./InstanceIcon";
@@ -9,6 +10,10 @@ import { InstanceState } from "./InstanceState";
 import { LogDrawer } from "./LogDrawer";
 import type { LogEntry } from "./LogPanel";
 import { PlayButton } from "./PlayButton";
+import { PlayStats } from "./PlayStats";
+
+/** Ниже этого витрина столбиком не помещается целиком. */
+const LOW_WINDOW = "(max-height: 600px)";
 
 interface Props {
   instances: Instance[];
@@ -41,6 +46,8 @@ export function FocusLayout({
 }: Props) {
   const t = useT();
   const [logOpen, setLogOpen] = useState(false);
+  /** Мало места по высоте — витрина ложится в строку, чтобы кнопка была видна всегда. */
+  const inRow = useMediaQuery(LOW_WINDOW) || logOpen;
   const state = runState(selected ? statuses[selected.id] : undefined);
 
   function play(id: string) {
@@ -72,7 +79,7 @@ export function FocusLayout({
   });
 
   return (
-    <section className="page focus-page">
+    <section className={inRow ? "page focus-page in-row" : "page focus-page"}>
       {/* «Новый» — плиткой среди сборок, второй кнопки наверху не нужно. */}
       <header className="page-header">
         <h1 className="prompt">{t("instances.title")}</h1>
@@ -97,13 +104,16 @@ export function FocusLayout({
                 {initial(selected.name)}
               </div>
             )}
-            <h2 className="focus-name" title={selected.name}>
-              {selected.name}
-            </h2>
-            <code className="focus-command">
-              <span className="sign">$</span> {selected.mcVersion} {loaderTag(selected.loader)}
-            </code>
-            <InstanceState state={state} loader={selected.loader} instanceId={selected.id} />
+            <div className="focus-info">
+              <h2 className="focus-name" title={selected.name}>
+                {selected.name}
+              </h2>
+              <code className="focus-command">
+                <span className="sign">$</span> {selected.mcVersion} {loaderTag(selected.loader)}
+              </code>
+              <InstanceState state={state} loader={selected.loader} instanceId={selected.id} />
+              <PlayStats instance={selected} state={state} />
+            </div>
             <div className="focus-actions">
               <PlayButton
                 state={state}

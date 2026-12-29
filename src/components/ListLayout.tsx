@@ -7,6 +7,7 @@ import { InstanceList } from "./InstanceList";
 import { InstanceState } from "./InstanceState";
 import { LogPanel, type LogEntry } from "./LogPanel";
 import { PlayButton } from "./PlayButton";
+import { PlayStats } from "./PlayStats";
 
 interface Props {
   instances: Instance[];
@@ -72,6 +73,7 @@ export function ListLayout({
                 <InstanceState state={state} instanceId={selected.id} />
               </p>
             )}
+            {selected && <PlayStats instance={selected} state={state} />}
           </div>
           <div className="detail-actions">
             {selected && (

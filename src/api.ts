@@ -29,6 +29,8 @@ export interface JavaSettings {
   path: string | null;
   /** Дополнительные аргументы Java через пробел. */
   jvmArgs: string;
+  /** Подстраивать Java под сборки с модами. */
+  autoTune: boolean;
 }
 
 /** Вся оперативная память компьютера, МБ; `null` — система не сказала. */
@@ -197,6 +199,28 @@ export interface Instance {
   icon: string | null;
   /** Описание своими словами; пустая строка — нет. */
   description: string;
+  /** Своя память для игры, МБ; `null` — как в общих настройках. */
+  memoryMb: number | null;
+  /** Сколько всего сыграно, секунды. */
+  playSeconds: number;
+  /** Последний запуск, секунды с 1970 года; `null` — ни разу. */
+  lastPlayed: number | null;
+}
+
+/** Своя память сборки; `null` — снова как в общих настройках. */
+export function setInstanceMemory(id: string, memoryMb: number | null): Promise<Instance> {
+  return invoke("set_instance_memory", { id, memoryMb });
+}
+
+export interface MemoryAdvice {
+  memoryMb: number;
+  /** По скольким модам посчитано; у ваниллы — 0. */
+  mods: number;
+}
+
+/** Сколько памяти разумно дать этой сборке на этом компьютере. */
+export function memoryAdvice(id: string): Promise<MemoryAdvice> {
+  return invoke("memory_advice", { id });
 }
 
 /** Ставит картинку сборки — уже квадратную и ужатую (instanceIcon.ts). */

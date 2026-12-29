@@ -15,6 +15,7 @@ import {
   openInstanceFolder,
   saveSettings,
   setBackground,
+  setInstanceMemory,
   updateInstance,
   type AppError,
   type ContentKind,
@@ -46,10 +47,11 @@ import { PacksPage } from "./components/PacksPage";
 import { Player } from "./components/Player";
 import { shouldLog, type LogEntry } from "./components/LogPanel";
 import { PageStack, SWIPE_MS } from "./components/PageStack";
-import { Rail, type Page } from "./components/Rail";
+import { Rail, RAIL_PAGES, type Page } from "./components/Rail";
 import { SettingsPage, type SettingsTab } from "./components/SettingsPage";
 import { Splash } from "./components/Splash";
 import { I18nContext, describeError, resolveLanguage, translator } from "./i18n";
+import { QuietContext, useQuietMode } from "./quiet";
 import { isBusy, runState } from "./runState";
 import "./App.css";
 
@@ -57,6 +59,8 @@ import "./App.css";
 const MAX_LOG_LINES = 2000;
 /** Как часто новые строки лога попадают на экран: 20 раз в секунду глазу хватает. */
 const FLUSH_MS = 50;
+/** …а в тихом режиме (играют, лаунчер в стороне) — раз в секунду: его никто не читает. */
+const QUIET_FLUSH_MS = 1000;
 
 /** Пока настройки не прочитаны (или не читаются) — работаем со значениями по умолчанию. */
 const DEFAULT_SETTINGS: Settings = {
@@ -64,7 +68,7 @@ const DEFAULT_SETTINGS: Settings = {
   layout: "cards",
   startupAnimation: true,
   appearance: DEFAULT_APPEARANCE,
-  java: { memoryMb: 2048, path: null, jvmArgs: "" },
+  java: { memoryMb: 2048, path: null, jvmArgs: "", autoTune: true },
   tidyGameFolder: true,
 };
 
@@ -73,6 +77,14 @@ const SAVE_DELAY_MS = 300;
 
 /** Человек попросил систему поменьше анимаций — заставку не показываем вовсе. */
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Сборка, в которую играли последней, — её и показываем при старте; иначе первая. */
+function lastPlayed(instances: Instance[]): Instance | undefined {
+  return instances.reduce<Instance | undefined>(
+    (best, item) => ((item.lastPlayed ?? 0) > (best?.lastPlayed ?? 0) ? item : best),
+    instances[0],
+  );
+}
 
 function App() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -109,6 +121,12 @@ function App() {
   const [crashes, setCrashes] = useState<Record<string, CrashReport>>({});
   const [crashShown, setCrashShown] = useState<string | null>(null);
   const nextSeq = useRef(0);
+  const quiet = useQuietMode(
+    Object.values(statuses).some((status) => runState(status).kind === "running"),
+  );
+  /** Для обработчиков событий: они живут дольше одной отрисовки. */
+  const flushMs = useRef(FLUSH_MS);
+  flushMs.current = quiet ? QUIET_FLUSH_MS : FLUSH_MS;
 
   const language = resolveLanguage(settings.language);
   const t = useMemo(() => translator(language), [language]);
@@ -145,7 +163,7 @@ function App() {
     listInstances()
       .then((list) => {
         setInstances(list);
-        setSelectedId((current) => current ?? list[0]?.id ?? null);
+        setSelectedId((current) => current ?? lastPlayed(list)?.id ?? null);
       })
       .catch((err) => setError(asAppError(err)))
       .finally(() => setLoaded((current) => ({ ...current, instances: true })));
@@ -204,7 +222,7 @@ function App() {
       pendingLog.push(entry);
       // Окно свёрнуто, а игра всё пишет: копилка не должна расти бесконечно.
       if (pendingLog.length > MAX_LOG_LINES * 2) pendingLog = pendingLog.slice(-MAX_LOG_LINES);
-      timer ??= window.setTimeout(flush, FLUSH_MS);
+      timer ??= window.setTimeout(flush, flushMs.current);
     };
 
     Promise.all([
@@ -213,7 +231,13 @@ function App() {
         if (shouldLog(status)) {
           push({ seq: nextSeq.current++, instanceId, source: "status", status });
         } else {
-          timer ??= window.setTimeout(flush, FLUSH_MS);
+          timer ??= window.setTimeout(flush, flushMs.current);
+        }
+        // К этому моменту бэкенд уже записал в сборку время запуска или сколько сыграно.
+        if (status.kind === "started" || status.kind === "exited" || status.kind === "lost") {
+          listInstances()
+            .then((list) => !cancelled && setInstances(list))
+            .catch((err) => console.error("сборки не перечитались", err));
         }
       }),
       onLaunchLog((line) => push({ seq: nextSeq.current++, source: "output", ...line })),
@@ -234,6 +258,27 @@ function App() {
       unlisten.forEach((stop) => stop());
       window.clearTimeout(timer);
     };
+  }, []);
+
+  // Ctrl+1…4 — разделы по порядку на панели, Ctrl+N — новая сборка, Esc убирает ошибку.
+  // По физической клавише (code): с русской раскладкой N — это «т».
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (document.querySelector("[role=dialog], [role=menu]")) return;
+      if (event.key === "Escape") setError(null);
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      const target = RAIL_PAGES[Number(/^Digit(\d)$/.exec(event.code)?.[1]) - 1];
+      if (target) {
+        event.preventDefault();
+        setBrowse(null);
+        setPage(target);
+      } else if (event.code === "KeyN") {
+        event.preventDefault();
+        setCreating(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   function showSettings(next: Settings) {
@@ -374,6 +419,10 @@ function App() {
     setSelectedId(id);
     // Новый запуск — старый разбор падения больше не про него.
     setCrashes(({ [id]: _old, ...rest }) => rest);
+    // Отвечаем на нажатие сразу: первый статус бэкенд пришлёт только после проверки
+    // аккаунта, а хранилище паролей системы иногда думает секунды.
+    const version = instances.find((item) => item.id === id)?.mcVersion ?? "";
+    setStatuses((current) => ({ ...current, [id]: { kind: "preparing", version, demo: false } }));
     try {
       await launchInstance(id);
       setError(null);
@@ -436,6 +485,7 @@ function App() {
                 appearance: { ...DEFAULT_APPEARANCE, background: current.appearance.background },
               }))
             }
+            instance={selected}
             instancesKey={instances.map((item) => `${item.id}:${item.mcVersion}`).join()}
             onError={showError}
           />
@@ -472,6 +522,7 @@ function App() {
 
   return (
     <I18nContext.Provider value={t}>
+      <QuietContext.Provider value={quiet}>
       <CrashContext.Provider value={crashContext}>
       {backdrop && (
         // Картинка под интерфейсом — обычно уже затемнённая и размытая (useBackdrop).
@@ -546,6 +597,11 @@ function App() {
             onClose={() => setEditing(null)}
             onSubmit={(name, mcVersion, loader) => handleEdit(editing.id, name, mcVersion, loader)}
             onIconChange={replaceInstance}
+            sharedMemoryMb={settings.java.memoryMb}
+            onMemoryChange={async (memoryMb) =>
+              replaceInstance(await setInstanceMemory(editing.id, memoryMb))
+            }
+            onError={showError}
           />
         )}
         {deleting && (
@@ -586,6 +642,7 @@ function App() {
         )}
       </div>
       </CrashContext.Provider>
+      </QuietContext.Provider>
     </I18nContext.Provider>
   );
 }

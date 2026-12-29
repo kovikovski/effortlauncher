@@ -6,6 +6,7 @@ import { InstanceIcon } from "./InstanceIcon";
 import { InstanceState } from "./InstanceState";
 import { MenuButton, type OpenMenu } from "./InstanceMenu";
 import { PlayButton } from "./PlayButton";
+import { PlayStats } from "./PlayStats";
 
 interface Props {
   instance: Instance;
@@ -68,12 +69,14 @@ export function InstanceCard({
           <div className="card-text">
             {command}
             <InstanceState state={state} loader={instance.loader} instanceId={instance.id} />
+            <PlayStats instance={instance} state={state} />
           </div>
         </div>
       ) : (
         <div className="card-body">
           {command}
           <InstanceState state={state} loader={instance.loader} instanceId={instance.id} />
+          <PlayStats instance={instance} state={state} />
         </div>
       )}
       <PlayButton state={state} onPlay={onPlay} onStop={onStop} iconSize={14} />

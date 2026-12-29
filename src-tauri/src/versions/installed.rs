@@ -113,6 +113,9 @@ mod tests {
             loader: crate::instances::Loader::Vanilla,
             icon: None,
             description: String::new(),
+            memory_mb: None,
+            play_seconds: 0,
+            last_played: None,
         }
     }
 

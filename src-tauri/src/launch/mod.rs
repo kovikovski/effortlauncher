@@ -19,6 +19,7 @@ mod injector;
 pub mod log4j;
 #[cfg(test)]
 mod smoke;
+pub mod tuning;
 
 use std::collections::HashMap;
 use std::io;
@@ -345,6 +346,16 @@ pub async fn launch(
         None => None,
     };
 
+    // Свои аргументы — последними: если они спорят с нашими, Java слушает последние.
+    let own_arguments = java_settings.extra_args();
+    // Какая Java за своим путём, мы не знаем — ей ничего не добавляем.
+    let mut extra_jvm_args = if java_settings.auto_tune && java_settings.custom_path().is_none() {
+        tuning::arguments(&instance.loader, major, &own_arguments)
+    } else {
+        Vec::new()
+    };
+    extra_jvm_args.extend(own_arguments);
+
     let paths = LaunchPaths {
         game_dir,
         assets_root: dirs.assets(),
@@ -354,7 +365,7 @@ pub async fn launch(
         classpath: game_files.classpath,
         log_config: game_files.log_config,
         java_agent,
-        extra_jvm_args: java_settings.extra_args(),
+        extra_jvm_args,
     };
     let arguments = args::build(&meta, &env, &account, &paths, java_settings.memory_mb);
 
@@ -644,6 +655,9 @@ mod tests {
             loader: crate::instances::Loader::Vanilla,
             icon: None,
             description: String::new(),
+            memory_mb: None,
+            play_seconds: 0,
+            last_played: None,
         }
     }
 

@@ -13,6 +13,8 @@ import {
   type Volume,
 } from "../api";
 import { useT } from "../i18n";
+import { useMediaQuery } from "../media";
+import { useQuiet } from "../quiet";
 import { NextIcon, NoteIcon, PauseIcon, PlayIcon, PreviousIcon, VolumeIcon } from "./icons";
 
 /** Как часто спрашивать систему, что играет. */
@@ -73,7 +75,9 @@ export function Player({ place, visualizer, autoHide }: Props) {
   const hidden = autoHide && !present;
   const collapseTimer = useRef<number | undefined>(undefined);
   const artUrl = useArt(snapshot?.now.artKey ?? null);
-  const visible = useWindowVisible();
+  // Играют, а лаунчер в стороне: ни полоски, ни опрос плеера сейчас никому не нужны.
+  const quiet = useQuiet();
+  const visible = useWindowVisible() && !quiet;
   const volume = useVolume(expanded);
   const left = useRef<HTMLCanvasElement>(null);
   const right = useRef<HTMLCanvasElement>(null);
@@ -91,6 +95,7 @@ export function Player({ place, visualizer, autoHide }: Props) {
     setSnapshot(next ? { now: next, at: performance.now() } : null);
 
   useEffect(() => {
+    if (quiet) return;
     let cancelled = false;
     let timer: number | undefined;
     const poll = async () => {
@@ -110,13 +115,13 @@ export function Player({ place, visualizer, autoHide }: Props) {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [quiet]);
 
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || quiet) return;
     const id = window.setInterval(() => setTick((tick) => tick + 1), TICK_MS);
     return () => window.clearInterval(id);
-  }, [playing]);
+  }, [playing, quiet]);
 
   useEffect(() => () => window.clearTimeout(collapseTimer.current), []);
 
@@ -287,19 +292,6 @@ function clock(ms: number | null): string {
   if (ms === null) return "";
   const seconds = Math.floor(ms / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
-/** Подходит ли окно под медиазапрос (`(min-width: …)`); меняется вместе с окном. */
-function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const media = window.matchMedia(query);
-    const update = () => setMatches(media.matches);
-    update();
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, [query]);
-  return matches;
 }
 
 /** Окно видно (не свёрнуто): прятанному окну ни визуализатор, ни опрос не нужны. */

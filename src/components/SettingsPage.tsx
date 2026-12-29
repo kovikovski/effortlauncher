@@ -1,13 +1,13 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   asAppError,
   checkJava,
-  systemMemory,
   type AnimationSpeed,
   type AppError,
   type Appearance,
   type Corners,
   type Font,
+  type Instance,
   type JavaSettings,
   type LanguageSetting,
   type Layout,
@@ -31,7 +31,9 @@ import {
   SparkIcon,
   type IconComponent,
 } from "./icons";
+import { Check, Choice, Slider } from "./controls";
 import { ConfirmDialog } from "./CreateDialog";
+import { MemorySlider, useGigabytes, useSystemMemory } from "./MemoryField";
 import { VersionsList } from "./VersionsList";
 
 /** Вкладки настроек — по смыслу: так в каждой немного пунктов и сразу понятно, где что. */
@@ -78,6 +80,8 @@ interface Props {
   onRelaunch: (apply: () => void) => void;
   /** Для «хранилища»: меняется вместе с инстансами — от них зависит, какие версии заняты. */
   instancesKey: string;
+  /** Выбранная сборка — под неё вкладка «java» советует память. */
+  instance: Instance | null;
   onError: (error: AppError) => void;
 }
 
@@ -92,6 +96,7 @@ export function SettingsPage({
   onResetAppearance,
   onRelaunch,
   instancesKey,
+  instance,
   onError,
 }: Props) {
   const t = useT();
@@ -451,6 +456,7 @@ export function SettingsPage({
         {tab === "java" && (
           <JavaTab
             java={settings.java}
+            instance={instance}
             onChange={(patch) =>
               onChange((current) => ({ ...current, java: { ...current.java, ...patch } }))
             }
@@ -547,120 +553,26 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
   );
 }
 
-interface ChoiceProps<T extends string> {
-  label: string;
-  /** `null` — не выбрано ничего (например, вид собран вручную, а не одной из заготовок). */
-  value: T | null;
-  /** Подпись варианта — обычно текст, но можно и с пометкой («бета»). */
-  options: [T, ReactNode][];
-  /** Дополнительный класс для варианта — например, чтобы показать шрифт им самим. */
-  optionClass?: (option: T) => string;
-  onChange: (value: T) => void;
-}
-
-/** Выбор одного варианта из нескольких: `● русский  ○ english`. */
-function Choice<T extends string>({ label, value, options, optionClass, onChange }: ChoiceProps<T>) {
-  return (
-    <div className="choice" role="radiogroup" aria-label={label}>
-      {options.map(([option, text]) => (
-        <button
-          key={option}
-          type="button"
-          role="radio"
-          aria-checked={option === value}
-          className={`choice-option ${option === value ? "active" : ""} ${optionClass?.(option) ?? ""}`}
-          onClick={() => onChange(option)}
-        >
-          <span className="mark" aria-hidden="true">
-            {option === value ? "●" : "○"}
-          </span>
-          {text}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Check({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <label className="checkbox">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.currentTarget.checked)}
-      />
-      {label}
-    </label>
-  );
-}
-
-interface SliderProps {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  unit?: string;
-  /** Как показать значение рядом (по умолчанию — число и `unit`). */
-  format?: (value: number) => string;
-  onChange: (value: number) => void;
-}
-
-function Slider({ label, value, min, max, step, unit = "", format, onChange }: SliderProps) {
-  return (
-    <div className="slider">
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        aria-label={label}
-        onChange={(event) => onChange(Number(event.currentTarget.value))}
-      />
-      <code className="slider-value">{format ? format(value) : `${value}${unit}`}</code>
-    </div>
-  );
-}
-
 /** Результат кнопки «проверить» у своей Java. */
 type JavaCheck = { ok: boolean; text: string } | "checking" | null;
 
 /**
  * Вкладка «java»: сколько памяти дать игре, какую Java взять и дополнительные аргументы.
- * Общие для всех сборок (свои на сборку — потом).
+ * Общие для всех сборок; свою память сборке дают в окне «изменить инстанс».
  */
 function JavaTab({
   java,
+  instance,
   onChange,
 }: {
   java: JavaSettings;
+  instance: Instance | null;
   onChange: (patch: Partial<JavaSettings>) => void;
 }) {
   const t = useT();
-  const [totalMb, setTotalMb] = useState<number | null>(null);
+  const totalMb = useSystemMemory();
+  const gigabytes = useGigabytes();
   const [check, setCheck] = useState<JavaCheck>(null);
-
-  useEffect(() => {
-    systemMemory()
-      .then(setTotalMb)
-      .catch(() => setTotalMb(null));
-  }, []);
-
-  // Ползунок — до трёх четвертей памяти компьютера (остальное — системе), но не больше 32 ГБ.
-  // Не знаем, сколько памяти, — до 16 ГБ. Уже выбранное больше — ползунок дотягивается до него.
-  const limit = totalMb ? Math.min(32_768, Math.floor((totalMb * 0.75) / 512) * 512) : 16_384;
-  const max = Math.max(limit, java.memoryMb, 2048);
-  const gigabytes = (mb: number) =>
-    t("settings.gb", { value: mb % 1024 === 0 ? mb / 1024 : (mb / 1024).toFixed(1) });
   const custom = java.path !== null;
   const path = java.path?.trim() ?? "";
 
@@ -684,14 +596,11 @@ function JavaTab({
             : t("settings.memoryHint")
         }
       >
-        <Slider
-          label={t("settings.memory")}
+        <MemorySlider
           value={java.memoryMb}
-          min={1024}
-          max={max}
-          step={512}
-          format={gigabytes}
           onChange={(memoryMb) => onChange({ memoryMb })}
+          // У сборки со своей памятью этот ползунок ничего не меняет — и советовать нечего.
+          instance={instance?.memoryMb == null ? instance : null}
         />
       </Row>
 
@@ -735,6 +644,14 @@ function JavaTab({
             <p className={check.ok ? "java-found" : "form-error"}>{check.text}</p>
           )}
         </div>
+      </Row>
+
+      <Row label={t("settings.autoTune")} hint={t("settings.autoTuneHint")}>
+        <Check
+          label={t("settings.autoTuneOn")}
+          checked={java.autoTune}
+          onChange={(autoTune) => onChange({ autoTune })}
+        />
       </Row>
 
       <Row label={t("settings.jvmArgs")} hint={t("settings.jvmArgsHint")}>

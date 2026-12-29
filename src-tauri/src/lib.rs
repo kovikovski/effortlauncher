@@ -50,6 +50,8 @@ pub fn run() {
             commands::create_instance,
             commands::launch_instance,
             commands::stop_instance,
+            commands::set_instance_memory,
+            commands::memory_advice,
             commands::system_memory,
             commands::check_java,
             commands::account_state,

@@ -5,7 +5,8 @@
 //!
 //! Имена аргументов в JS пишутся в camelCase: `mc_version` здесь — это `mcVersion` там.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
 
 use tauri::ipc::{Channel, InvokeBody, Request, Response};
 use tauri::{AppHandle, Emitter, State};
@@ -15,7 +16,7 @@ use crate::desktop;
 use crate::error::{AppError, Result};
 use crate::instances::{Instance, InstanceStore, Loader, tidy};
 use crate::java;
-use crate::launch::{self, Event, Running};
+use crate::launch::{self, Event, Running, Status, tuning};
 use crate::media::visualizer::Visualizer;
 use crate::media::{self, Control, NowPlaying, Volume};
 use crate::mods::{self, InstalledMod};
@@ -235,15 +236,25 @@ pub async fn launch_instance(
     id: String,
 ) -> Result<()> {
     let instance = store.get(&id)?;
+    let mut java = settings.get().java;
+    // Своя память сборки важнее общей.
+    if let Some(memory_mb) = instance.memory_mb {
+        java.memory_mb = memory_mb;
+    }
     let request = launch::Request {
         game_dir: store.game_dir(&instance),
         natives_dir: store.natives_dir(&instance),
         account: auth::current_account().await?,
-        java: settings.get().java,
+        java,
         tidy_game_folder: settings.get().tidy_game_folder,
         instance,
     };
+    let played = PlayTime::new(store.inner().clone(), id);
     let events: launch::EventSink = Arc::new(move |event| {
+        // Раньше отправки: получив статус, интерфейс перечитает сборки.
+        if let Event::Status(event) = &event {
+            played.follow(&event.status);
+        }
         let sent = match event {
             Event::Status(status) => app.emit(launch::STATUS_EVENT, status),
             Event::Output(line) => app.emit(launch::LOG_EVENT, line),
@@ -254,6 +265,75 @@ pub async fn launch_instance(
         }
     });
     launch::launch(&dirs, request, &running, events).await
+}
+
+/// Следит по статусам запуска, сколько в сборку играли, и записывает это в неё.
+struct PlayTime {
+    store: InstanceStore,
+    id: String,
+    started: Mutex<Option<Instant>>,
+}
+
+impl PlayTime {
+    fn new(store: InstanceStore, id: String) -> Self {
+        Self {
+            store,
+            id,
+            started: Mutex::new(None),
+        }
+    }
+
+    fn follow(&self, status: &Status) {
+        let mut started = self.started.lock().unwrap_or_else(PoisonError::into_inner);
+        let written = match status {
+            Status::Started { .. } => {
+                *started = Some(Instant::now());
+                self.store.record_start(&self.id)
+            }
+            Status::Exited { .. } | Status::Lost { .. } => match started.take() {
+                Some(since) => self.store.record_play(&self.id, since.elapsed()),
+                None => Ok(()),
+            },
+            _ => Ok(()),
+        };
+        // Не записалось время — не повод мешать игре.
+        if let Err(err) = written {
+            eprintln!("не удалось записать время игры {}: {err}", self.id);
+        }
+    }
+}
+
+/// Своя память для игры этой сборки; `null` — как в общих настройках.
+#[tauri::command]
+pub fn set_instance_memory(
+    store: State<'_, InstanceStore>,
+    id: String,
+    memory_mb: Option<u32>,
+) -> Result<Instance> {
+    store.set_memory(&id, memory_mb)
+}
+
+/// Сколько памяти разумно дать сборке и по скольким модам это посчитано.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryAdvice {
+    memory_mb: u32,
+    mods: usize,
+}
+
+#[tauri::command]
+pub async fn memory_advice(store: State<'_, InstanceStore>, id: String) -> Result<MemoryAdvice> {
+    let instance = store.get(&id)?;
+    let modded = !matches!(instance.loader, Loader::Vanilla);
+    let mods = if modded {
+        tuning::count_mods(&store.game_dir(&instance))
+    } else {
+        0
+    };
+    Ok(MemoryAdvice {
+        memory_mb: tuning::recommended_memory_mb(modded, mods, system::total_memory_mb()),
+        mods,
+    })
 }
 
 /// Новое название и версия. Пока инстанс запущен — нельзя: игра держит его файлы.

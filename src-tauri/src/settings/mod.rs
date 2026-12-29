@@ -90,6 +90,8 @@ pub struct JavaSettings {
     pub path: Option<String>,
     /// Дополнительные аргументы Java через пробел — для опытных (`-XX:+UseZGC`…).
     pub jvm_args: String,
+    /// Подстраивать Java под сборки с модами (`launch::tuning`).
+    pub auto_tune: bool,
 }
 
 impl Default for JavaSettings {
@@ -99,6 +101,7 @@ impl Default for JavaSettings {
             memory_mb: 2048,
             path: None,
             jvm_args: String::new(),
+            auto_tune: true,
         }
     }
 }
@@ -484,6 +487,7 @@ mod tests {
                 memory_mb: 6144,
                 path: Some("/usr/lib/jvm/java-21/bin/java".to_string()),
                 jvm_args: "-XX:+UseZGC".to_string(),
+                auto_tune: false,
             },
             tidy_game_folder: false,
         };
@@ -532,6 +536,7 @@ mod tests {
             memory_mb: 4096,
             path: Some("  ".to_string()),
             jvm_args: "  -XX:+UseZGC   -Dfoo=bar ".to_string(),
+            auto_tune: true,
         };
         assert_eq!(java.custom_path(), None, "пустой путь — Java от Mojang");
         assert_eq!(java.extra_args(), ["-XX:+UseZGC", "-Dfoo=bar"]);
@@ -662,7 +667,7 @@ mod tests {
                 r##""glow":true,"cursorBlink":true,"##,
                 r##""showPlayer":true,"playerPlace":"top","visualizer":true,"##,
                 r##""playerAutoHide":true},"##,
-                r##""java":{"memoryMb":2048,"path":null,"jvmArgs":""},"tidyGameFolder":true}"##
+                r##""java":{"memoryMb":2048,"path":null,"jvmArgs":"","autoTune":true},"tidyGameFolder":true}"##
             )
         );
     }

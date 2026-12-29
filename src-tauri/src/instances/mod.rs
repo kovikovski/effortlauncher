@@ -9,13 +9,14 @@ pub mod tidy;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, Result};
 use crate::net::sha1_hex;
 use crate::paths::safe_name;
+use crate::settings::MEMORY_RANGE;
 use crate::settings::background::image_format;
 
 const INSTANCE_FILE: &str = "instance.json";
@@ -47,6 +48,15 @@ pub struct Instance {
     /// Описание сборки своими словами — для себя или для друзей; может быть пустым.
     #[serde(default)]
     pub description: String,
+    /// Своя память для игры, МБ. Нет — сколько выбрано в настройках для всех.
+    #[serde(default)]
+    pub memory_mb: Option<u32>,
+    /// Сколько всего сыграно, секунды.
+    #[serde(default)]
+    pub play_seconds: u64,
+    /// Когда игру запускали в последний раз, секунды с 1970 года; `None` — ни разу.
+    #[serde(default)]
+    pub last_played: Option<u64>,
 }
 
 /// Ядро (загрузчик модов), на котором запускается игра.
@@ -175,6 +185,9 @@ impl InstanceStore {
             loader,
             icon: None,
             description: String::new(),
+            memory_mb: None,
+            play_seconds: 0,
+            last_played: None,
         };
         if let Err(err) = write_instance(&dir, &instance) {
             // Не оставляем после себя пустую папку без instance.json.
@@ -216,6 +229,35 @@ impl InstanceStore {
         Ok(instance)
     }
 
+    /// Своя память для игры этой сборки; `None` — снова как в общих настройках.
+    pub fn set_memory(&self, id: &str, memory_mb: Option<u32>) -> Result<Instance> {
+        if let Some(memory_mb) = memory_mb.filter(|mb| !MEMORY_RANGE.contains(mb)) {
+            return Err(AppError::Invalid(format!(
+                "память для игры {}–{} МБ, а не {memory_mb}",
+                MEMORY_RANGE.start(),
+                MEMORY_RANGE.end(),
+            )));
+        }
+        let mut instance = self.get(id)?;
+        instance.memory_mb = memory_mb;
+        write_instance(&self.dir(&instance), &instance)?;
+        Ok(instance)
+    }
+
+    /// Игра запустилась: запоминаем, когда.
+    pub fn record_start(&self, id: &str) -> Result<()> {
+        let mut instance = self.get(id)?;
+        instance.last_played = Some(unix_now());
+        write_instance(&self.dir(&instance), &instance)
+    }
+
+    /// Игра закрылась: прибавляем сыгранное.
+    pub fn record_play(&self, id: &str, played: Duration) -> Result<()> {
+        let mut instance = self.get(id)?;
+        instance.play_seconds = instance.play_seconds.saturating_add(played.as_secs());
+        write_instance(&self.dir(&instance), &instance)
+    }
+
     /// Копия инстанса со всем содержимым: миры, моды, настройки игры.
     /// Распакованные natives не копируются — они пересоздаются при запуске.
     pub fn duplicate(&self, id: &str, name: &str) -> Result<Instance> {
@@ -231,6 +273,10 @@ impl InstanceStore {
             loader: source.loader.clone(),
             icon: source.icon.clone(),
             description: source.description.clone(),
+            memory_mb: source.memory_mb,
+            // Копия — новая сборка: в неё ещё не играли.
+            play_seconds: 0,
+            last_played: None,
         };
         let result = copy_dir(&self.game_dir(&source), &self.game_dir(&copy))
             .and_then(|()| copy_icon(&self.dir(&source), &dir, copy.icon.as_deref()))
@@ -589,6 +635,41 @@ mod tests {
         let long = "а".repeat(MAX_DESCRIPTION_LEN + 1);
         assert!(store.describe("мир", "Мир", &long).is_err());
         assert!(store.describe("мир", " ", "").is_err());
+    }
+
+    #[test]
+    fn memory_and_play_time_are_kept_and_old_files_read_without_them() {
+        let (_tmp, store) = store();
+        let old: Instance = serde_json::from_str(
+            r#"{"id": "мир", "name": "Мир", "mcVersion": "1.20.1", "createdAt": 1}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            (old.memory_mb, old.play_seconds, old.last_played),
+            (None, 0, None)
+        );
+
+        store.create("Мир", "1.21.4", Loader::Vanilla).unwrap();
+        assert_eq!(
+            store.set_memory("мир", Some(6144)).unwrap().memory_mb,
+            Some(6144)
+        );
+        assert!(store.set_memory("мир", Some(1)).is_err());
+
+        store.record_start("мир").unwrap();
+        store.record_play("мир", Duration::from_secs(90)).unwrap();
+        store.record_play("мир", Duration::from_secs(30)).unwrap();
+        let played = store.get("мир").unwrap();
+        assert_eq!(played.play_seconds, 120);
+        assert!(played.last_played.is_some());
+        assert_eq!(played.memory_mb, Some(6144), "запуск не трогает память");
+
+        let copy = store.duplicate("мир", "Копия").unwrap();
+        assert_eq!(
+            (copy.memory_mb, copy.play_seconds, copy.last_played),
+            (Some(6144), 0, None)
+        );
+        assert_eq!(store.set_memory("мир", None).unwrap().memory_mb, None);
     }
 
     #[test]

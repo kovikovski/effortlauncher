@@ -1,9 +1,10 @@
 import { useEffect, useId, type ReactNode } from "react";
-import type { Instance, Loader } from "../api";
+import type { AppError, Instance, Loader } from "../api";
 import { useT } from "../i18n";
 import { CreateInstanceForm } from "./CreateInstanceForm";
 import { CloseIcon } from "./icons";
 import { IconPicker } from "./InstanceIcon";
+import { MemoryField } from "./MemoryField";
 
 interface DialogProps {
   title: string;
@@ -62,15 +63,36 @@ interface Props {
   onSubmit: (name: string, mcVersion: string, loader: Loader) => Promise<boolean>;
   /** Картинка сборки поменялась (только при изменении — у новой сборки её ещё нет). */
   onIconChange?: (instance: Instance) => void;
+  /** Память из общих настроек — с ней сравнивают свою (только при изменении). */
+  sharedMemoryMb?: number;
+  onMemoryChange?: (memoryMb: number | null) => Promise<void>;
+  onError?: (error: AppError) => void;
 }
 
 /** Окно с формой инстанса: новый или изменить существующий. */
-export function CreateDialog({ instance, onClose, onSubmit, onIconChange }: Props) {
+export function CreateDialog({
+  instance,
+  onClose,
+  onSubmit,
+  onIconChange,
+  sharedMemoryMb,
+  onMemoryChange,
+  onError,
+}: Props) {
   const t = useT();
 
   return (
     <Dialog title={instance ? t("instances.editTitle") : t("instances.newTitle")} onClose={onClose}>
       {instance && onIconChange && <IconPicker instance={instance} onChange={onIconChange} />}
+      {/* Картинка и память записываются сразу, «сохранить» — для названия и версии. */}
+      {instance && sharedMemoryMb !== undefined && onMemoryChange && onError && (
+        <MemoryField
+          instance={instance}
+          sharedMb={sharedMemoryMb}
+          onSave={onMemoryChange}
+          onError={onError}
+        />
+      )}
       <CreateInstanceForm
         initial={instance}
         onSubmit={async (name, mcVersion, loader) => {

@@ -19,6 +19,9 @@ const ITEMS: [Page, Key, IconComponent][] = [
   ["packs", "nav.packs", BoxIcon],
 ];
 
+/** Разделы панели по порядку — для Ctrl+1…4. */
+export const RAIL_PAGES = ITEMS.map(([item]) => item);
+
 interface Props {
   page: Page;
   /**
@@ -51,16 +54,16 @@ export function Rail({ page, variant, onNavigate }: Props) {
           перескакивает. Пока открыт аккаунт, её не видно. */}
       <div className="rail-items" style={{ "--active": Math.max(active, 0) } as CSSProperties}>
         <span className={active < 0 ? "rail-marker hidden" : "rail-marker"} aria-hidden="true" />
-        {ITEMS.map(([item, label, Icon]) => (
+        {ITEMS.map(([item, label, Icon], index) => (
           <button
             key={item}
             type="button"
             className={item === page ? "rail-item active" : "rail-item"}
             onClick={() => onNavigate(item)}
             aria-current={item === page ? "page" : undefined}
-            // Без надписи название раздела — во всплывающей подсказке и для экранного диктора.
+            // Без надписи название раздела — в подсказке (там же клавиши) и для экранного диктора.
             aria-label={variant === "icons" ? t(label) : undefined}
-            title={variant === "icons" ? t(label) : undefined}
+            title={`${t(label)} · Ctrl+${index + 1}`}
           >
             {variant !== "text" && (
               <span className="rail-icon">
