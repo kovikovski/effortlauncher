@@ -1,0 +1,744 @@
+/* Слой материала рисуется один раз. В движении меняются только положение,
+   непрозрачность и деформация небольших элементов. */
+:root {
+  --bg-solid: #0a0b0c;
+  --text: #fafafa;
+  --text-dim: #d5d7d9;
+  --text-faint: #a9afb3;
+  --border: #ffffff17;
+  --border-strong: #ffffff30;
+  --spring: cubic-bezier(0.22, 1.42, 0.34, 1);
+  --press: calc(310ms * var(--speed)) var(--spring);
+  --soft: calc(180ms * var(--speed)) var(--ease-swipe);
+  --rim: inset 0 1px 0 #ffffff46, inset 0 -1px 0 #ffffff18, inset 0 0 0 1px #ffffff13;
+  --shell:
+    radial-gradient(ellipse at 10% 0%, #ffffff18, transparent 58%),
+    linear-gradient(174deg, #fff2, transparent 44%, #ffffff04 80%, #ffffff1d),
+    rgba(22, 24, 25, calc(0.32 + var(--panel-alpha) * 0.29));
+  --etched: linear-gradient(180deg, #ffffff06, #ffffff0d), #03040561;
+  --shine: linear-gradient(144deg, #fff9, #fff1 23%, #ffffff0d 55%, #fff5 89%, #ffffff1c);
+  --capsule: calc(var(--radius) * 4);
+  --frost: none;
+}
+:root .app.has-backdrop {
+  --bg: rgba(6, 7, 9, 0.5);
+  --surface: rgba(255, 255, 255, 0.055);
+  --surface-hover: rgba(255, 255, 255, 0.1);
+}
+.app[data-custom="false"]::before {
+  background: none;
+}
+.app[data-custom="true"]::before {
+  background: linear-gradient(90deg, #030405ab, #0b0c0d55 56%, #0910141a);
+}
+.app[data-scene="false"] .page-stack {
+  background: rgba(17, 18, 20, calc(0.35 + var(--panel-alpha) * 0.68));
+  box-shadow: none;
+  outline: 1px solid #ffffff14;
+  outline-offset: -1px;
+  isolation: isolate;
+}
+.page-stack {
+  position: relative;
+}
+.mast .glass,
+.scene .glass,
+.scene .icon-button.glass,
+.app .island {
+  --sample-x: 50%;
+  --sample-y: 4%;
+  background: var(--shell);
+  box-shadow: var(--rim);
+}
+.mast .glass,
+.scene .glass {
+  isolation: isolate;
+  position: relative;
+}
+.mast .glass::before,
+.scene .glass::before {
+  content: "";
+  z-index: -1;
+  position: absolute;
+  inset: 1px;
+  pointer-events: none;
+  border-radius: inherit;
+  background: var(--frost) var(--sample-x) var(--sample-y) / 90vw 90vh no-repeat;
+  opacity: 0.46;
+}
+.scene .shelf {
+  --sample-x: 8%;
+  --sample-y: 95%;
+}
+.scene .tools {
+  --sample-x: 91%;
+  --sample-y: 96%;
+}
+.scene .launch-row .glass {
+  --sample-x: 30%;
+  --sample-y: 61%;
+}
+.mast .utilities .glass {
+  --sample-x: 94%;
+  --sample-y: 6%;
+}
+:root[data-rail="right"] .utilities .glass {
+  --sample-x: 6%;
+}
+.mast .glass::after,
+.scene .glass::after,
+.liquid-indicator::after,
+.hero .launch::after,
+.rail-bed b::after,
+.sheet::after,
+.app .dialog::after {
+  position: absolute;
+  content: "";
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  padding: 1px;
+  background: var(--shine);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+:root[data-glow="off"]
+  :is(.mast .glass, .scene .glass, .liquid-indicator, .hero .launch, .rail-bed b)::after,
+:root[data-glow="off"] :is(.mast .glass, .scene .glass)::before {
+  display: none;
+}
+.scene .shelf,
+.scene .tools {
+  border-radius: calc(var(--radius) * 4.5);
+}
+:root[data-corners="rounded"] .scene .pack-strip .pack {
+  border-radius: 36px;
+}
+.hero {
+  animation-duration: calc(0.26s * var(--speed));
+  text-shadow: none;
+}
+.hero h1 {
+  font-weight: 690;
+  letter-spacing: -0.056em;
+}
+.edition {
+  font-size: 11px;
+  font-weight: 690;
+  letter-spacing: 0.21em;
+  color: #d9dddc;
+}
+.details {
+  color: #c6cccd;
+}
+.hero .launch-row {
+  gap: 14px;
+}
+.hero button.launch,
+.hero .launch:not(.stop) {
+  --ink: var(--accent);
+  border: none;
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse 75% 62% at 50% 104%, #ffffff4d, transparent),
+    linear-gradient(178deg, #ffffff26, #ffffff02 44%, #0318131c 78%, #ffffff28),
+    color-mix(in srgb, var(--ink) 80%, #081910);
+  color: var(--on-accent);
+  box-shadow:
+    inset 0 2px 0 #ffffff55,
+    inset 0 -2px 0 #dffffa55,
+    inset 0 0 0 1px #fff9;
+  transition: transform var(--press);
+  font-weight: 770;
+}
+.hero button.launch.stop {
+  --ink: var(--danger);
+  color: #110505;
+}
+.hero .launch::before {
+  content: "";
+  position: absolute;
+  inset: 2px 8% 46%;
+  background: radial-gradient(ellipse at 50% -64%, #ffffffa1, transparent 76%);
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -1;
+  transition:
+    transform var(--press),
+    opacity var(--soft);
+}
+.hero .launch:hover:enabled::before {
+  transform: translateY(2px) scaleX(0.85);
+  opacity: 0.7;
+}
+.hero .launch:hover:enabled {
+  transform: translateY(-2px) scale(1.022);
+}
+.hero .launch svg {
+  transition: transform var(--press);
+}
+.hero .launch:hover:enabled svg {
+  transform: translateX(2px);
+}
+.app .hero .launch:active:enabled,
+.app .scene .hero .launch:active:enabled {
+  transform: scale(0.94, 0.91);
+  transition: transform 85ms var(--ease-swipe);
+}
+.app .mast .orb,
+.app .scene .orb,
+.app .tools button,
+.app .sheet .orb,
+:root[data-style="modern"] .app :is(.button, .icon-button, .choice-option, .settings-tab) {
+  transition:
+    transform var(--press),
+    background-color var(--soft),
+    color var(--soft);
+}
+.app :is(.orb, .tools button, .icon-button, .button):hover:enabled {
+  transform: translateY(-1px) scale(1.035);
+}
+.app :is(.orb, .tools button, .icon-button, .button):active:enabled {
+  transform: scale(0.89);
+  transition-duration: 85ms;
+}
+.app .tools button {
+  border-radius: var(--capsule);
+}
+.app .tools button svg,
+.app .orb > svg,
+.app .switcher svg {
+  transition: transform var(--press);
+}
+.app .tools button:hover svg,
+.app .orb:hover > svg {
+  transform: translateY(-1px) scale(1.08);
+}
+.mast .orb[aria-current="page"] {
+  color: var(--accent);
+  box-shadow:
+    var(--rim),
+    inset 0 0 0 22px var(--accent-soft);
+}
+/* Подвижная линза. Меняет пропорции на разгоне и снова собирается при остановке. */
+:is(.switcher, .pack-strip, .choice, .settings-tabs, .pack-tabs, .segmented, .catalog-kinds) {
+  isolation: isolate;
+  position: relative;
+}
+.liquid-indicator {
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  border-radius: var(--capsule);
+  background:
+    radial-gradient(ellipse at 45% -45%, #fff7, transparent 68%),
+    radial-gradient(ellipse at 60% 134%, #ffffff40, transparent 57%),
+    linear-gradient(117deg, #ffffff23, #ffffff09 55%, #ffffff21), #e8f4f51c;
+  box-shadow: var(--rim);
+}
+:root[data-style="classic"] .choice .liquid-indicator {
+  display: none;
+}
+.app .switcher button,
+.app .scene .pack-strip button.pack,
+.app .settings-tabs .settings-tab,
+.app .pack-tab,
+.app .segment,
+:root[data-style="modern"] .app .choice .choice-option {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  color: #c2c6c7;
+  text-shadow: none;
+  transition:
+    color var(--soft),
+    transform var(--press);
+}
+.app
+  :is(.settings-tabs, .pack-tabs, .catalog-kinds, .segmented, .switcher, .pack-strip)
+  button:is(.active, [aria-current="page"], [aria-pressed="true"]),
+:root[data-style="modern"] .app .choice .choice-option.active {
+  color: #fff;
+  background: none;
+  box-shadow: none;
+}
+.app .scene .pack-strip button.pack[aria-pressed="true"] {
+  color: white;
+}
+.app .switcher button:not([aria-current]):hover,
+.app .scene .pack-strip button.pack:hover,
+.app .settings-tab:hover,
+.app .pack-tab:hover,
+.app .segment:hover,
+:root[data-style="modern"] .app .choice .choice-option:hover {
+  color: white;
+  background: #ffffff0b;
+}
+.app .switcher button:hover svg {
+  transform: translateY(-1px) scale(1.1);
+}
+.app .switcher button:active,
+.app .pack-strip button:active {
+  transform: scale(0.945);
+}
+.app .settings-tabs,
+.app .segmented,
+:root[data-style="modern"] .app .choice {
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px;
+  gap: 2px;
+  border-radius: calc(var(--radius) * 2.6);
+  background: var(--etched);
+  border: 0;
+  box-shadow:
+    inset 0 1px 0 #0004,
+    inset 0 -1px 0 #ffffff12;
+}
+.app .settings-tabs {
+  max-width: calc(100% - 44px);
+  flex-shrink: 0;
+}
+.app .settings-tabs .settings-tab,
+.app .segment,
+.app .pack-tab,
+:root[data-style="modern"] .app .choice .choice-option {
+  margin: 0;
+  padding: 7px 14px;
+  min-height: 40px;
+  font-size: 13px;
+  font-weight: 640;
+  justify-content: center;
+  border-radius: var(--capsule);
+}
+.app .settings-tabs .settings-tab {
+  min-height: 44px;
+}
+.app .pack-tabs {
+  align-items: center;
+}
+.app .settings-tab.active svg,
+.app .pack-tab.active .pack-tab-count {
+  color: var(--accent);
+}
+.app .pack-tab.active .pack-tab-count {
+  background: none;
+}
+.app .settings .setting {
+  padding-block: 15px;
+}
+.setting-control {
+  min-width: 0;
+}
+.app .button,
+.app .dropdown-button,
+.sheet .lib-row button,
+.app .dialog .button {
+  background: linear-gradient(167deg, #ffffff17, #ffffff08), #ffffff05;
+  border: 0;
+  border-radius: calc(var(--radius) * 1.8);
+  box-shadow: var(--rim);
+  font-weight: 640;
+  min-height: 42px;
+  padding: 8px 15px;
+}
+.app .dropdown-button {
+  border-radius: calc(var(--radius) * 1.55);
+}
+.app .dropdown-list,
+.app .menu,
+.sheet,
+.app .dialog,
+.app .toast,
+.app .filters-open .catalog-filters {
+  background: linear-gradient(150deg, #303336f7, #151617fa 78%);
+  box-shadow: var(--rim);
+}
+.app .menu {
+  padding: 7px;
+}
+.app .overlay,
+.sheet::backdrop {
+  background: rgba(0, 0, 0, 0.62);
+}
+.app .dialog-title {
+  font-weight: 740;
+}
+.app .dropdown-option.active,
+.app .menu-item:hover,
+.app .dropdown-option:hover {
+  background: #ffffff16;
+}
+.app .pack-order {
+  background: #ffffff0c;
+  box-shadow: var(--rim);
+  border-radius: var(--capsule);
+  padding-inline: 10px;
+  height: 44px;
+}
+.app .pack-order option {
+  background: #202224;
+}
+.app .account-form input:not([type="checkbox"]),
+.app .create-form input:not([type="checkbox"]),
+.app .mods-search,
+.app .settings input:not([type="range"], [type="checkbox"], [type="color"]),
+.sheet .finder {
+  background: var(--etched);
+  border-color: #ffffff18;
+  border-radius: calc(var(--radius) * 1.4);
+}
+.app .mods-search input:not([type="checkbox"]) {
+  background: none;
+}
+.app .settings .setting-label {
+  font-size: 15px;
+}
+.app .settings-card-title {
+  letter-spacing: -0.022em;
+}
+.app .swatch {
+  border-radius: 50%;
+  transition: transform var(--press);
+  width: 26px;
+  height: 26px;
+  box-shadow:
+    inset 0 1px 0 #ffffff59,
+    inset 0 -1px 0 #06070638;
+}
+.app .swatch:hover {
+  transform: scale(1.12);
+}
+/* Переключатели с подвижной стеклянной каплей. */
+:root[data-style="modern"] .app .checkbox input,
+.app .content-row button.switch {
+  appearance: none;
+  position: relative;
+  display: block;
+  margin: 0;
+  width: 46px;
+  height: 27px;
+  border: 0;
+  border-radius: var(--capsule);
+  background: #ffffff22;
+  box-shadow:
+    inset 0 1px 0 #0005,
+    inset 0 0 0 1px #fff1,
+    inset 0 -1px 0 #fff2;
+  transition: background-color var(--soft);
+  cursor: pointer;
+}
+:root[data-style="modern"] .app .checkbox input:checked,
+.app .content-row button.switch[aria-checked="true"] {
+  background: color-mix(in srgb, var(--accent) 74%, #0b382e);
+}
+:root[data-style="modern"] .app .checkbox input::before,
+.app .content-row .switch .switch-knob {
+  position: absolute;
+  content: "";
+  width: 23px;
+  height: 23px;
+  top: 2px;
+  left: 2px;
+  border-radius: var(--capsule);
+  background: linear-gradient(155deg, #fff, #e3ebeb 64%, #fff);
+  box-shadow:
+    inset 0 1px 0 white,
+    inset 0 -1px 0 #40505752,
+    0 1px 0 #0003;
+  transform: translateX(0);
+  transition: transform var(--press);
+}
+:root[data-style="modern"] .app .checkbox input:checked::before,
+.app .content-row .switch[aria-checked="true"] .switch-knob {
+  transform: translateX(19px);
+}
+:root[data-style="modern"] .app .checkbox:active input::before,
+.app .content-row .switch:active .switch-knob {
+  transform: translateX(2px) scale(1.28, 1.15);
+  transition-duration: 95ms;
+}
+:root[data-style="modern"] .app .checkbox:active input:checked::before,
+.app .content-row .switch:active[aria-checked="true"] .switch-knob {
+  transform: translateX(17px) scale(1.28, 1.15);
+}
+:root[data-style="modern"] .app .checkbox {
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.app .content-row .switch:disabled {
+  opacity: 0.55;
+}
+.app .content-list {
+  overflow-anchor: none;
+}
+.app .content-row {
+  height: 68px;
+  min-height: 68px;
+  flex-shrink: 0;
+  padding-block: 6px;
+  grid-template-columns: 46px 40px minmax(0, 1fr) 36px;
+}
+.app .content-head {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.app .content-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.app .content-tag {
+  white-space: nowrap;
+}
+.app .pack-scroll {
+  overflow-anchor: none;
+}
+.app .slider {
+  display: flex;
+  width: 100%;
+  max-width: 520px;
+  gap: 18px;
+  align-items: center;
+  min-height: 48px;
+}
+.range-bed {
+  display: flex;
+  align-items: center;
+  position: relative;
+  height: 48px;
+  flex: 1;
+  min-width: 0;
+}
+.app .range-bed input[type="range"] {
+  position: absolute;
+  appearance: none;
+  inset: 0;
+  opacity: 0;
+  cursor: grab;
+  height: 48px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  z-index: 1;
+  touch-action: none;
+}
+.app .range-bed input[type="range"]:active {
+  cursor: grabbing;
+}
+.app .range-bed input[type="range"]::-webkit-slider-runnable-track {
+  height: 48px;
+  background: none;
+}
+.app .range-bed input[type="range"]::-webkit-slider-thumb {
+  height: 48px;
+  width: 32px;
+  margin: 0;
+  appearance: none;
+}
+.rail-bed {
+  position: relative;
+  height: 7px;
+  border-radius: var(--capsule);
+  flex: 1;
+  pointer-events: none;
+  background: #ffffff24;
+  box-shadow:
+    inset 0 1px 0 #0006,
+    0 1px 0 #fff1;
+  margin: 0 16px;
+}
+.rail-bed i {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.rail-bed span {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.rail-bed b {
+  display: block;
+  position: relative;
+  width: 34px;
+  height: 23px;
+  border-radius: var(--capsule);
+  background: linear-gradient(#fff, #e0e6e8 70%, #fff);
+  box-shadow:
+    var(--rim),
+    inset 0 -2px 0 #0002,
+    0 1px 0 #0006;
+  transition: transform var(--press);
+}
+.range-bed:hover b {
+  transform: scale(1.1);
+}
+.range-bed input:active + .rail-bed b {
+  transform: scale(1.34, 1.44);
+  background:
+    radial-gradient(ellipse at 50% 110%, #ffffff70, transparent 52%),
+    linear-gradient(162deg, #ffffff91, #77838455 51%, #e0e9ed96);
+  box-shadow:
+    var(--rim),
+    inset 0 0 0 1px #ffffff64;
+  transition-duration: 140ms;
+}
+.range-bed input:focus-visible + .rail-bed b {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.app .slider-value {
+  font-size: 14px;
+  min-width: 72px;
+  font-weight: 670;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  transition: transform var(--press);
+}
+.slider:has(input:active) .slider-value {
+  transform: scale(1.08);
+  color: var(--accent);
+}
+.app .island {
+  --island-bg: #222526;
+}
+.island-volume input[type="range"]::-webkit-slider-thumb {
+  height: 16px;
+  width: 20px;
+  margin-top: -6px;
+  background: #fff;
+  border-radius: 10px;
+  box-shadow: var(--rim);
+}
+.island-volume input[type="range"]::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 5px;
+}
+@media (max-width: 1060px) {
+  .app .pack-show .segment,
+  .app .settings-tabs .settings-tab,
+  .app .pack-tab {
+    padding: 7px 9px;
+  }
+}
+@media (max-width: 860px) {
+  .app .settings-tabs .settings-tab {
+    padding: 6px 9px;
+    font-size: 12px;
+  }
+  .app .pack-tools .segment {
+    padding: 6px 7px;
+    font-size: 12px;
+  }
+  .app .pack-tools .pack-order {
+    min-width: 96px;
+    max-width: 112px;
+  }
+  .app .pack-tools .pack-filter {
+    min-width: 109px;
+  }
+  .app .settings-tabs {
+    margin-inline: 14px;
+    max-width: calc(100% - 28px);
+  }
+}
+@media (max-width: 700px) {
+  .app .content-row {
+    grid-template-columns: 46px minmax(0, 1fr) 36px;
+  }
+  .app .content-tag {
+    display: none;
+  }
+  .app .settings-tabs {
+    margin-inline: 10px;
+    max-width: calc(100% - 20px);
+  }
+  .app .settings-tabs .settings-tab,
+  .app .segment,
+  .app .pack-tab,
+  :root[data-style="modern"] .app .choice .choice-option {
+    min-height: 48px;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  .app .settings .setting-control {
+    width: 100%;
+  }
+  .app .pack-tools .pack-order {
+    max-width: 108px;
+    padding-inline: 3px;
+  }
+  .app .pack-head .button {
+    padding-inline: 8px;
+  }
+  .app .settings-tabs,
+  .app .choice {
+    border-radius: 18px;
+  }
+  .app .settings .setting {
+    padding-block: 10px;
+  }
+  .app .swatch {
+    width: 22px;
+    height: 22px;
+  }
+  .app .pack-tab {
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+}
+/* Жест начинается на выбранном пункте. Вертикальная прокрутка остаётся нативной. */
+:is(.switcher, .choice, .settings-tabs, .segmented) > button {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.app .liquid-indicator.held {
+  background:
+    radial-gradient(ellipse at 60% 115%, #fff5, transparent 58%),
+    linear-gradient(155deg, #ffffff63, #ffffff1a 48%, #ffffff30);
+  outline: 1px solid #ffffff59;
+  outline-offset: -1px;
+}
+.app .liquid-indicator.held ~ button {
+  cursor: grabbing;
+}
+.hero .launch-row .launch::before {
+  inset: 2px 6% 48%;
+  background: radial-gradient(ellipse 75% 95% at 50% -23%, #ffffff94, transparent);
+}
+.hero .launch-row .launch::after {
+  background: linear-gradient(120deg, #fff, #fff3 26%, #fff5 68%, #fffc);
+  padding: 1.5px;
+}
+.range-bed input:active + .rail-bed b::before {
+  position: absolute;
+  content: "";
+  inset: 8px 50% 8px 3px;
+  border-radius: var(--capsule) 0 0 var(--capsule);
+  background: var(--accent);
+  opacity: 0.69;
+}
+
+/* На узком экране изгиб фона проходит под подписью сборки. */
+@media (max-width: 700px) {
+  .app[data-custom="false"][data-scene="true"]::before {
+    background: linear-gradient(90deg, #03040570, transparent 95%);
+  }
+}
+:root[data-style="modern"] .app .checkbox:active input::before,
+.app .content-row .switch:active .switch-knob {
+  background: linear-gradient(155deg, #fffe, #ffffff88 56%, #fffb);
+  outline: 1px solid #ffffffcc;
+  outline-offset: -1px;
+}

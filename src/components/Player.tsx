@@ -84,7 +84,7 @@ export function Player({ place, visualizer, autoHide }: Props) {
 
   const now = snapshot?.now ?? null;
   const playing = now?.playing ?? false;
-  const listening = visualizer && playing && visible;
+  const listening = visualizer && playing && visible && expanded;
   const count = useMediaQuery(WIDE_WINDOW) ? BARS_WIDE : BARS;
   const bars = useVisualizer(listening, count);
   useSpectrum(bars, left, right, place, listening, count);
@@ -118,10 +118,10 @@ export function Player({ place, visualizer, autoHide }: Props) {
   }, [quiet]);
 
   useEffect(() => {
-    if (!playing || quiet) return;
+    if (!playing || !visible || !expanded) return;
     const id = window.setInterval(() => setTick((tick) => tick + 1), TICK_MS);
     return () => window.clearInterval(id);
-  }, [playing, quiet]);
+  }, [playing, visible, expanded]);
 
   useEffect(() => () => window.clearTimeout(collapseTimer.current), []);
 
@@ -133,7 +133,10 @@ export function Player({ place, visualizer, autoHide }: Props) {
   async function control(command: MediaControl) {
     // ⏯ отвечает сразу, не дожидаясь плеера: иначе кажется, что кнопка не нажалась.
     if (command === "playPause" && snapshot) {
-      setSnapshot({ now: { ...snapshot.now, playing: !snapshot.now.playing }, at: performance.now() });
+      setSnapshot({
+        now: { ...snapshot.now, playing: !snapshot.now.playing },
+        at: performance.now(),
+      });
     }
     try {
       await mediaControl(command);
@@ -213,7 +216,10 @@ export function Player({ place, visualizer, autoHide }: Props) {
   return (
     // Спрятанный островок остаётся в документе: так он плавно уезжает и выезжает, а опрос
     // плеера не прерывается — иначе было бы не узнать, что музыка снова заиграла.
-    <div className={`island-dock ${place}${hidden ? " hidden" : ""}`} aria-hidden={hidden || undefined}>
+    <div
+      className={`island-dock ${place}${hidden ? " hidden" : ""}`}
+      aria-hidden={hidden || undefined}
+    >
       <div className={expanded ? "island-row expanded" : "island-row"}>
         <canvas ref={left} className="island-bars" style={barsStyle} aria-hidden="true" />
 
@@ -279,7 +285,15 @@ export function Player({ place, visualizer, autoHide }: Props) {
   );
 }
 
-function Art({ url, className, iconSize }: { url: string | null; className: string; iconSize: number }) {
+function Art({
+  url,
+  className,
+  iconSize,
+}: {
+  url: string | null;
+  className: string;
+  iconSize: number;
+}) {
   return (
     <div className={className} style={url ? { backgroundImage: `url(${url})` } : undefined}>
       {!url && <NoteIcon size={iconSize} />}

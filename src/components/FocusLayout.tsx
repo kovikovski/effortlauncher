@@ -1,3 +1,4 @@
+import { Liquid } from "./Liquid";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { memoryAdvice, type Instance, type Section, type Status } from "../api";
 import { describeStatus, percentOf, useT } from "../i18n";
@@ -7,7 +8,8 @@ import { Glyph, PackArt } from "./GlassIcons";
 import { Library, Sheet } from "./Library";
 import { MenuButton } from "./InstanceMenu";
 import { InstanceState } from "./InstanceState";
-import { LogPanel, type LogEntry } from "./LogPanel";
+import { useJournal, type Journal } from "../journal";
+import { LogPanel } from "./LogPanel";
 import { PlayButton } from "./PlayButton";
 import { PlayStats } from "./PlayStats";
 
@@ -15,7 +17,7 @@ interface Props {
   instances: Instance[];
   statuses: Record<string, Status>;
   selected: Instance | null;
-  log: LogEntry[];
+  journal: Journal;
   onSelect: (id: string) => void;
   onPlay: (id: string) => void;
   onStop: (id: string) => void;
@@ -69,7 +71,7 @@ export function FocusLayout({
   instances,
   statuses,
   selected,
-  log,
+  journal,
   onSelect,
   onPlay,
   onStop,
@@ -82,6 +84,7 @@ export function FocusLayout({
 }: Props) {
   const t = useT();
   const [panel, setPanel] = useState<Section | "search" | "console" | null>(null);
+  const log = useJournal(journal, selected?.id ?? null, panel === "console");
   const [query, setQuery] = useState("");
   const [pins, setPins] = useState(readPins);
   const strip = useRef<HTMLDivElement>(null);
@@ -95,12 +98,15 @@ export function FocusLayout({
       ),
     [instances, pins],
   );
-  const filtered = sorted.filter((item) =>
-    [item.name, item.mcVersion, item.loader.kind, item.description]
-      .join(" ")
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
-  );
+  const filtered =
+    panel !== "search"
+      ? []
+      : sorted.filter((item) =>
+          [item.name, item.mcVersion, item.loader.kind, item.description]
+            .join(" ")
+            .toLowerCase()
+            .includes(query.trim().toLowerCase()),
+        );
   function pin(item: Instance) {
     const next = pinned(item) ? pins.filter((x) => x !== pinId(item)) : [...pins, pinId(item)];
     setPins(next);
@@ -288,6 +294,7 @@ export function FocusLayout({
                 if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY;
               }}
             >
+              <Liquid value={selected.id + pins.join(",")} />
               {sorted.map((item) => (
                 <button
                   key={item.id}

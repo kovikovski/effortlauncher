@@ -55,23 +55,19 @@ export const PackArt = memo(function PackArt({ instance }: { instance: Instance 
   if (instance.icon) return <InstanceIcon instance={instance} className="block-art" />;
   const seed = Array.from(instance.id).reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 0);
   const palette = materials[((seed >>> 6) + 3) % materials.length];
-  const face = (index: number) =>
-    Array.from({ length: 64 }, (_, i) => {
+  // По одному контуру на цвет вместо 192 отдельных узлов на блок.
+  const face = (index: number) => {
+    const paths = palette.map(() => "");
+    for (let i = 0; i < 64; i++) {
       const x = i % 8,
         y = Math.floor(i / 8),
         r = Math.abs(Math.sin(seed + i * 814 + index * 18));
       const top = !index || y < 2 || (y === 2 && r > 0.6);
-      return (
-        <rect
-          key={i}
-          x={x}
-          y={y}
-          width={1.04}
-          height={1.04}
-          fill={palette[(top ? 0 : 3) + (r > 0.85 ? 0 : r > 0.3 ? 1 : 2)]}
-        />
-      );
-    });
+      const color = (top ? 0 : 3) + (r > 0.85 ? 0 : r > 0.3 ? 1 : 2);
+      paths[color] += `M${x} ${y}h1.04v1.04h-1.04Z`;
+    }
+    return paths.map((d, i) => (d ? <path key={i} d={d} fill={palette[i]} /> : null));
+  };
   return (
     <svg className="block-art" viewBox="0 0 32 34" aria-hidden="true">
       <g transform="matrix(1.86 1 -1.86 1 16 1)">{face(0)}</g>

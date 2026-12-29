@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1200" viewBox="0 0 1920 1200">
+  <defs>
+    <radialGradient id="sky" cx="70%" cy="20%" r="74%">
+      <stop stop-color="#343c3e"/><stop offset=".54" stop-color="#141819"/><stop offset="1" stop-color="#060708"/>
+    </radialGradient>
+    <linearGradient id="roll" x2=".95" y2=".43">
+      <stop stop-color="#08090a"/><stop offset=".32" stop-color="#1b2022"/>
+      <stop offset=".52" stop-color="#566062"/><stop offset=".67" stop-color="#8c9797"/>
+      <stop offset=".79" stop-color="#394042"/><stop offset="1" stop-color="#0b0e11"/>
+    </linearGradient>
+    <linearGradient id="black" x1=".26" y1=".37" x2=".7" y2=".69">
+      <stop stop-color="#040507"/><stop offset=".51" stop-color="#111416"/><stop offset=".86" stop-color="#303639"/>
+      <stop offset=".985" stop-color="#6b7576"/><stop offset="1" stop-color="#899193"/>
+    </linearGradient>
+    <linearGradient id="rim" x1=".14" y1="1" x2=".85" y2="0">
+      <stop stop-color="#101314"/><stop offset=".32" stop-color="#51595c"/><stop offset=".54" stop-color="#e7fff9"/>
+      <stop offset=".69" stop-color="#8b9997"/><stop offset="1" stop-color="#1b2022"/>
+    </linearGradient>
+    <linearGradient id="fade" x1=".28" x2=".79" y2=".75">
+      <stop stop-color="#030405"/><stop offset=".55" stop-color="#111416"/><stop offset=".81" stop-color="#2c3233"/><stop offset="1" stop-color="#535c60"/>
+    </linearGradient>
+    <linearGradient id="front" x1=".33" y1=".23" x2=".62" y2=".77">
+      <stop stop-color="#1a2123"/><stop offset=".33" stop-color="#0a0c0d"/><stop offset=".7" stop-color="#050607"/><stop offset="1" stop-color="#131617"/>
+    </linearGradient>
+    <linearGradient id="cut" x1=".29" y1=".98" x2=".8" y2="0">
+      <stop stop-color="#121719"/><stop offset=".3" stop-color="#4f595b"/><stop offset=".55" stop-color="#c0cacb"/><stop offset="1" stop-color="#252b2d"/>
+    </linearGradient>
+    <linearGradient id="shade" x2="0" y2="1"><stop stop-color="#030305" stop-opacity=".26"/><stop offset=".43" stop-opacity="0"/><stop offset="1" stop-color="#030405" stop-opacity=".79"/></linearGradient>
+  </defs>
+  <rect width="1920" height="1200" fill="url(#sky)"/>
+  <path d="M75 1240 C 1192 839 856 222 1629 -97 L2100 -99V1280Z" fill="url(#roll)" stroke="url(#rim)" stroke-width="2"/>
+  <path d="M75 1240 C 1192 839 856 222 1629 -97 C 1110 317 1646 879 960 1350Z" fill="url(#black)"/>
+  <path d="M346 1240 C 1720 926 1025 380 2050 -50 V1290Z" fill="url(#fade)" stroke="url(#rim)" stroke-width="3"/>
+  <path d="M770 1280 C 1643 1005 1322 608 2010 282 L2070 1400Z" fill="url(#front)" stroke="url(#cut)" stroke-width="2"/>
+  <rect width="1920" height="1200" fill="url(#shade)"/>
+</svg>

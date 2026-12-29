@@ -1,4 +1,5 @@
-import { useRefraction } from "./refraction";
+import { useSurface } from "./surface";
+import { createJournal, useJournal } from "./journal";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   asAppError,
@@ -28,7 +29,6 @@ import {
 } from "./api";
 import {
   DEFAULT_APPEARANCE,
-  SPEED,
   applyAppearance,
   applyScale,
   useBackdrop,
@@ -47,7 +47,7 @@ import { ModsPage } from "./components/ModsPage";
 import { PacksPage } from "./components/PacksPage";
 import { Player } from "./components/Player";
 import { shouldLog, type LogEntry } from "./components/LogPanel";
-import { PageStack, SWIPE_MS } from "./components/PageStack";
+import { PageStack } from "./components/PageStack";
 import { Rail, RAIL_PAGES, type Page } from "./components/Rail";
 import { SettingsPage, type SettingsTab } from "./components/SettingsPage";
 import { Splash } from "./components/Splash";
@@ -56,8 +56,9 @@ import { QuietContext, useQuietMode } from "./quiet";
 import { isBusy, runState } from "./runState";
 import "./App.css";
 import "@fontsource-variable/manrope";
-import lake from "../raw/gen/lake.png";
+import obsidian from "./obsidian.svg?no-inline";
 import "./glass.css";
+import "./liquid.css";
 
 // Игра умеет писать в лог тысячами строк; держим в памяти только хвост.
 const MAX_LOG_LINES = 2000;
@@ -107,8 +108,6 @@ function App() {
   useEffect(() => {
     if (loaded.settings && !settings.startupAnimation) setSplashDone(true);
   }, [loaded.settings, settings.startupAnimation]);
-  /** Номер «перезапуска» после крупной смены настроек: идёт ускоренная заставка. */
-  const [relaunch, setRelaunch] = useState(0);
   const [page, setPage] = useState<Page>("play");
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
   const [creating, setCreating] = useState(false);
@@ -120,7 +119,7 @@ function App() {
   const [deleting, setDeleting] = useState<Instance | null>(null);
   const [instances, setInstances] = useState<Instance[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [log, setLog] = useState<LogEntry[]>([]);
+  const [journal] = useState(() => createJournal(MAX_LOG_LINES));
   /** Последний статус запуска каждого инстанса — из него видно, готовится он, играет или упал. */
   const [statuses, setStatuses] = useState<Record<string, Status>>({});
   const [error, setError] = useState<AppError | null>(null);
@@ -138,23 +137,20 @@ function App() {
   const language = resolveLanguage(settings.language);
   const t = useMemo(() => translator(language), [language]);
   const { appearance } = settings;
-  const backgroundUrl = useBackgroundUrl(appearance.background) ?? lake;
+  const backgroundUrl = useBackgroundUrl(appearance.background) ?? obsidian;
   const backdrop = useBackdrop(
     backgroundUrl,
     appearance.backgroundBlur,
     appearance.backgroundDim,
     appearance.background?.toLowerCase().endsWith(".gif") ?? false,
   );
-  useRefraction(
-    backdrop?.dimmed ? backdrop.url : null,
-    page === "play" && settings.layout === "focus" && instances.length > 0 && loaded.settings,
-    appearance.glow,
-    selectedId,
-  );
+
+  useSurface(backdrop?.dimmed ? backdrop.url : null);
   const selected = instances.find((instance) => instance.id === selectedId) ?? null;
-  const selectedLog = useMemo(
-    () => log.filter((entry) => entry.instanceId === selectedId),
-    [log, selectedId],
+  const selectedLog = useJournal(
+    journal,
+    selectedId,
+    page === "play" && settings.layout !== "focus",
   );
 
   useEffect(() => {
@@ -192,20 +188,6 @@ function App() {
     appearance.animations &&
     !REDUCED_MOTION;
   const finishSplash = useCallback(() => setSplashDone(true), []);
-  const finishRelaunch = useCallback(() => setRelaunch(0), []);
-
-  /**
-   * Крупная смена настроек (подтверждённая в окне «точно?»): лаунчер «перезапускается» —
-   * ускоренная заставка закрывает окно, а под ней интерфейс уже меняется. Без анимаций
-   * (выключены в лаунчере, заставке или в системе) — просто меняется.
-   */
-  function relaunchWith(apply: () => void) {
-    const current = latestSettings.current;
-    if (current.startupAnimation && current.appearance.animations && !REDUCED_MOTION) {
-      setRelaunch((count) => count + 1);
-    }
-    apply();
-  }
   const ready = loaded.settings && loaded.instances;
   const bootLines = [
     loaded.settings && t("boot.settings"),
@@ -230,7 +212,7 @@ function App() {
       const changed = pendingStatuses;
       pendingLog = [];
       pendingStatuses = {};
-      if (lines.length > 0) setLog((current) => [...current, ...lines].slice(-MAX_LOG_LINES));
+      if (lines.length > 0) journal.append(lines);
       if (Object.keys(changed).length > 0) setStatuses((current) => ({ ...current, ...changed }));
     };
     const push = (entry: LogEntry) => {
@@ -395,7 +377,7 @@ function App() {
         selected === instance.id ? (rest[Math.min(at, rest.length - 1)]?.id ?? null) : selected,
       );
       setStatuses(({ [instance.id]: _deleted, ...rest }) => rest);
-      setLog((current) => current.filter((entry) => entry.instanceId !== instance.id));
+      journal.clear(instance.id);
       setError(null);
     } catch (err) {
       setError(asAppError(err));
@@ -510,7 +492,6 @@ function App() {
             backgroundUrl={backgroundUrl}
             onPickBackground={(file) => changeBackground(() => setBackground(file))}
             onClearBackground={() => changeBackground(clearBackground)}
-            onRelaunch={relaunchWith}
             onResetAppearance={() =>
               // Картинку фона не трогаем: для неё есть своя кнопка «убрать».
               handleSettings((current) => ({
@@ -547,6 +528,7 @@ function App() {
     statuses,
     selected,
     log: selectedLog,
+    journal,
     onSelect: setSelectedId,
     onPlay: handlePlay,
     onStop: handleStop,
@@ -567,7 +549,7 @@ function App() {
             // Пока она готовится (и у живого GIF) затемнение — отдельным слоем.
             <>
               <div className="backdrop" style={{ backgroundImage: `url(${backdrop.url})` }} />
-              {!backdrop.dimmed && (
+              {!backdrop.dimmed && appearance.backgroundDim > 0 && (
                 <div className="backdrop-dim" style={{ opacity: appearance.backgroundDim / 100 }} />
               )}
             </>
@@ -575,6 +557,7 @@ function App() {
 
           <div
             className="app has-backdrop"
+            data-custom={Boolean(appearance.background)}
             data-scene={page === "play" && settings.layout === "focus"}
           >
             <Rail
@@ -618,7 +601,6 @@ function App() {
               <PageStack
                 page={page}
                 animate={appearance.animations && !REDUCED_MOTION}
-                duration={SWIPE_MS * SPEED[appearance.animationSpeed]}
                 render={renderPage}
               />
 
@@ -685,9 +667,6 @@ function App() {
                 />
               )}
             {showSplash && <Splash ready={ready} lines={bootLines} onDone={finishSplash} />}
-            {relaunch > 0 && !showSplash && (
-              <Splash key={relaunch} fast ready lines={bootLines} onDone={finishRelaunch} />
-            )}
           </div>
         </CrashContext.Provider>
       </QuietContext.Provider>

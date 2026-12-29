@@ -1,4 +1,4 @@
-/* effortlauncher — базовые стили виджетов. Тема V2 живёт в glass.css.
+/* effortlauncher — базовые стили виджетов. Тема V2 живёт в glass.css и liquid.css.
    Все цвета — переменные: на них потом встанут темы. */
 
 :root {
@@ -30,7 +30,7 @@
   --ease-swipe: cubic-bezier(0.16, 1, 0.3, 1);
   /* Скорость анимаций из настроек: 1.5 — медленно, 0.6 — быстро (appearance.ts). */
   --speed: 1;
-  --swipe-time: calc(0.45s * var(--speed));
+  --swipe-time: calc(0.24s * var(--speed));
 
   /* "Effort Symbols" вторым: символы, которых нет в основном шрифте, — из него (fonts.css). */
   --mono: "JetBrains Mono", "Effort Symbols", ui-monospace, "Cascadia Mono", Consolas, monospace;
@@ -176,7 +176,7 @@ button:disabled {
   min-height: 0;
 }
 
-/* Страницы лежат друг на друге в одной клетке сетки: пока одна уезжает, другая въезжает. */
+/* В окне смонтирована только активная страница. */
 .page-stack {
   display: grid;
   flex: 1;
@@ -192,13 +192,9 @@ button:disabled {
   min-height: 0;
 }
 
-.page-layer.out {
-  pointer-events: none;
-}
-
 /* Переход между страницами — как выбрано в настройках (data-page-animation). */
 
-/* «Свайп» — как slidefadevert в Hyprland: страница сдвигается на 15% высоты и растворяется. */
+/* Вертикальный сдвиг на 16px с проявлением. */
 :root[data-page-animation="swipe"] .page-layer.in.down {
   animation: page-in-from-below var(--swipe-time) var(--ease-swipe) both;
 }
@@ -207,28 +203,15 @@ button:disabled {
   animation: page-in-from-above var(--swipe-time) var(--ease-swipe) both;
 }
 
-:root[data-page-animation="swipe"] .page-layer.out.down {
-  animation: page-out-upwards var(--swipe-time) var(--ease-swipe) both;
-}
-
-:root[data-page-animation="swipe"] .page-layer.out.up {
-  animation: page-out-downwards var(--swipe-time) var(--ease-swipe) both;
-}
-
-/* «Всплытие»: новая страница поднимается на пару строк и проявляется, старая не двигается,
-   а гаснет вдвое быстрее — глаз сразу смотрит на новую. */
+/* Приподнимаем новую страницу на 8px. */
 :root[data-page-animation="rise"] .page-layer.in {
   animation: page-rise var(--swipe-time) var(--ease-swipe) both;
-}
-
-:root[data-page-animation="rise"] .page-layer.out {
-  animation: page-fade-out calc(var(--swipe-time) * 0.5) ease-out both;
 }
 
 @keyframes page-rise {
   from {
     opacity: 0;
-    transform: translateY(18px) scale(0.985);
+    transform: translateY(8px);
   }
 }
 
@@ -237,18 +220,8 @@ button:disabled {
   animation: page-fade-in calc(var(--swipe-time) * 0.8) var(--ease-swipe) both;
 }
 
-:root[data-page-animation="fade"] .page-layer.out {
-  animation: page-fade-out calc(var(--swipe-time) * 0.8) var(--ease-swipe) both;
-}
-
 @keyframes page-fade-in {
   from {
-    opacity: 0;
-  }
-}
-
-@keyframes page-fade-out {
-  to {
     opacity: 0;
   }
 }
@@ -262,67 +235,31 @@ button:disabled {
   animation: page-in-from-left var(--swipe-time) var(--ease-swipe) both;
 }
 
-:root[data-page-animation="slide"] .page-layer.out.down {
-  animation: page-out-leftwards var(--swipe-time) var(--ease-swipe) both;
-}
-
-:root[data-page-animation="slide"] .page-layer.out.up {
-  animation: page-out-rightwards var(--swipe-time) var(--ease-swipe) both;
-}
-
 @keyframes page-in-from-right {
   from {
     opacity: 0;
-    transform: translateX(8%);
+    transform: translateX(18px);
   }
 }
 
 @keyframes page-in-from-left {
   from {
     opacity: 0;
-    transform: translateX(-8%);
-  }
-}
-
-@keyframes page-out-leftwards {
-  to {
-    opacity: 0;
-    transform: translateX(-8%);
-  }
-}
-
-@keyframes page-out-rightwards {
-  to {
-    opacity: 0;
-    transform: translateX(8%);
+    transform: translateX(-18px);
   }
 }
 
 @keyframes page-in-from-below {
   from {
     opacity: 0;
-    transform: translateY(15%);
+    transform: translateY(16px);
   }
 }
 
 @keyframes page-in-from-above {
   from {
     opacity: 0;
-    transform: translateY(-15%);
-  }
-}
-
-@keyframes page-out-upwards {
-  to {
-    opacity: 0;
-    transform: translateY(-15%);
-  }
-}
-
-@keyframes page-out-downwards {
-  to {
-    opacity: 0;
-    transform: translateY(15%);
+    transform: translateY(-16px);
   }
 }
 

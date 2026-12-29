@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Liquid } from "./Liquid";
+import { useCallback, useEffect, useRef, useState, useLayoutEffect, type ReactNode } from "react";
 import {
   asAppError,
   CONTENT_KINDS,
@@ -189,6 +190,10 @@ function PackDetail({
     );
   }
 
+  const scroller = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0;
+  }, [filter, show, tab, order]);
   const all = items ?? [];
   const ofTab = all.filter((item) => item.kind === tab);
   const needle = filter.trim().toLowerCase();
@@ -215,6 +220,7 @@ function PackDetail({
       />
 
       <div className="pack-tabs" role="tablist">
+        <Liquid value={tab} />
         {CONTENT_KINDS.map((kind) => {
           const list = all.filter((item) => item.kind === kind);
           return (
@@ -254,6 +260,7 @@ function PackDetail({
           />
         </label>
         <div className="segmented pack-show" role="radiogroup">
+          <Liquid value={show} />
           {(
             [
               ["all", "packs.showAll"],
@@ -300,7 +307,7 @@ function PackDetail({
         </button>
       </div>
 
-      <div className="pack-scroll">
+      <div className="pack-scroll" ref={scroller}>
         {busy && <p className="pack-note">{t("packs.busy")}</p>}
         {tab === "mod" && !loader && ofTab.length > 0 && (
           <p className="pack-note warn">{t("packs.vanillaMods")}</p>
@@ -316,12 +323,17 @@ function PackDetail({
           <p className="pack-note">{t("packs.nothingFound")}</p>
         )}
 
-        <ul className="content-list">
-          {shown.map((item) => {
+        <ContentRows items={shown}>
+          {(item, index) => {
             const key = `${item.kind}:${item.name}`;
             const pending = working.includes(key);
             return (
-              <li key={key} className={item.enabled ? "content-row" : "content-row off"}>
+              <li
+                key={key}
+                aria-posinset={index + 1}
+                aria-setsize={shown.length}
+                className={item.enabled ? "content-row" : "content-row off"}
+              >
                 <button
                   type="button"
                   role="switch"
@@ -374,8 +386,8 @@ function PackDetail({
                 </button>
               </li>
             );
-          })}
-        </ul>
+          }}
+        </ContentRows>
       </div>
     </div>
   );
@@ -484,5 +496,51 @@ function ContentIcon({ item }: { item: ContentItem }) {
         <BoxIcon size={20} />
       )}
     </div>
+  );
+}
+
+// Высота строки фиксирована, даже если у мода длинное имя. Оставляем по
+// шесть строк запаса с обеих сторон для колеса и навигации с клавиатуры.
+function ContentRows({
+  items,
+  children,
+}: {
+  items: ContentItem[];
+  children: (item: ContentItem, index: number) => ReactNode;
+}) {
+  const ref = useRef<HTMLUListElement>(null);
+  const [range, setRange] = useState([0, 18]);
+  const height = 68;
+  useLayoutEffect(() => {
+    const list = ref.current!,
+      pane = list.parentElement!;
+    function update() {
+      const offset = pane.getBoundingClientRect().top - list.getBoundingClientRect().top;
+      const start = Math.max(0, Math.floor(offset / height) - 6);
+      const end = Math.min(items.length, Math.ceil((offset + pane.clientHeight) / height) + 6);
+      setRange((old) => (old[0] === start && old[1] === end ? old : [start, end]));
+    }
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(pane);
+    pane.addEventListener("scroll", update, { passive: true });
+    return () => {
+      observer.disconnect();
+      pane.removeEventListener("scroll", update);
+    };
+  }, [items.length]);
+  const start = Math.min(range[0], Math.max(0, items.length - 1)),
+    end = Math.max(start + 1, range[1]);
+  return (
+    <ul
+      className="content-list"
+      ref={ref}
+      style={{
+        paddingTop: start * height,
+        paddingBottom: Math.max(0, items.length - end) * height,
+      }}
+    >
+      {items.slice(start, end).map((item, i) => children(item, start + i))}
+    </ul>
   );
 }

@@ -1,3 +1,4 @@
+import { Liquid } from "./Liquid";
 import type { RailStyle } from "../api";
 import { useT } from "../i18n";
 import { GearIcon, UserIcon } from "./icons";
@@ -34,6 +35,7 @@ export function Rail({ page, variant, onNavigate }: Props) {
         <small>V2</small>
       </button>
       <nav className={"glass switcher " + variant}>
+        <Liquid value={page} />
         {tabs.map((item) => (
           <button key={item} {...props(item)}>
             <Glyph name={item === "play" ? "home" : item} size={18} />

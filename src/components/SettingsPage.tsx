@@ -1,3 +1,4 @@
+import { Liquid } from "./Liquid";
 import { useState, type ReactNode } from "react";
 import {
   asAppError,
@@ -73,11 +74,6 @@ interface Props {
   onPickBackground: (file: File) => void;
   onClearBackground: () => void;
   onResetAppearance: () => void;
-  /**
-   * Крупная смена (язык, вид, стиль, шрифт, панель…) после «точно?»: лаунчер
-   * «перезапускается» с ускоренной заставкой, под которой `apply` меняет интерфейс.
-   */
-  onRelaunch: (apply: () => void) => void;
   /** Для «хранилища»: меняется вместе с инстансами — от них зависит, какие версии заняты. */
   instancesKey: string;
   /** Выбранная сборка — под неё вкладка «java» советует память. */
@@ -94,17 +90,13 @@ export function SettingsPage({
   onPickBackground,
   onClearBackground,
   onResetAppearance,
-  onRelaunch,
   instancesKey,
   instance,
   onError,
 }: Props) {
   const t = useT();
   const { appearance } = settings;
-  /** Крупная смена, ждущая ответа в окне «точно?». */
-  const [pending, setPending] = useState<(() => void) | null>(null);
-  /** Сначала спросить, потом «перезапустить» лаунчер с этой сменой. */
-  const ask = (apply: () => void) => setPending(() => apply);
+  const [pending, setPending] = useState(false);
   const setAppearance = (patch: Partial<Appearance>) =>
     onChange((current) => ({ ...current, appearance: { ...current.appearance, ...patch } }));
 
@@ -112,13 +104,14 @@ export function SettingsPage({
     <section className="page settings-page">
       <header className="page-header">
         <h1 className="prompt">{t("settings.title")}</h1>
-        <button type="button" className="button" onClick={() => ask(onResetAppearance)}>
+        <button type="button" className="button" onClick={() => setPending(true)}>
           {appearance.icons && <ResetIcon size={15} />}
           {t("settings.reset")}
         </button>
       </header>
 
       <div className="settings-tabs" role="tablist" aria-label={t("settings.title")}>
+        <Liquid value={tab} />
         {SETTINGS_TABS.map((item) => {
           const [label, Icon] = TABS[item];
           return (
@@ -152,9 +145,7 @@ export function SettingsPage({
                   ["ru", "русский"],
                   ["en", "english"],
                 ]}
-                onChange={(language) =>
-                  ask(() => onChange((current) => ({ ...current, language })))
-                }
+                onChange={(language) => onChange((current) => ({ ...current, language }))}
               />
             </Row>
 
@@ -204,7 +195,7 @@ export function SettingsPage({
                   ["new", t("settings.lookNew")],
                   ["classic", t("settings.lookClassic")],
                 ]}
-                onChange={(preset) => ask(() => setAppearance(LOOK_PRESETS[preset]))}
+                onChange={(preset) => setAppearance(LOOK_PRESETS[preset])}
               />
             </Row>
 
@@ -244,7 +235,7 @@ export function SettingsPage({
                   ["sharp", t("settings.cornersSharp")],
                   ["rounded", t("settings.cornersRounded")],
                 ]}
-                onChange={(corners) => ask(() => setAppearance({ corners }))}
+                onChange={(corners) => setAppearance({ corners })}
               />
             </Row>
 
@@ -256,7 +247,7 @@ export function SettingsPage({
                   ["modern", t("settings.uiStyleModern")],
                   ["classic", t("settings.uiStyleClassic")],
                 ]}
-                onChange={(uiStyle) => ask(() => setAppearance({ uiStyle }))}
+                onChange={(uiStyle) => setAppearance({ uiStyle })}
               />
             </Row>
 
@@ -346,7 +337,7 @@ export function SettingsPage({
                   ["system", t("settings.fontSystem")],
                 ]}
                 optionClass={(font) => `font-sample font-${font}`}
-                onChange={(font) => ask(() => setAppearance({ font }))}
+                onChange={(font) => setAppearance({ font })}
               />
             </Row>
 
@@ -355,7 +346,7 @@ export function SettingsPage({
                 label={t("settings.scale")}
                 value={String(appearance.scale)}
                 options={SCALES.map((scale) => [String(scale), `${scale}%`])}
-                onChange={(scale) => ask(() => setAppearance({ scale: Number(scale) }))}
+                onChange={(scale) => setAppearance({ scale: Number(scale) })}
               />
             </Row>
 
@@ -367,7 +358,7 @@ export function SettingsPage({
                   ["left", t("settings.railLeft")],
                   ["right", t("settings.railRight")],
                 ]}
-                onChange={(railSide) => ask(() => setAppearance({ railSide }))}
+                onChange={(railSide) => setAppearance({ railSide })}
               />
             </Row>
 
@@ -387,7 +378,7 @@ export function SettingsPage({
                   ["icons", t("settings.railStyleIcons")],
                   ["text", t("settings.railStyleText")],
                 ]}
-                onChange={(railStyle) => ask(() => setAppearance({ railStyle }))}
+                onChange={(railStyle) => setAppearance({ railStyle })}
               />
             </Row>
 
@@ -520,15 +511,15 @@ export function SettingsPage({
           title={t("settings.confirmTitle")}
           text={t("settings.confirmText")}
           confirmLabel={t("settings.confirmApply")}
-          onConfirm={() => onRelaunch(pending)}
-          onClose={() => setPending(null)}
+          onConfirm={() => onResetAppearance()}
+          onClose={() => setPending(false)}
         />
       )}
     </section>
   );
 }
 
-/** Рамка вокруг пунктов одной вкладки; строки внутри разделены линиями. */
+/** Содержимое одной вкладки настроек. */
 function Card({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <div className="settings-card">

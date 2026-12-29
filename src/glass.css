@@ -80,8 +80,6 @@ input:focus-visible {
 .app .dialog,
 .app .menu {
   background: var(--lens);
-  -webkit-backdrop-filter: blur(20px) saturate(155%);
-  backdrop-filter: blur(20px) saturate(155%);
   border: 0;
   box-shadow:
     var(--rim),
@@ -189,8 +187,8 @@ input:focus-visible {
     0 2px 6px #0001;
   color: #fff;
 }
-.switcher.icons span,
-.switcher.auto:not(:hover, :focus-within) span,
+.switcher.icons button span,
+.switcher.auto:not(:hover, :focus-within) button span,
 .switcher.text svg {
   display: none;
 }
@@ -334,7 +332,7 @@ input:focus-visible {
 }
 .hero .launch:hover:enabled {
   transform: translateY(-2px);
-  filter: brightness(1.09);
+
 }
 .hero .launch:active:enabled {
   transform: scale(0.97);
@@ -397,7 +395,7 @@ input:focus-visible {
   width: 39px;
   height: 42px;
   flex-shrink: 0;
-  filter: drop-shadow(0 3px 5px #0003);
+
 }
 .shelf-name {
   display: flex;
@@ -459,8 +457,6 @@ input:focus-visible {
 .sheet::backdrop,
 .overlay {
   background: #01061066;
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
 }
 .sheet-body {
   padding: 20px 26px 26px;
@@ -626,8 +622,6 @@ input:focus-visible {
 .app[data-scene="false"] .page-stack {
   margin: 0 var(--pad) 3.8vh;
   background: linear-gradient(115deg, #18263744, #070d195e), rgba(8, 15, 26, var(--panel-alpha));
-  -webkit-backdrop-filter: blur(26px) saturate(135%);
-  backdrop-filter: blur(26px) saturate(135%);
   border-radius: calc(var(--radius) * 2.8);
   box-shadow: var(--rim);
 }
@@ -814,7 +808,7 @@ input:focus-visible {
 }
 @media (max-width: 700px) {
   .mast .brand strong,
-  .switcher:not(.text) span {
+  .switcher:not(.text) button span {
     display: none;
   }
   .switcher button {

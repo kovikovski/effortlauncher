@@ -1,3 +1,4 @@
+import { Liquid } from "./Liquid";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   asAppError,
@@ -114,7 +115,9 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
     }
   }
 
-  const loaderName = t(LOADERS.find(([kind]) => kind === loaderKind)?.[1] ?? "create.loaderVanilla");
+  const loaderName = t(
+    LOADERS.find(([kind]) => kind === loaderKind)?.[1] ?? "create.loaderVanilla",
+  );
 
   return (
     <form className="create-form" onSubmit={submit}>
@@ -163,6 +166,7 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
       <div className="loader-field">
         <span className="loader-label">{t("create.loaderLabel")}</span>
         <div className="choice" role="radiogroup" aria-label={t("create.loaderLabel")}>
+          <Liquid value={loaderKind} />
           {LOADERS.map(([kind, label, ready]) => (
             <button
               key={kind}
@@ -188,7 +192,10 @@ export function CreateInstanceForm({ initial, onSubmit }: Props) {
         (loader.versions === null ? (
           loader.error ? (
             <p className="form-error">
-              {t("create.loaderFailed", { loader: loaderName, detail: describeError(loader.error, t) })}
+              {t("create.loaderFailed", {
+                loader: loaderName,
+                detail: describeError(loader.error, t),
+              })}
             </p>
           ) : (
             <span className="versions-loading">

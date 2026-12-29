@@ -1,3 +1,4 @@
+import { Liquid } from "./Liquid";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   asAppError,
@@ -355,6 +356,7 @@ export function ModsPage({
         <aside className="catalog-filters" aria-label={t("mods.filters")}>
           <FilterGroup title={t("mods.sourceLabel")}>
             <div className="segmented" role="radiogroup" aria-label={t("mods.sourceLabel")}>
+              <Liquid value={source} />
               {(["modrinth", "curseforge"] as const).map((item) => {
                 const off = item === "curseforge" && !curseforge;
                 return (
@@ -424,6 +426,7 @@ export function ModsPage({
 
         <div className="catalog-results">
           <div className="catalog-kinds" role="tablist" aria-label={t("mods.kindLabel")}>
+            <Liquid value={kind} />
             {CONTENT_KINDS.map((item) => (
               <button
                 key={item}
