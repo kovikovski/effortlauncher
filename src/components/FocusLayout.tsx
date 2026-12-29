@@ -1,19 +1,15 @@
-import { useEffect, useState } from "react";
-import { loaderSuffix, loaderTag, type Instance, type Status } from "../api";
-import { useT } from "../i18n";
-import { useMediaQuery } from "../media";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { memoryAdvice, type Instance, type Section, type Status } from "../api";
+import { describeStatus, percentOf, useT } from "../i18n";
 import { isBusy, runState } from "../runState";
-import { MoreIcon, PlusIcon } from "./icons";
-import { InstanceIcon } from "./InstanceIcon";
+import { MoreIcon, PlusIcon, SearchIcon } from "./icons";
+import { Glyph, PackArt } from "./GlassIcons";
+import { Library, Sheet } from "./Library";
 import { MenuButton } from "./InstanceMenu";
 import { InstanceState } from "./InstanceState";
-import { LogDrawer } from "./LogDrawer";
-import type { LogEntry } from "./LogPanel";
+import { LogPanel, type LogEntry } from "./LogPanel";
 import { PlayButton } from "./PlayButton";
 import { PlayStats } from "./PlayStats";
-
-/** Ниже этого витрина столбиком не помещается целиком. */
-const LOW_WINDOW = "(max-height: 600px)";
 
 interface Props {
   instances: Instance[];
@@ -22,17 +18,53 @@ interface Props {
   log: LogEntry[];
   onSelect: (id: string) => void;
   onPlay: (id: string) => void;
-  /** Остановить игру инстанса (кнопка «играть», пока игра идёт). */
   onStop: (id: string) => void;
   onNew: () => void;
-  /** Меню действий с инстансом в точке окна; `toggle` — открыто кнопкой «⋯». */
+  onWallpaper: (file: File) => Promise<void>;
+  onFolder: (id: string) => void;
+  onPacks: () => void;
+  memory: number;
   onMenu: (id: string, x: number, y: number, toggle?: boolean) => void;
 }
 
-/**
- * Раскладка «витрина»: выбранная сборка крупно по центру — «готова к запуску», с большой
- * кнопкой «играть»; остальные — лентой внизу. ← / → листают сборки, Enter — играть.
- */
+const loaderNames = { neoForge: "NeoForge", vanilla: "Vanilla", fabric: "Fabric", forge: "Forge" };
+const pinKey = "effort.v2.pins";
+const pinId = (item: Instance) => item.id + ":" + item.createdAt;
+function readPins(): string[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(pinKey) ?? "[]");
+    return Array.isArray(list) ? list.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+function ModCount({ instance, onClick }: { instance: Instance; onClick: () => void }) {
+  const t = useT();
+  const [mods, setMods] = useState<number>();
+  useEffect(() => {
+    let live = true;
+    const load = () =>
+      memoryAdvice(instance.id)
+        .then((result) => {
+          if (live) setMods(result.mods);
+        })
+        .catch(() => {});
+    void load();
+    window.addEventListener("focus", load);
+    return () => {
+      live = false;
+      window.removeEventListener("focus", load);
+    };
+  }, [instance.id]);
+  if (!mods) return null;
+  return (
+    <button className="mod-total" onClick={onClick}>
+      <Glyph name="packs" size={16} />
+      {t("v2.mods")} · {mods}
+    </button>
+  );
+}
+
 export function FocusLayout({
   instances,
   statuses,
@@ -43,149 +75,313 @@ export function FocusLayout({
   onStop,
   onNew,
   onMenu,
+  onFolder,
+  onPacks,
+  memory,
+  onWallpaper,
 }: Props) {
   const t = useT();
-  const [logOpen, setLogOpen] = useState(false);
-  /** Мало места по высоте — витрина ложится в строку, чтобы кнопка была видна всегда. */
-  const inRow = useMediaQuery(LOW_WINDOW) || logOpen;
+  const [panel, setPanel] = useState<Section | "search" | "console" | null>(null);
+  const [query, setQuery] = useState("");
+  const [pins, setPins] = useState(readPins);
+  const strip = useRef<HTMLDivElement>(null);
   const state = runState(selected ? statuses[selected.id] : undefined);
-
-  function play(id: string) {
-    onSelect(id);
-    setLogOpen(true);
-    onPlay(id);
+  const pinned = (item: Instance) => pins.includes(pinId(item));
+  const sorted = useMemo(
+    () =>
+      [...instances].sort(
+        (a, b) =>
+          Number(pinned(b)) - Number(pinned(a)) || (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0),
+      ),
+    [instances, pins],
+  );
+  const filtered = sorted.filter((item) =>
+    [item.name, item.mcVersion, item.loader.kind, item.description]
+      .join(" ")
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
+  function pin(item: Instance) {
+    const next = pinned(item) ? pins.filter((x) => x !== pinId(item)) : [...pins, pinId(item)];
+    setPins(next);
+    try {
+      localStorage.setItem(pinKey, JSON.stringify(next));
+    } catch {
+      /* Сеанс без постоянного хранилища. */
+    }
   }
-
-  // Стрелки и Enter — только когда человек ничего не печатает и не стоит на кнопке
-  // (у кнопки Enter и так нажимает её саму).
+  function close() {
+    setPanel(null);
+    setQuery("");
+  }
+  function select(id: string) {
+    onSelect(id);
+    close();
+  }
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, button, [role=dialog], [role=menu]")) return;
-      if (event.altKey || event.ctrlKey || event.metaKey || instances.length === 0) return;
-      const at = instances.findIndex((instance) => instance.id === selected?.id);
-      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-        event.preventDefault();
-        const step = event.key === "ArrowRight" ? 1 : -1;
-        const next = instances[(Math.max(at, 0) + step + instances.length) % instances.length];
-        onSelect(next.id);
-      } else if (event.key === "Enter" && selected && !isBusy(state)) {
-        event.preventDefault();
-        play(selected.id);
+    strip.current
+      ?.querySelector('[aria-pressed="true"]')
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [selected?.id, sorted]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (
+        panel ||
+        document.querySelector("[role=dialog],[role=menu],.page-layer.out .scene,.splash")
+      )
+        return;
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyK") {
+        e.preventDefault();
+        setPanel("search");
+        return;
+      }
+      if (
+        e.altKey ||
+        e.metaKey ||
+        e.ctrlKey ||
+        !selected ||
+        (e.target as HTMLElement)?.closest("input,textarea,select")
+      )
+        return;
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        const at = sorted.findIndex((i) => i.id === selected.id);
+        const id =
+          sorted[(at + (e.key === "ArrowRight" ? 1 : -1) + sorted.length) % sorted.length].id;
+        onSelect(id);
+        if (strip.current?.contains(document.activeElement))
+          strip.current
+            .querySelectorAll("button")
+            [sorted.findIndex((item) => item.id === id)]?.focus();
+      } else if (
+        e.key === "Enter" &&
+        !e.repeat &&
+        !isBusy(state) &&
+        !(e.target as HTMLElement)?.closest("button")
+      ) {
+        e.preventDefault();
+        onPlay(selected.id);
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
   });
-
+  const pack = (item: Instance) => (
+    <>
+      <PackArt instance={item} />
+      <span className="shelf-name">
+        <strong>{item.name}</strong>
+        <small>
+          {item.mcVersion} · {loaderNames[item.loader.kind]}
+        </small>
+      </span>
+      {panel !== "search" && pinned(item) && <Glyph name="star" size={13} fill />}
+      {isBusy(runState(statuses[item.id])) && <i className="beacon" />}
+    </>
+  );
+  const loader = selected?.loader;
+  const ram = (selected?.memoryMb ?? memory) / 1024;
   return (
-    <section className={inRow ? "page focus-page in-row" : "page focus-page"}>
-      {/* «Новый» — плиткой среди сборок, второй кнопки наверху не нужно. */}
-      <header className="page-header">
-        <h1 className="prompt">{t("instances.title")}</h1>
-      </header>
-
-      <div className="focus-stage">
-        {selected ? (
-          // key — чтобы при выборе другой сборки витрина появлялась заново, с анимацией.
-          <div
-            key={selected.id}
-            className="focus-hero"
-            onContextMenu={(event) => {
-              event.preventDefault();
-              onMenu(selected.id, event.clientX, event.clientY);
-            }}
-          >
-            {/* Своя картинка — на месте большой буквы. */}
-            {selected.icon ? (
-              <InstanceIcon instance={selected} className="focus-mark" />
-            ) : (
-              <div className="focus-mark" aria-hidden="true">
-                {initial(selected.name)}
-              </div>
-            )}
-            <div className="focus-info">
-              <h2 className="focus-name" title={selected.name}>
-                {selected.name}
-              </h2>
-              <code className="focus-command">
-                <span className="sign">$</span> {selected.mcVersion} {loaderTag(selected.loader)}
-              </code>
-              <InstanceState state={state} loader={selected.loader} instanceId={selected.id} />
-              <PlayStats instance={selected} state={state} />
-            </div>
-            <div className="focus-actions">
-              <PlayButton
-                state={state}
-                onPlay={() => play(selected.id)}
-                onStop={() => onStop(selected.id)}
-                className="big focus-play"
-                iconSize={18}
-              />
-              <MenuButton
-                label={t("instances.menu")}
-                onMenu={(x, y, toggle) => onMenu(selected.id, x, y, toggle)}
-              >
-                <MoreIcon size={18} />
-              </MenuButton>
-            </div>
-          </div>
-        ) : (
-          <p className="empty">{t("instances.empty")}</p>
-        )}
-      </div>
-
-      {/* Лента есть всегда: даже без сборок в ней «+» — создать первую. */}
-      <div className="focus-strip" role="list">
-        {instances.map((instance) => {
-          const tileState = runState(statuses[instance.id]);
-          return (
-            <button
-              key={instance.id}
-              type="button"
-              role="listitem"
-              className={instance.id === selected?.id ? "focus-tile selected" : "focus-tile"}
-              onClick={() => onSelect(instance.id)}
-              onDoubleClick={() => !isBusy(tileState) && play(instance.id)}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                onSelect(instance.id);
-                onMenu(instance.id, event.clientX, event.clientY);
-              }}
-              title={instance.name}
-            >
-              {/* Точка: играет, готовится, упала (в покое её не видно). */}
-              <span className={`focus-dot ${tileState.kind}`} aria-hidden="true" />
-              <span className="focus-tile-name">{instance.name}</span>
-              <code className="focus-tile-version">
-                {instance.mcVersion}
-                {loaderSuffix(instance.loader)}
-              </code>
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          className="focus-tile new"
-          onClick={onNew}
-          aria-label={t("instances.newTitle")}
-          title={t("instances.newTitle")}
+    <section className="scene">
+      <div className="stage">
+        <div
+          className={selected && selected.name.length > 14 ? "hero long" : "hero"}
+          key={selected?.id}
+          onContextMenu={(e) => {
+            if (selected) onMenu(selected.id, e.clientX, e.clientY);
+          }}
         >
-          <PlusIcon size={18} />
-        </button>
+          <div className="edition">
+            <i className="beacon" />
+            Minecraft Java Edition
+          </div>
+          <h1 title={selected?.name}>{selected?.name ?? t("v2.first")}</h1>
+          {selected && loader ? (
+            <>
+              <div className="build-data">
+                <span>{selected.mcVersion}</span>
+                <b>·</b>
+                <span>
+                  {loaderNames[loader.kind]}
+                  {loader.kind !== "vanilla" && " " + loader.version}
+                </span>
+              </div>
+              <div className="details">
+                <ModCount instance={selected} onClick={onPacks} />
+                <span title={t("v2.ram")}>
+                  <Glyph name="ram" size={17} />
+                  {Number(ram.toFixed(2)).toLocaleString(t("stats.locale"))}{" "}
+                  {t("stats.locale") === "ru" ? "ГБ" : "GB"}
+                </span>
+                {selected.lastPlayed !== null &&
+                  state.kind !== "preparing" &&
+                  state.kind !== "stopping" && (
+                    <span className="time">
+                      <Glyph name="time" size={16} />
+                      <PlayStats instance={selected} state={state} />
+                    </span>
+                  )}
+              </div>
+              <div className="launch-row">
+                <PlayButton
+                  state={state}
+                  onPlay={() => onPlay(selected.id)}
+                  onStop={() => onStop(selected.id)}
+                  className="launch"
+                  iconSize={26}
+                />
+                <button
+                  className="glass orb"
+                  title={t("v2.folder")}
+                  aria-label={t("v2.folder")}
+                  onClick={() => onFolder(selected.id)}
+                >
+                  <Glyph name="folder" size={22} />
+                </button>
+                <MenuButton
+                  className="glass orb"
+                  label={t("instances.menu")}
+                  onMenu={(x, y, toggle) => onMenu(selected.id, x, y, toggle)}
+                >
+                  <MoreIcon size={22} />
+                </MenuButton>
+              </div>
+              {state.kind !== "idle" && (
+                <div className="progress-info" role="status">
+                  {state.kind === "preparing" ? (
+                    <>
+                      <span>{describeStatus(state.status, t)}</span>
+                      <progress
+                        max={100}
+                        value={state.download ? percentOf(state.download) : undefined}
+                      />
+                    </>
+                  ) : (
+                    <InstanceState instanceId={selected.id} state={state} />
+                  )}
+                </div>
+              )}
+            </>
+          ) : (
+            <button className="play launch" onClick={onNew}>
+              <PlusIcon />
+              {t("instances.newTitle")}
+            </button>
+          )}
+        </div>
       </div>
-
-      <LogDrawer
-        title={selected ? t("log.of", { name: selected.name }) : t("log.title")}
-        entries={log}
-        open={logOpen}
-        onToggle={() => setLogOpen((open) => !open)}
-      />
+      {selected && (
+        <footer className="controls">
+          <div className="glass shelf">
+            <button
+              className="orb"
+              title={t("v2.search") + " · Ctrl+K"}
+              aria-label={t("v2.search")}
+              onClick={() => setPanel("search")}
+            >
+              <SearchIcon size={20} />
+            </button>
+            <div
+              className="pack-strip"
+              ref={strip}
+              onWheel={(e) => {
+                if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY;
+              }}
+            >
+              {sorted.map((item) => (
+                <button
+                  key={item.id}
+                  className="pack"
+                  title={item.name}
+                  aria-pressed={selected.id === item.id}
+                  onClick={() => onSelect(item.id)}
+                  onDoubleClick={() => {
+                    if (!isBusy(runState(statuses[item.id]))) onPlay(item.id);
+                  }}
+                  onContextMenu={(e) => {
+                    onSelect(item.id);
+                    onMenu(item.id, e.clientX, e.clientY);
+                  }}
+                >
+                  {pack(item)}
+                </button>
+              ))}
+            </div>
+            <button
+              className="orb"
+              onClick={onNew}
+              aria-label={t("instances.newTitle")}
+              title={t("instances.newTitle") + " · Ctrl+N"}
+            >
+              <PlusIcon size={22} />
+            </button>
+          </div>
+          <div className="glass tools">
+            {(["worlds", "screenshots", "console"] as const).map((s) => (
+              <button
+                key={s}
+                title={t(`v2.${s}`)}
+                aria-label={t(`v2.${s}`)}
+                onClick={() => setPanel(s)}
+              >
+                <Glyph name={s} size={21} />
+                <span>{t(`v2.${s}`)}</span>
+              </button>
+            ))}
+          </div>
+        </footer>
+      )}
+      {panel === "search" && (
+        <Sheet title={t("v2.search")} close={close}>
+          <input
+            className="finder"
+            value={query}
+            placeholder={t("v2.find")}
+            aria-label={t("v2.find")}
+            onChange={(e) => setQuery(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && filtered.length) select(filtered[0].id);
+            }}
+          />
+          <div className="lib-list">
+            {!filtered.length && <p className="lib-empty">{t("v2.none")}</p>}
+            {filtered.map((item) => (
+              <div className="result" key={item.id}>
+                <button
+                  className="pack"
+                  aria-pressed={selected?.id === item.id}
+                  onClick={() => select(item.id)}
+                >
+                  {pack(item)}
+                </button>
+                <button
+                  className="orb"
+                  aria-label={t(pinned(item) ? "v2.unstar" : "v2.star")}
+                  title={t(pinned(item) ? "v2.unstar" : "v2.star")}
+                  onClick={() => pin(item)}
+                >
+                  <Glyph name="star" fill={pinned(item)} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </Sheet>
+      )}
+      {panel === "console" && (
+        <Sheet title={t("v2.console") + " · " + selected?.name} close={close}>
+          <LogPanel entries={log} />
+        </Sheet>
+      )}
+      {panel && panel !== "search" && panel !== "console" && selected && (
+        <Library
+          onWallpaper={onWallpaper}
+          id={selected.id}
+          name={selected.name}
+          initial={panel}
+          busy={isBusy(state)}
+          close={close}
+        />
+      )}
     </section>
   );
-}
-
-/** Первая буква названия — крупный «значок» сборки. С эмодзи и составными буквами тоже. */
-function initial(name: string): string {
-  return (Array.from(name.trim())[0] ?? "?").toUpperCase();
 }

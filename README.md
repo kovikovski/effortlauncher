@@ -1,64 +1,35 @@
-# effortlauncher
+# Effort Launcher V2
 
-Лаунчер для Minecraft: Java Edition под Windows и Linux. Rust + Tauri 2, интерфейс на React.
+Локальная ветка для Minecraft Java Edition. Основа сохранена коммитом 90535a8. В V2 собственный идентификатор Tauri `dev.effortlauncher.v2`, хранилище Ely.by `effortlauncher-v2` и отдельный исполняемый файл.
 
-## Скачать
+## Управление
 
-| Система | Файл |
-|---|---|
-| Windows 10 / 11 | [**effortlauncher-windows.exe**](https://github.com/kovikovski/effortlauncher/releases/download/dev/effortlauncher-windows.exe) |
-| Linux x86_64 | [**effortlauncher-linux-x86_64.tar.gz**](https://github.com/kovikovski/effortlauncher/releases/download/dev/effortlauncher-linux-x86_64.tar.gz) |
+- На главной выбери сборку стрелками. Enter запускает выбранную сборку, если фокус вне кнопок и полей.
+- Ctrl+K открывает поиск по названию, описанию, загрузчику и версии игры. Звезда закрепляет сборку. Ctrl+N создаёт новую.
+- Ctrl+1…5 переключают главную, сборки, каталог, настройки и профиль.
+- Нажми на число модов, чтобы перейти к управлению файлами. Выбери сортировку по имени, размеру или дате изменения.
+- «Миры» показывает имена папок с level.dat. Копии лежат в `backups/<id>-<createdAt>` вне сборки. Восстановление создаёт новую папку в saves. Название мира внутри level.dat остаётся прежним. Кнопка папки открывает текущий раздел.
+- Закрой игру перед копированием. Активные сеансы этого процесса блокируют копирование. Не запускай второй экземпляр V2 для работы с тем же миром. Копии хранятся без сжатия. При удалении сборки копии остаются на диске, в интерфейсе они привязаны к исходной сборке.
+- «Снимки» открывает PNG из screenshots до 32 МБ. Листай стрелками. Можно выбрать снимок фоном (до 25 МБ). Вернуть исходный фон можно в оформлении.
+- «Журнал» открывает вывод игры. Ctrl+F ищет по строкам.
+- Эти быстрые действия доступны в раскладке «Витрина». В разделе анимаций можно отключить преломление света на краях панелей.
 
-Это тестовая сборка, она обновляется сама после каждого изменения в `main`.
-Как запустить и что делать, если Windows ругается: [страница релиза](https://github.com/kovikovski/effortlauncher/releases/tag/dev).
+## Локальная сборка Void Linux
 
-Вход через Microsoft пока не сделан, поэтому в тестовой сборке играют через Ely.by или по нику без входа.
-В настоящем релизе вход будет только через Microsoft, с проверкой, что игра куплена.
+В установленной версии используется профиль dev с локальным интерфейсом внутри бинарника. В этой ветке Ely.by доступен только в dev. Вход через Microsoft не реализован. Пароли и токены из предыдущего лаунчера не переносятся.
 
-## Что умеет
-
-- Ставит любую версию игры вместе с нужной Java: vanilla, Fabric, Forge (и старый, 1.7.10–1.12.2), NeoForge
-- Сборки: название, версия, ядро, своя картинка, папка игры без мусора
-- Моды из Modrinth и CurseForge, с зависимостями
-- Разбор крашей: объясняет, что сломалось и что сделать
-- Плеер-островок с визуализатором и громкостью (MPRIS на Linux, SMTC на Windows)
-- Оформление: акцентный цвет, свой фон, шрифты, анимации; русский и английский
-
-Что дальше — в [PLAN.md](PLAN.md).
-
-## Разработка
-
-Нужны Rust, Node.js и [системные библиотеки Tauri](https://tauri.app/start/prerequisites/)
-(на Gentoo — `net-libs/webkit-gtk:4.1`).
-
-```sh
-npm install
-EFFORTLAUNCHER_DEV_OFFLINE=Steve npm run tauri dev   # запуск с автоперезагрузкой, игра — под ником Steve
-```
-
-Без входа игра запускается только в отладочной сборке, в релиз это не попадает.
-Добавь `EFFORTLAUNCHER_DEV_DEMO=1` — будет демо-режим.
-
-Поставить себе как обычную программу (Linux, в `~/.local`, без sudo):
-
-```sh
-sh scripts/install-local.sh <ник>     # собрать и поставить; повтор — обновить
-sh scripts/uninstall-local.sh         # убрать (данные лаунчера остаются)
-```
-
-Проверки, те же, что в CI:
+В корне проекта при установленном Node 24 и подготовленной локальной среде Rust и WebKitGTK:
 
 ```sh
 npm run build
-cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+cd src-tauri
+B="$HOME/.cache/effortlauncher-build"
+"$B/run.sh" cargo test --offline --locked
+"$B/run.sh" cargo clippy --offline --locked --all-targets -- -D warnings
+"$B/run.sh" cargo build --offline --locked --bin effortlauncher-v2 --features tauri/custom-protocol
+strip -o ../dist/effortlauncher-v2 "$B/target/debug/effortlauncher-v2"
 ```
 
-## Устройство
+Команды не открывают окно. Установленный экземпляр находится в `~/Apps/EffortLauncherV2`, исходники в `~/PROJECT/effortlauncher-v2`. В `packaging` лежат скрипт запуска и шаблон ярлыка. Фон и промпт встроенного ImageGen сохранены в `raw/gen/lake.png` и `raw/gen/scene.txt`.
 
-- `src/` — интерфейс; с бэкендом общается только через `src/api.ts`
-- `src-tauri/src/commands.rs` — команды, которые вызывает интерфейс
-- `src-tauri/src/<модуль>/` — логика: `instances`, `launch`, `versions`, `java`, `auth`, `mods`, `crash`;
-  от Tauri не зависят, тестируются без окна
-- `src/fonts/` — шрифты, урезанные до нужных символов (OFL 1.1); пересобрать — `scripts/fonts.sh`
-
-Данные: `~/.local/share/dev.effortlauncher.launcher` (Linux), `%APPDATA%\dev.effortlauncher.launcher` (Windows).
+Данные V2 хранятся в `~/.local/share/dev.effortlauncher.v2`. При первой установке сборки скопированы один раз. Дальнейшие изменения и прогресс в двух лаунчерах независимы.

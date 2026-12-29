@@ -1,4 +1,4 @@
-/* effortlauncher — «терминальный» стиль: чёрно-белый, моноширинный шрифт, зелёные акценты.
+/* effortlauncher — базовые стили виджетов. Тема V2 живёт в glass.css.
    Все цвета — переменные: на них потом встанут темы. */
 
 :root {
@@ -25,8 +25,6 @@
   --panel-alpha: 0.78;
   --radius: 0px;
 
-  /* Ширина панели разделов: чтобы влезли подписи на обоих языках. */
-  --rail-width: 140px;
   /* Кривая и время «свайпа» — как переключение воркспейсов в Hyprland у разработчика:
      быстрый старт и мягкое «доезжание» (bezier swipe, speed 4.5). */
   --ease-swipe: cubic-bezier(0.16, 1, 0.3, 1);
@@ -153,17 +151,7 @@ button:disabled {
 
 .app {
   position: relative;
-  display: grid;
-  grid-template-columns: var(--rail-width) 1fr;
   height: 100%;
-}
-
-.rail {
-  display: flex;
-  flex-direction: column;
-  padding: 14px 0;
-  background: var(--surface);
-  border-right: 1px solid var(--border);
 }
 
 .logo-e {
@@ -172,227 +160,6 @@ button:disabled {
 
 .logo-cursor {
   fill: var(--accent);
-}
-
-/* Логотип — тоже пункт: по нему открывается аккаунт. */
-.rail-logo {
-  display: grid;
-  place-items: center;
-  height: 52px;
-  margin: 0 12px 14px;
-  background: none;
-  border: 1px solid transparent;
-  transition:
-    background 0.15s,
-    border-color 0.15s;
-}
-
-.rail-logo:hover {
-  background: var(--surface-hover);
-}
-
-.rail-logo.active {
-  border-color: var(--accent);
-}
-
-/* Пункты — строки с текстом, разделённые линиями. */
-.rail-items {
-  --item-height: 42px;
-
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  border-top: 1px solid var(--border);
-}
-
-.rail-item {
-  position: relative;
-  height: var(--item-height);
-  padding: 0 18px;
-  color: var(--text-dim);
-  text-align: left;
-  background: none;
-  border: none;
-  border-bottom: 1px solid var(--border);
-  transition: color 0.2s;
-}
-
-.rail-item:hover {
-  color: var(--text);
-}
-
-.rail-item.active {
-  color: var(--accent);
-}
-
-/* Подсветка выбранного: одна на всех, переезжает к новому пункту той же кривой, что и
-   страница. Сдвиг — номер пункта (--active из Rail.tsx), умноженный на высоту строки. */
-.rail-marker {
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: calc(var(--item-height) - 1px);
-  pointer-events: none;
-  background: var(--accent-soft);
-  transform: translateY(calc(var(--active) * var(--item-height)));
-  transition:
-    transform var(--swipe-time) var(--ease-swipe),
-    visibility 0s;
-}
-
-/* Метка у самого края окна. */
-.rail-marker::before {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 2px;
-  content: "";
-  background: var(--accent);
-}
-
-.rail-marker.hidden {
-  visibility: hidden;
-}
-
-/* Панель со значками («значки и текст» или «только значки»): пункты — отдельные плашки
-   с отступами, без линий между ними. Подсветка — та же плашка, едет с шагом «высота +
-   зазор». Углы плашек — как выбрано в настройках. */
-:root[data-rail-style="full"] {
-  --rail-width: 168px;
-}
-
-:root[data-rail-style="icons"] {
-  --rail-width: 64px;
-}
-
-.rail:not(.text) .rail-items {
-  --item-height: 40px;
-  --item-gap: 4px;
-
-  gap: var(--item-gap);
-  padding: 0 10px;
-  border-top: none;
-}
-
-.rail:not(.text) .rail-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 12px;
-  border-bottom: none;
-  border-radius: var(--radius);
-  transition:
-    color 0.2s,
-    background 0.2s;
-}
-
-.rail:not(.text) .rail-item:not(.active):hover {
-  background: var(--surface-hover);
-}
-
-.rail:not(.text) .rail-marker {
-  right: 10px;
-  left: 10px;
-  height: var(--item-height);
-  border-radius: var(--radius);
-  transform: translateY(calc(var(--active) * (var(--item-height) + var(--item-gap))));
-}
-
-/* Метка — короткая черта внутри плашки, а не во всю высоту у края окна. */
-.rail:not(.text) .rail-marker::before {
-  top: 11px;
-  bottom: 11px;
-  border-radius: 2px;
-}
-
-.rail-icon {
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-}
-
-.rail-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Логотип (он же «аккаунт») подсвечивается так же мягко, как выбранный пункт. */
-.rail:not(.text) .rail-logo {
-  margin: 0 10px 14px;
-  border-radius: var(--radius);
-}
-
-.rail:not(.text) .rail-logo.active {
-  background: var(--accent-soft);
-  border-color: transparent;
-}
-
-/* Одни значки: узкая панель, значок по центру плашки. */
-.rail.icons .rail-logo {
-  margin: 0 8px 14px;
-}
-
-.rail.icons .rail-items {
-  padding: 0 8px;
-}
-
-.rail.icons .rail-item {
-  justify-content: center;
-  padding: 0;
-}
-
-.rail.icons .rail-marker {
-  right: 8px;
-  left: 8px;
-}
-
-/* «Выезжает»: в покое узкая, одни значки; под мышью (или с клавиатуры — Tab по пунктам)
-   раскрывается до полной ширины, и появляются надписи. Именно :focus-visible, а не
-   :focus-within: после клика мышью кнопка остаётся в фокусе, и панель не закрывалась бы,
-   когда курсор с неё ушёл. Колонка сетки — по ширине панели
-   (`auto`), поэтому страница не перекрывается, а плавно отодвигается вместе с краем панели.
-   Раскрывается с небольшой задержкой: мышь, пролетевшая мимо, её не дёргает; сворачивается
-   сразу. Значки и логотип в обоих состояниях на одном месте — выезжают только надписи. */
-:root[data-rail-style="auto"] .app {
-  grid-template-columns: auto 1fr;
-}
-
-:root[data-rail-style="auto"][data-rail="right"] .app {
-  grid-template-columns: 1fr auto;
-}
-
-.rail.auto {
-  width: 64px;
-  overflow: hidden;
-  transition: width calc(0.32s * var(--speed)) var(--ease-swipe);
-}
-
-.rail.auto:is(:hover, :has(:focus-visible)) {
-  width: 168px;
-  transition-delay: 0.12s;
-}
-
-/* Значок ровно по центру узкой панели: (44 − 18) / 2 = 13. */
-.rail.auto .rail-item {
-  padding: 0 13px;
-}
-
-.rail.auto .rail-logo {
-  place-items: center start;
-  padding: 0 7px;
-}
-
-.rail.auto .rail-label {
-  opacity: 0;
-  transition: opacity calc(0.18s * var(--speed)) ease;
-}
-
-.rail.auto:is(:hover, :has(:focus-visible)) .rail-label {
-  opacity: 1;
-  transition-delay: 0.18s;
 }
 
 .main {
@@ -467,11 +234,11 @@ button:disabled {
 
 /* «Растворение»: одна страница перетекает в другую, без движения. */
 :root[data-page-animation="fade"] .page-layer.in {
-  animation: page-fade-in calc(var(--swipe-time) * 0.8) ease both;
+  animation: page-fade-in calc(var(--swipe-time) * 0.8) var(--ease-swipe) both;
 }
 
 :root[data-page-animation="fade"] .page-layer.out {
-  animation: page-fade-out calc(var(--swipe-time) * 0.8) ease both;
+  animation: page-fade-out calc(var(--swipe-time) * 0.8) var(--ease-swipe) both;
 }
 
 @keyframes page-fade-in {
@@ -680,7 +447,6 @@ button:disabled {
      за край окна. */
   grid-template-columns: 236px minmax(0, 1fr);
   min-height: 0;
-  border-top: 1px solid var(--border);
 }
 
 .catalog-filters {
@@ -690,7 +456,6 @@ button:disabled {
   min-height: 0;
   padding: 16px 16px 22px 22px;
   overflow-y: auto;
-  border-right: 1px solid var(--border);
 }
 
 .filter-group {
@@ -767,7 +532,6 @@ button:disabled {
 }
 
 .segment + .segment {
-  border-left: 1px solid var(--border);
 }
 
 .segment:hover:not(:disabled) {
@@ -881,7 +645,6 @@ button:disabled {
   display: flex;
   gap: 4px;
   margin: 10px 22px 0;
-  border-bottom: 1px solid var(--border);
 }
 
 .catalog-top {
@@ -1019,7 +782,7 @@ button:disabled {
     transform: translateX(-100%);
     transition:
       transform calc(0.3s * var(--speed)) var(--ease-swipe),
-      visibility 0s linear calc(0.3s * var(--speed));
+      visibility 0s var(--ease-swipe) calc(0.3s * var(--speed));
   }
 
   .catalog.filters-open .catalog-filters {
@@ -1452,7 +1215,6 @@ select {
   align-items: center;
   gap: 10px;
   padding: 7px 10px;
-  border-bottom: 1px solid var(--border);
 }
 
 .card-dots {
@@ -1674,7 +1436,6 @@ select {
 .drawer {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--border);
   background: var(--surface);
 }
 
@@ -1710,7 +1471,7 @@ select {
   display: flex;
   height: 0;
   overflow: hidden;
-  transition: height 0.22s ease;
+  transition: height 0.22s var(--ease-swipe);
 }
 
 .drawer.open .drawer-body {
@@ -1732,7 +1493,6 @@ select {
   flex-direction: column;
   width: 250px;
   min-height: 0;
-  border-right: 1px solid var(--border);
 }
 
 .list-column .empty {
@@ -1912,7 +1672,7 @@ select {
   place-items: center;
   padding: 20px;
   background: rgba(0, 0, 0, 0.7);
-  animation: fade-in 0.15s ease;
+  animation: fade-in 0.15s var(--ease-swipe);
 }
 
 .dialog {
@@ -1921,7 +1681,7 @@ select {
   background: var(--surface);
   border: 1px solid var(--border-strong);
   box-shadow: 0 0 40px rgba(0, 0, 0, 0.6);
-  animation: rise 0.18s ease;
+  animation: rise 0.18s var(--ease-swipe);
 }
 
 /* Низкое окно: диалог прокручивается, а не уходит за край. Только там: с прокруткой
@@ -2193,7 +1953,7 @@ select {
   background: var(--bg-solid);
   border: 1px solid var(--border-strong);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
-  animation: fade-in 0.1s ease;
+  animation: fade-in 0.1s var(--ease-swipe);
 }
 
 .menu-item {
@@ -2229,7 +1989,6 @@ select {
 .menu-separator {
   margin: 4px 6px;
   border: none;
-  border-top: 1px solid var(--border);
 }
 
 /* --- Скачанные версии --- */
@@ -2259,7 +2018,6 @@ select {
   align-items: center;
   gap: 14px;
   padding: 6px 10px 6px 18px;
-  border-top: 1px solid var(--border);
 }
 
 .version-id {
@@ -2463,7 +2221,6 @@ select {
 }
 
 .compact-row + .compact-row {
-  border-top: 1px solid var(--border);
 }
 
 .compact-row:not(.head):hover {
@@ -2523,203 +2280,6 @@ select {
   padding: 5px 9px;
 }
 
-/* --- Раскладка «витрина»: выбранная сборка крупно, остальные лентой --- */
-
-.focus-stage {
-  display: grid;
-  flex: 1;
-  place-items: center;
-  min-height: 0;
-  padding: 0 22px;
-  overflow-y: auto;
-}
-
-.focus-hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  max-width: min(560px, 100%);
-  text-align: center;
-  animation: focus-in calc(0.35s * var(--speed)) var(--ease-swipe);
-}
-
-.focus-info {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  align-items: center;
-  min-width: 0;
-  max-width: 100%;
-}
-
-/* Лог открыт или окно низкое — места по высоте мало: витрина ложится в строку, и «остановить» всегда на
-   виду, а не под прокруткой. */
-.in-row .focus-hero {
-  flex-direction: row;
-  gap: 20px;
-  width: 100%;
-  max-width: none;
-  text-align: left;
-}
-
-.in-row .focus-mark {
-  flex-shrink: 0;
-  width: 64px;
-  height: 64px;
-  margin-bottom: 0;
-  font-size: 30px;
-}
-
-.in-row .focus-info {
-  flex: 1;
-  gap: 2px;
-  align-items: flex-start;
-}
-
-.in-row .focus-name {
-  font-size: 20px;
-}
-
-.in-row .focus-actions {
-  flex-shrink: 0;
-  margin-top: 0;
-}
-
-/* Новая сборка всплывает сдвигом — без прозрачности, она в WebKitGTK дорогая. */
-@keyframes focus-in {
-  from {
-    transform: translateY(10px) scale(0.98);
-  }
-}
-
-.focus-mark {
-  display: grid;
-  place-items: center;
-  width: 96px;
-  height: 96px;
-  margin-bottom: 6px;
-  font-size: 46px;
-  font-weight: 700;
-  color: var(--accent);
-  background: var(--surface);
-  border: 1px solid var(--accent);
-  box-shadow: 0 0 32px var(--accent-soft);
-}
-
-/* Своя картинка на месте буквы: `background` выше сбросил бы её размер и положение. */
-.focus-mark.instance-icon {
-  background-position: center;
-  background-size: cover;
-}
-
-.focus-name {
-  max-width: 100%;
-  overflow: hidden;
-  font-size: 24px;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.focus-command {
-  font-size: 12.5px;
-  color: var(--text-dim);
-}
-
-.focus-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.play.focus-play {
-  padding: 12px 40px;
-  font-size: 15px;
-}
-
-.focus-strip {
-  display: flex;
-  flex-shrink: 0;
-  gap: 8px;
-  padding: 12px 22px 16px;
-  overflow-x: auto;
-  border-top: 1px solid var(--border);
-}
-
-.focus-tile {
-  display: flex;
-  flex-shrink: 0;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: 150px;
-  padding: 8px 12px;
-  text-align: left;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  transition:
-    border-color 0.15s,
-    background 0.15s;
-}
-
-.focus-tile:hover {
-  background: var(--surface-hover);
-  border-color: var(--border-strong);
-}
-
-.focus-tile.selected {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent-soft);
-}
-
-.focus-tile.new {
-  align-items: center;
-  justify-content: center;
-  width: 54px;
-  color: var(--text-dim);
-  border-style: dashed;
-}
-
-.focus-tile-name {
-  max-width: 100%;
-  overflow: hidden;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.focus-tile-version {
-  font-size: 11.5px;
-  color: var(--text-dim);
-}
-
-/* Точка состояния на плитке: в покое её нет. */
-.focus-dot {
-  align-self: flex-end;
-  width: 6px;
-  height: 6px;
-  margin-bottom: -8px;
-  border-radius: 50%;
-}
-
-.focus-dot.running {
-  background: var(--accent);
-}
-
-.focus-dot.preparing {
-  background: var(--warning);
-}
-
-.focus-dot.crashed {
-  background: var(--danger);
-}
-
-:root[data-glow="off"] .focus-mark {
-  box-shadow: none;
-}
-
 /* --- Настройки ---
    Вкладки по смыслу, в каждой — карточка: слева что это и подсказка, справа чем менять. */
 
@@ -2727,7 +2287,6 @@ select {
   display: flex;
   flex-wrap: wrap;
   margin: 0 22px;
-  border-bottom: 1px solid var(--border);
 }
 
 .settings-tab {
@@ -2790,7 +2349,6 @@ select {
 .settings-card-title {
   padding: 12px 18px;
   font-weight: 700;
-  border-bottom: 1px solid var(--border);
 }
 
 .setting {
@@ -2802,7 +2360,6 @@ select {
 }
 
 .setting + .setting {
-  border-top: 1px solid var(--border);
 }
 
 .setting-text {
@@ -2981,8 +2538,8 @@ input[type="range"]::-webkit-slider-thumb {
   background: var(--bg-solid);
   cursor: default;
   transition:
-    opacity 0.35s ease,
-    transform 0.35s ease;
+    opacity 0.35s var(--ease-swipe),
+    transform 0.35s var(--ease-swipe);
 }
 
 .splash.leaving {
@@ -3067,7 +2624,7 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 .splash-line {
-  animation: fade-in 0.2s ease both;
+  animation: fade-in 0.2s var(--ease-swipe) both;
 }
 
 /* Ускоренная заставка («перезапуск» после крупной смены настроек): те же шаги, почти
@@ -3162,7 +2719,6 @@ input:not([type="checkbox"]),
 select,
 .toast,
 .card,
-.rail-logo,
 .instance,
 .log,
 .dialog,
@@ -3171,26 +2727,8 @@ select,
 .background-preview,
 .menu,
 .settings-card,
-.compact-table,
-.focus-mark,
-.focus-tile {
+.compact-table {
   border-radius: var(--radius);
-}
-
-/* Панель иконок справа. */
-:root[data-rail="right"] .app {
-  grid-template-columns: 1fr var(--rail-width);
-}
-
-:root[data-rail="right"] .rail {
-  order: 2;
-  border-right: none;
-  border-left: 1px solid var(--border);
-}
-
-:root[data-rail="right"] .rail-marker::before {
-  right: 0;
-  left: auto;
 }
 
 /* Эффекты по отдельности. */
@@ -3313,7 +2851,6 @@ select,
 }
 
 .island-dock.bottom .island {
-  border-top: 1px solid var(--border);
   border-bottom: none;
   border-radius: var(--island-radius) var(--island-radius) 0 0;
 }
@@ -3639,28 +3176,28 @@ select,
 
 /* Сборки появляются по очереди — каскадом. backwards, а не both: после появления
    transform снова свой — иначе карточка не приподнималась бы под мышью плавно. */
-:root[data-style="modern"] :is(.cards, .compact-table, .instance-list, .focus-strip) > * {
+:root[data-style="modern"] :is(.cards, .compact-table, .instance-list) > * {
   animation: item-in calc(0.4s * var(--speed)) var(--ease-swipe) backwards;
 }
 
-:root[data-style="modern"] :is(.cards, .compact-table, .instance-list, .focus-strip) > :nth-child(2) {
+:root[data-style="modern"] :is(.cards, .compact-table, .instance-list) > :nth-child(2) {
   animation-delay: calc(35ms * var(--speed));
 }
 
-:root[data-style="modern"] :is(.cards, .compact-table, .instance-list, .focus-strip) > :nth-child(3) {
+:root[data-style="modern"] :is(.cards, .compact-table, .instance-list) > :nth-child(3) {
   animation-delay: calc(70ms * var(--speed));
 }
 
-:root[data-style="modern"] :is(.cards, .compact-table, .instance-list, .focus-strip) > :nth-child(4) {
+:root[data-style="modern"] :is(.cards, .compact-table, .instance-list) > :nth-child(4) {
   animation-delay: calc(105ms * var(--speed));
 }
 
-:root[data-style="modern"] :is(.cards, .compact-table, .instance-list, .focus-strip) > :nth-child(5) {
+:root[data-style="modern"] :is(.cards, .compact-table, .instance-list) > :nth-child(5) {
   animation-delay: calc(140ms * var(--speed));
 }
 
 :root[data-style="modern"]
-  :is(.cards, .compact-table, .instance-list, .focus-strip)
+  :is(.cards, .compact-table, .instance-list)
   > :nth-child(n + 6) {
   animation-delay: calc(175ms * var(--speed));
 }
@@ -3674,7 +3211,7 @@ select,
 
 /* Отклик на нажатие: кнопка чуть «проседает». */
 :root[data-style="modern"]
-  :is(.button, .play, .icon-button, .choice-option, .rail-item, .settings-tab):active:not(
+  :is(.button, .play, .icon-button, .choice-option, .settings-tab):active:not(
     :disabled
   ) {
   transform: scale(0.97);
@@ -3751,7 +3288,6 @@ select,
   flex: 1;
   grid-template-columns: 220px minmax(0, 1fr);
   min-height: 0;
-  border-top: 1px solid var(--border);
 }
 
 .packs-list {
@@ -3761,7 +3297,6 @@ select,
   min-height: 0;
   padding: 12px 10px 12px 16px;
   overflow-y: auto;
-  border-right: 1px solid var(--border);
 }
 
 .packs-item {
@@ -3963,7 +3498,6 @@ input.pack-name:not([type="checkbox"]):focus,
   align-items: flex-end;
   gap: 4px;
   margin: 0 22px;
-  border-bottom: 1px solid var(--border);
 }
 
 .pack-tab {
@@ -4092,7 +3626,6 @@ input.pack-name:not([type="checkbox"]):focus,
 }
 
 .content-row + .content-row {
-  border-top: 1px solid var(--border);
 }
 
 .content-row:hover {

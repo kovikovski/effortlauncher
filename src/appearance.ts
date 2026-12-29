@@ -8,14 +8,14 @@ import type { Key } from "./i18n";
 
 /** Как в бэкенде (`Appearance::default`): пока настройки не прочитаны и для «сбросить». */
 export const DEFAULT_APPEARANCE: Appearance = {
-  accent: "#4ee38a",
+  accent: "#a5f8dc",
   background: null,
-  backgroundDim: 55,
+  backgroundDim: 6,
   backgroundBlur: 0,
   panelOpacity: 78,
-  font: "jetbrains",
+  font: "manrope",
   scale: 100,
-  corners: "sharp",
+  corners: "rounded",
   railSide: "left",
   uiStyle: "modern",
   railStyle: "full",
@@ -110,6 +110,7 @@ export function applyScale(scale: number) {
 
 /** Готовые акценты; любой другой — через «свой цвет». */
 export const ACCENT_PRESETS: [color: string, name: Key][] = [
+  ["#a5f8dc", "accent.mint"],
   ["#4ee38a", "accent.green"],
   ["#b05c5c", "accent.red"],
   ["#d97757", "accent.terracotta"],
@@ -314,7 +315,7 @@ export async function bakeBackdrop(
   const cover = Math.max(width / image.naturalWidth, height / image.naturalHeight);
   const drawWidth = image.naturalWidth * cover;
   const drawHeight = image.naturalHeight * cover;
-  const left = (width - drawWidth) / 2;
+  const left = (width - drawWidth) * (width < height ? 0.79 : 0.61);
   const top = (height - drawHeight) / 2;
 
   if (blur > 0) {

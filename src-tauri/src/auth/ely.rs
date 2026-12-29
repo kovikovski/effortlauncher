@@ -25,7 +25,7 @@ pub const INJECTOR_API: &str = "https://authserver.ely.by/api/authlib-injector";
 /// Регистрация — только на сайте Ely.by (почта, защита от ботов); API для неё нет.
 pub const REGISTER_URL: &str = "https://account.ely.by/register";
 /// Под каким именем сессия лежит в хранилище паролей системы.
-const KEYRING_SERVICE: &str = "effortlauncher";
+const KEYRING_SERVICE: &str = "effortlauncher-v2";
 const KEYRING_USER: &str = "ely.by";
 
 /// Что храним после входа: токены и профиль.

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "effortlauncher",
-  "version": "0.1.0",
-  "identifier": "dev.effortlauncher.launcher",
+  "productName": "Effort Launcher V2",
+  "version": "2.0.0",
+  "identifier": "dev.effortlauncher.v2",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,12 +12,12 @@
   "app": {
     "windows": [
       {
-        "title": "effortlauncher",
-        "width": 1000,
-        "height": 650,
+        "title": "Effort Launcher V2",
+        "width": 1180,
+        "height": 740,
         "minWidth": 720,
         "minHeight": 480,
-        "backgroundColor": "#0a0a0a"
+        "backgroundColor": "#101b26"
       }
     ],
     "security": {

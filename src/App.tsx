@@ -1,3 +1,4 @@
+import { useRefraction } from "./refraction";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   asAppError,
@@ -54,6 +55,9 @@ import { I18nContext, describeError, resolveLanguage, translator } from "./i18n"
 import { QuietContext, useQuietMode } from "./quiet";
 import { isBusy, runState } from "./runState";
 import "./App.css";
+import "@fontsource-variable/manrope";
+import lake from "../raw/gen/lake.png";
+import "./glass.css";
 
 // Игра умеет писать в лог тысячами строк; держим в памяти только хвост.
 const MAX_LOG_LINES = 2000;
@@ -65,8 +69,8 @@ const QUIET_FLUSH_MS = 1000;
 /** Пока настройки не прочитаны (или не читаются) — работаем со значениями по умолчанию. */
 const DEFAULT_SETTINGS: Settings = {
   language: "auto",
-  layout: "cards",
-  startupAnimation: true,
+  layout: "focus",
+  startupAnimation: false,
   appearance: DEFAULT_APPEARANCE,
   java: { memoryMb: 2048, path: null, jvmArgs: "", autoTune: true },
   tidyGameFolder: true,
@@ -100,6 +104,9 @@ function App() {
   /** Что уже загрузилось при старте (успешно или нет) — для заставки. */
   const [loaded, setLoaded] = useState({ settings: false, instances: false });
   const [splashDone, setSplashDone] = useState(false);
+  useEffect(() => {
+    if (loaded.settings && !settings.startupAnimation) setSplashDone(true);
+  }, [loaded.settings, settings.startupAnimation]);
   /** Номер «перезапуска» после крупной смены настроек: идёт ускоренная заставка. */
   const [relaunch, setRelaunch] = useState(0);
   const [page, setPage] = useState<Page>("play");
@@ -131,12 +138,18 @@ function App() {
   const language = resolveLanguage(settings.language);
   const t = useMemo(() => translator(language), [language]);
   const { appearance } = settings;
-  const backgroundUrl = useBackgroundUrl(appearance.background);
+  const backgroundUrl = useBackgroundUrl(appearance.background) ?? lake;
   const backdrop = useBackdrop(
     backgroundUrl,
     appearance.backgroundBlur,
     appearance.backgroundDim,
     appearance.background?.toLowerCase().endsWith(".gif") ?? false,
+  );
+  useRefraction(
+    backdrop?.dimmed ? backdrop.url : null,
+    page === "play" && settings.layout === "focus" && instances.length > 0 && loaded.settings,
+    appearance.glow,
+    selectedId,
   );
   const selected = instances.find((instance) => instance.id === selectedId) ?? null;
   const selectedLog = useMemo(
@@ -174,8 +187,10 @@ function App() {
   // Заставка целиком держится на анимациях: если их выключили — её тоже нет.
   const showSplash =
     !splashDone &&
-    (!loaded.settings ||
-      (settings.startupAnimation && appearance.animations && !REDUCED_MOTION));
+    loaded.settings &&
+    settings.startupAnimation &&
+    appearance.animations &&
+    !REDUCED_MOTION;
   const finishSplash = useCallback(() => setSplashDone(true), []);
   const finishRelaunch = useCallback(() => setRelaunch(0), []);
 
@@ -260,7 +275,7 @@ function App() {
     };
   }, []);
 
-  // Ctrl+1…4 — разделы по порядку на панели, Ctrl+N — новая сборка, Esc убирает ошибку.
+  // Ctrl+1…5 — разделы по порядку на панели, Ctrl+N — новая сборка, Esc убирает ошибку.
   // По физической клавише (code): с русской раскладкой N — это «т».
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -340,7 +355,9 @@ function App() {
   ): Promise<boolean> {
     try {
       const updated = await updateInstance(id, name, mcVersion, loader);
-      setInstances((current) => current.map((instance) => (instance.id === id ? updated : instance)));
+      setInstances((current) =>
+        current.map((instance) => (instance.id === id ? updated : instance)),
+      );
       setError(null);
       return true;
     } catch (err) {
@@ -415,7 +432,10 @@ function App() {
     [crashes],
   );
 
+  const launching = useRef(new Set<string>());
   async function handlePlay(id: string) {
+    if (launching.current.has(id) || isBusy(runState(statuses[id]))) return;
+    launching.current.add(id);
     setSelectedId(id);
     // Новый запуск — старый разбор падения больше не про него.
     setCrashes(({ [id]: _old, ...rest }) => rest);
@@ -429,20 +449,32 @@ function App() {
     } catch (err) {
       // Подготовка сорвалась: последний статус («качаю…») больше не правда.
       setStatuses(({ [id]: _failed, ...rest }) => rest);
-      setError(asAppError(err));
+      const failure = asAppError(err);
+      if (failure.kind === "notSignedIn") setPage("account");
+      setError(failure);
+    } finally {
+      launching.current.delete(id);
     }
   }
 
   function renderPage(shown: Page) {
     switch (shown) {
       case "account":
-        return <AccountPage icons={appearance.icons} />;
+        return (
+          <AccountPage
+            onLogin={() => {
+              setError(null);
+              setPage("play");
+            }}
+          />
+        );
       case "mods":
         return (
           <ModsPage
             instances={instances}
             selectedId={browse?.id ?? selectedId}
             initialKind={browse?.kind}
+            onSelect={setSelectedId}
             busyIds={instances
               .filter((item) => isBusy(runState(statuses[item.id])))
               .map((item) => item.id)}
@@ -454,6 +486,7 @@ function App() {
           <PacksPage
             instances={instances}
             selectedId={selectedId}
+            onSelect={setSelectedId}
             busyIds={instances
               .filter((item) => isBusy(runState(statuses[item.id])))
               .map((item) => item.id)}
@@ -491,6 +524,7 @@ function App() {
           />
         );
       case "play":
+        if (!ready) return null;
         switch (settings.layout) {
           case "list":
             return <ListLayout {...layoutProps} />;
@@ -518,130 +552,144 @@ function App() {
     onStop: handleStop,
     onNew: () => setCreating(true),
     onMenu: openMenu,
+    onFolder: (id: string) => handleAction(id, "folder"),
+    onPacks: () => setPage("packs"),
+    onWallpaper: (file: File) => changeBackground(() => setBackground(file)),
+    memory: settings.java.memoryMb,
   };
 
   return (
     <I18nContext.Provider value={t}>
       <QuietContext.Provider value={quiet}>
-      <CrashContext.Provider value={crashContext}>
-      {backdrop && (
-        // Картинка под интерфейсом — обычно уже затемнённая и размытая (useBackdrop).
-        // Пока она готовится (и у живого GIF) затемнение — отдельным слоем.
-        <>
-          <div className="backdrop" style={{ backgroundImage: `url(${backdrop.url})` }} />
-          {!backdrop.dimmed && (
-            <div className="backdrop-dim" style={{ opacity: appearance.backgroundDim / 100 }} />
+        <CrashContext.Provider value={crashContext}>
+          {backdrop && (
+            // Картинка под интерфейсом — обычно уже затемнённая и размытая (useBackdrop).
+            // Пока она готовится (и у живого GIF) затемнение — отдельным слоем.
+            <>
+              <div className="backdrop" style={{ backgroundImage: `url(${backdrop.url})` }} />
+              {!backdrop.dimmed && (
+                <div className="backdrop-dim" style={{ opacity: appearance.backgroundDim / 100 }} />
+              )}
+            </>
           )}
-        </>
-      )}
 
-      <div className={backgroundUrl ? "app has-backdrop" : "app"}>
-        <Rail page={page} variant={appearance.railStyle} onNavigate={(next) => {
-            // Пришли в «моды» с панели, а не из «сборки» — каталог как обычно.
-            setBrowse(null);
-            setPage(next);
-          }}
-        />
-
-        <main className="main">
-          {/* Островок — у самого края окна, поэтому раньше ошибок. */}
-          {appearance.showPlayer && appearance.playerPlace === "top" && (
-            <Player
-              place="top"
-              visualizer={appearance.visualizer}
-              autoHide={appearance.playerAutoHide}
+          <div
+            className="app has-backdrop"
+            data-scene={page === "play" && settings.layout === "focus"}
+          >
+            <Rail
+              page={page}
+              variant={appearance.railStyle}
+              onNavigate={(next) => {
+                // Пришли в «моды» с панели, а не из «сборки» — каталог как обычно.
+                setBrowse(null);
+                setPage(next);
+              }}
             />
-          )}
 
-          {error && (
-            <div className="toast" role="alert">
-              <span className="toast-sign" aria-hidden="true">
-                ✗
-              </span>
-              <span className="toast-text">{describeError(error, t)}</span>
-              <button
-                type="button"
-                className="icon-button"
-                onClick={() => setError(null)}
-                aria-label={t("error.dismiss")}
-                title={t("error.dismiss")}
-              >
-                <CloseIcon size={14} />
-              </button>
-            </div>
-          )}
+            <main className="main">
+              {/* Островок — у самого края окна, поэтому раньше ошибок. */}
+              {appearance.showPlayer && appearance.playerPlace === "top" && (
+                <Player
+                  place="top"
+                  visualizer={appearance.visualizer}
+                  autoHide={appearance.playerAutoHide}
+                />
+              )}
 
+              {error && (
+                <div className="toast" role="alert">
+                  <span className="toast-sign" aria-hidden="true">
+                    ✗
+                  </span>
+                  <span className="toast-text">{describeError(error, t)}</span>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    onClick={() => setError(null)}
+                    aria-label={t("error.dismiss")}
+                    title={t("error.dismiss")}
+                  >
+                    <CloseIcon size={14} />
+                  </button>
+                </div>
+              )}
 
-          <PageStack
-            page={page}
-            animate={appearance.animations && !REDUCED_MOTION}
-            duration={SWIPE_MS * SPEED[appearance.animationSpeed]}
-            render={renderPage}
-          />
+              <PageStack
+                page={page}
+                animate={appearance.animations && !REDUCED_MOTION}
+                duration={SWIPE_MS * SPEED[appearance.animationSpeed]}
+                render={renderPage}
+              />
 
-          {appearance.showPlayer && appearance.playerPlace === "bottom" && (
-            <Player
-              place="bottom"
-              visualizer={appearance.visualizer}
-              autoHide={appearance.playerAutoHide}
-            />
-          )}
-        </main>
+              {appearance.showPlayer && appearance.playerPlace === "bottom" && (
+                <Player
+                  place="bottom"
+                  visualizer={appearance.visualizer}
+                  autoHide={appearance.playerAutoHide}
+                />
+              )}
+            </main>
 
-
-        {creating && <CreateDialog onClose={() => setCreating(false)} onSubmit={handleCreate} />}
-        {editing && (
-          <CreateDialog
-            // Свежая версия из списка: картинка меняется, пока окно открыто.
-            instance={instances.find((item) => item.id === editing.id) ?? editing}
-            onClose={() => setEditing(null)}
-            onSubmit={(name, mcVersion, loader) => handleEdit(editing.id, name, mcVersion, loader)}
-            onIconChange={replaceInstance}
-            sharedMemoryMb={settings.java.memoryMb}
-            onMemoryChange={async (memoryMb) =>
-              replaceInstance(await setInstanceMemory(editing.id, memoryMb))
-            }
-            onError={showError}
-          />
-        )}
-        {deleting && (
-          <ConfirmDialog
-            title={t("instances.deleteTitle")}
-            text={t("instances.deleteText", { name: deleting.name })}
-            confirmLabel={t("instances.deleteConfirm")}
-            onConfirm={() => handleDelete(deleting)}
-            onClose={() => setDeleting(null)}
-          />
-        )}
-        {menu && (
-          <InstanceMenu
-            anchor={menu}
-            busy={isBusy(runState(statuses[menu.id]))}
-            onAction={(action) => handleAction(menu.id, action)}
-            onClose={closeMenu}
-          />
-        )}
-        {crashShown && crashes[crashShown] && instances.some((item) => item.id === crashShown) && (
-          <CrashDialog
-            instance={instances.find((item) => item.id === crashShown)!}
-            report={crashes[crashShown]}
-            onOpenFolder={() =>
-              openInstanceFolder(crashShown).catch((err) => setError(asAppError(err)))
-            }
-            onOpenJava={() => {
-              setCrashShown(null);
-              setSettingsTab("java");
-              setPage("settings");
-            }}
-            onClose={() => setCrashShown(null)}
-          />
-        )}
-        {showSplash && <Splash ready={ready} lines={bootLines} onDone={finishSplash} />}
-        {relaunch > 0 && !showSplash && (
-          <Splash key={relaunch} fast ready lines={bootLines} onDone={finishRelaunch} />
-        )}
-      </div>
-      </CrashContext.Provider>
+            {creating && (
+              <CreateDialog onClose={() => setCreating(false)} onSubmit={handleCreate} />
+            )}
+            {editing && (
+              <CreateDialog
+                // Свежая версия из списка: картинка меняется, пока окно открыто.
+                instance={instances.find((item) => item.id === editing.id) ?? editing}
+                onClose={() => setEditing(null)}
+                onSubmit={(name, mcVersion, loader) =>
+                  handleEdit(editing.id, name, mcVersion, loader)
+                }
+                onIconChange={replaceInstance}
+                sharedMemoryMb={settings.java.memoryMb}
+                onMemoryChange={async (memoryMb) =>
+                  replaceInstance(await setInstanceMemory(editing.id, memoryMb))
+                }
+                onError={showError}
+              />
+            )}
+            {deleting && (
+              <ConfirmDialog
+                title={t("instances.deleteTitle")}
+                text={t("instances.deleteText", { name: deleting.name })}
+                confirmLabel={t("instances.deleteConfirm")}
+                onConfirm={() => handleDelete(deleting)}
+                onClose={() => setDeleting(null)}
+              />
+            )}
+            {menu && (
+              <InstanceMenu
+                anchor={menu}
+                busy={isBusy(runState(statuses[menu.id]))}
+                onAction={(action) => handleAction(menu.id, action)}
+                onClose={closeMenu}
+              />
+            )}
+            {crashShown &&
+              crashes[crashShown] &&
+              instances.some((item) => item.id === crashShown) && (
+                <CrashDialog
+                  instance={instances.find((item) => item.id === crashShown)!}
+                  report={crashes[crashShown]}
+                  onOpenFolder={() =>
+                    openInstanceFolder(crashShown).catch((err) => setError(asAppError(err)))
+                  }
+                  onOpenJava={() => {
+                    setCrashShown(null);
+                    setSettingsTab("java");
+                    setPage("settings");
+                  }}
+                  onClose={() => setCrashShown(null)}
+                />
+              )}
+            {showSplash && <Splash ready={ready} lines={bootLines} onDone={finishSplash} />}
+            {relaunch > 0 && !showSplash && (
+              <Splash key={relaunch} fast ready lines={bootLines} onDone={finishRelaunch} />
+            )}
+          </div>
+        </CrashContext.Provider>
       </QuietContext.Provider>
     </I18nContext.Provider>
   );

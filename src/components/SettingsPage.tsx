@@ -152,7 +152,9 @@ export function SettingsPage({
                   ["ru", "русский"],
                   ["en", "english"],
                 ]}
-                onChange={(language) => ask(() => onChange((current) => ({ ...current, language })))}
+                onChange={(language) =>
+                  ask(() => onChange((current) => ({ ...current, language })))
+                }
               />
             </Row>
 
@@ -290,7 +292,7 @@ export function SettingsPage({
               </div>
             </Row>
 
-            {appearance.background && (
+            {backgroundUrl && (
               <>
                 <Row label={t("settings.backgroundDim")} hint={t("settings.backgroundDimHint")}>
                   <Slider
@@ -335,6 +337,7 @@ export function SettingsPage({
                 value={appearance.font}
                 options={[
                   // Названия шрифтов — их же шрифтом: сразу видно, как выглядит.
+                  ["manrope", "Manrope"],
                   ["jetbrains", "JetBrains Mono"],
                   ["iosevka", "Iosevka"],
                   ["plex", "IBM Plex Mono"],
@@ -411,11 +414,6 @@ export function SettingsPage({
                   label={t("settings.effectsGlow")}
                   checked={appearance.glow}
                   onChange={(glow) => setAppearance({ glow })}
-                />
-                <Check
-                  label={t("settings.effectsCursor")}
-                  checked={appearance.cursorBlink}
-                  onChange={(cursorBlink) => setAppearance({ cursorBlink })}
                 />
               </div>
             </Row>

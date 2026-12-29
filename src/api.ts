@@ -77,7 +77,7 @@ export interface Appearance {
   playerAutoHide: boolean;
 }
 
-export type Font = "jetbrains" | "iosevka" | "plex" | "fira" | "sourcecode" | "system";
+export type Font = "manrope" | "jetbrains" | "iosevka" | "plex" | "fira" | "sourcecode" | "system";
 export type Corners = "sharp" | "rounded";
 export type RailSide = "left" | "right";
 /** Стиль элементов: `classic` — как в первых версиях. */
@@ -662,4 +662,24 @@ export function asAppError(error: unknown): AppError {
   }
   const message = error instanceof Error ? error.message : String(error);
   return { kind: "unknown", message, detail: message };
+}
+
+export type Section = "worlds" | "backups" | "screenshots";
+export interface LibraryEntry {
+  name: string;
+  modified: number;
+  image: boolean;
+}
+
+export function libraryEntries(id: string, section: Section): Promise<LibraryEntry[]> {
+  return invoke("library_entries", { id, section });
+}
+export function libraryFolder(id: string, section: Section): Promise<void> {
+  return invoke("library_folder", { id, section });
+}
+export function libraryImage(id: string, section: Section, name: string): Promise<ArrayBuffer> {
+  return invoke("library_image", { id, section, name });
+}
+export function worldCopy(id: string, name: string, restore: boolean): Promise<string> {
+  return invoke("world_copy", { id, name, restore });
 }

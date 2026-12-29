@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Effort Launcher V2
+GenericName=Minecraft Launcher
+GenericName[ru]=Лаунчер Minecraft
+Comment=Minecraft Java Edition
+Exec=@ROOT@/launch
+Path=@ROOT@
+Icon=@ROOT@/effort-v2.png
+Terminal=false
+Categories=Game;
+Keywords=EffortLauncher;Minecraft;Майнкрафт;Эффорт;V2;

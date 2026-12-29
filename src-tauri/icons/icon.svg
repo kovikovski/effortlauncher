@@ -1,11 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64">
-  <!-- Исходник иконки приложения. Геометрия — как у логотипа в src/components/Logo.tsx.
-       Пересобрать все размеры: npx tauri icon src-tauri/icons/icon.svg -o <временная папка>,
-       потом скопировать в src-tauri/icons файлы с теми же именами, что уже лежат здесь. -->
-  <rect width="64" height="64" rx="12" fill="#0a0a0a"/>
-  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="11.25" fill="none" stroke="#262626" stroke-width="1.5"/>
-  <g transform="translate(6.4 6.4) scale(0.8)">
-    <path d="M12 32H42V18H12V46H40" fill="none" stroke="#e8e8e8" stroke-width="6" stroke-linecap="square"/>
-    <rect x="46" y="39" width="8" height="10" fill="#4ee38a"/>
-  </g>
+ <defs>
+  <linearGradient id="t" x1="0" x2=".42" y1="0" y2="1">
+   <stop stop-color="#77bac1"/><stop offset=".42" stop-color="#224255"/><stop offset=".87" stop-color="#091723"/><stop offset="1" stop-color="#21494c"/>
+  </linearGradient>
+  <linearGradient id="e" x1=".2" y1="0" x2=".8" y2="1">
+   <stop stop-color="#edffff"/><stop offset="1" stop-color="#73ffd6"/>
+  </linearGradient>
+ </defs>
+ <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#t)" stroke="#92bfcc" stroke-width="1"/>
+ <rect x="2" y="2" width="60" height="60" rx="14" fill="none" stroke="#fff" stroke-opacity=".23"/>
+ <path d="M15 32H41V19H15V45H39" stroke="url(#e)" stroke-width="6" stroke-linecap="square" fill="none"/>
+ <rect x="46" y="40" width="7" height="8" fill="#9dffda"/>
 </svg>

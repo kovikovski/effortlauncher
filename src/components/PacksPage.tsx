@@ -24,7 +24,8 @@ import {
   SparkIcon,
   TrashIcon,
 } from "./icons";
-import { IconPicker, InstanceIcon } from "./InstanceIcon";
+import { PackArt } from "./GlassIcons";
+import { IconPicker } from "./InstanceIcon";
 import { catalogLoader, ModIcon } from "./ModsPage";
 
 /** Папки, где лежит содержимое, — для подсказки «положи файлы в папку …». */
@@ -40,6 +41,7 @@ interface Props {
   instances: Instance[];
   /** С какой сборки начинаем — выбранной на «играть». */
   selectedId: string | null;
+  onSelect: (id: string) => void;
   /** Сборки, которые сейчас готовятся или играют: их содержимое не трогаем. */
   busyIds: string[];
   /** Бэкенд вернул обновлённую сборку (название, описание, картинка). */
@@ -60,6 +62,7 @@ interface Props {
 export function PacksPage({
   instances,
   selectedId,
+  onSelect,
   busyIds,
   onInstanceChange,
   onEdit,
@@ -68,9 +71,7 @@ export function PacksPage({
   onError,
 }: Props) {
   const t = useT();
-  const [currentId, setCurrentId] = useState<string | null>(
-    () => instances.find((item) => item.id === selectedId)?.id ?? instances[0]?.id ?? null,
-  );
+  const currentId = selectedId;
   const current = instances.find((item) => item.id === currentId) ?? instances[0] ?? null;
 
   if (!current) {
@@ -99,15 +100,9 @@ export function PacksPage({
               aria-current={instance.id === current.id}
               // В узком окне список — одни картинки: название видно при наведении.
               title={instance.name}
-              onClick={() => setCurrentId(instance.id)}
+              onClick={() => onSelect(instance.id)}
             >
-              {instance.icon ? (
-                <InstanceIcon instance={instance} className="packs-item-icon" />
-              ) : (
-                <span className="packs-item-icon blank" aria-hidden="true">
-                  <BoxIcon size={15} />
-                </span>
-              )}
+              <PackArt instance={instance} />
               <span className="packs-item-text">
                 <span className="packs-item-name">{instance.name}</span>
                 <span className="packs-item-version">
@@ -133,7 +128,7 @@ export function PacksPage({
   );
 }
 
-interface DetailProps extends Omit<Props, "instances" | "selectedId" | "busyIds"> {
+interface DetailProps extends Omit<Props, "instances" | "selectedId" | "busyIds" | "onSelect"> {
   instance: Instance;
   busy: boolean;
 }
@@ -151,6 +146,7 @@ function PackDetail({
   const [tab, setTab] = useState<ContentKind>("mod");
   const [items, setItems] = useState<ContentItem[] | null>(null);
   const [filter, setFilter] = useState("");
+  const [order, setOrder] = useState<"name" | "size" | "modified">("name");
   const [show, setShow] = useState<Show>("all");
   const [working, setWorking] = useState<string[]>([]);
 
@@ -203,6 +199,7 @@ function PackDetail({
         title(item).toLowerCase().includes(needle) ||
         item.name.toLowerCase().includes(needle)),
   );
+  if (order !== "name") shown.sort((a, b) => (b[order] ?? 0) - (a[order] ?? 0));
   const loader = catalogLoader(instance.loader);
   const hasShaderMod = findShaderMod(all);
 
@@ -276,6 +273,16 @@ function PackDetail({
             </button>
           ))}
         </div>
+        <select
+          className="pack-order"
+          aria-label={t("v2.sort")}
+          value={order}
+          onChange={(e) => setOrder(e.currentTarget.value as typeof order)}
+        >
+          <option value="name">{t("v2.sortName")}</option>
+          <option value="size">{t("v2.sortSize")}</option>
+          <option value="modified">{t("v2.sortTime")}</option>
+        </select>
         <span className="pack-count">
           {t("packs.count", {
             on: ofTab.filter((item) => item.enabled).length,
@@ -330,7 +337,9 @@ function PackDetail({
                 <ContentIcon item={item} />
                 <div className="content-text">
                   <div className="content-head">
-                    <span className="content-title">{title(item)}</span>
+                    <span className="content-title" title={item.name}>
+                      {title(item)}
+                    </span>
                     {item.installed?.dependency && (
                       <span className="content-tag" title={t("packs.dependencyHint")}>
                         {t("packs.dependency")}
@@ -434,7 +443,7 @@ function PackHead({ instance, busy, onInstanceChange, onEdit, onOpenFolder, onEr
         <textarea
           className="pack-description"
           value={description}
-          rows={2}
+          rows={1}
           maxLength={1000}
           placeholder={t("packs.descriptionPlaceholder")}
           aria-label={t("packs.description")}
@@ -443,7 +452,8 @@ function PackHead({ instance, busy, onInstanceChange, onEdit, onOpenFolder, onEr
         />
         <div className="pack-meta">
           <code className="pack-version">
-            $ {instance.mcVersion} {catalogLoader(instance.loader) ?? "vanilla"}
+            {instance.mcVersion} ·{" "}
+            {instance.loader.kind === "neoForge" ? "NeoForge" : instance.loader.kind}
             {instance.loader.kind !== "vanilla" && ` ${instance.loader.version}`}
           </code>
           <button type="button" className="button" disabled={busy} onClick={() => onEdit(instance)}>

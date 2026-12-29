@@ -42,13 +42,13 @@ pub enum Language {
 #[serde(rename_all = "lowercase")]
 pub enum Layout {
     /// Сетка карточек инстансов.
-    #[default]
     Cards,
     /// Список слева, выбранный инстанс справа.
     List,
     /// Плотная таблица: строка на инстанс.
     Compact,
     /// «Витрина»: выбранный инстанс крупно, остальные лентой внизу.
+    #[default]
     Focus,
 }
 
@@ -70,8 +70,8 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             language: Language::Auto,
-            layout: Layout::Cards,
-            startup_animation: true,
+            layout: Layout::Focus,
+            startup_animation: false,
             appearance: Appearance::default(),
             java: JavaSettings::default(),
             tidy_game_folder: true,
@@ -173,15 +173,15 @@ pub struct Appearance {
 impl Default for Appearance {
     fn default() -> Self {
         Self {
-            accent: "#4ee38a".to_string(),
+            accent: "#a5f8dc".to_string(),
             background: None,
             // Чтобы текст поверх любой картинки читался сразу, без подкручивания.
-            background_dim: 55,
+            background_dim: 6,
             background_blur: 0,
             panel_opacity: 78,
-            font: Font::Jetbrains,
+            font: Font::Manrope,
             scale: 100,
-            corners: Corners::Sharp,
+            corners: Corners::Rounded,
             rail_side: RailSide::Left,
             ui_style: UiStyle::Modern,
             rail_style: RailStyle::Full,
@@ -204,6 +204,7 @@ impl Default for Appearance {
 #[serde(rename_all = "lowercase")]
 pub enum Font {
     #[default]
+    Manrope,
     Jetbrains,
     Iosevka,
     /// IBM Plex Mono.
@@ -515,8 +516,8 @@ mod tests {
         // Так выглядел файл до появления оформления.
         let settings: Settings = serde_json::from_str(r#"{"language": "ru"}"#).unwrap();
         assert_eq!(settings.language, Language::Ru);
-        assert_eq!(settings.layout, Layout::Cards);
-        assert!(settings.startup_animation);
+        assert_eq!(settings.layout, Layout::Focus);
+        assert!(!settings.startup_animation);
         assert_eq!(settings.appearance, Appearance::default());
     }
 
@@ -659,9 +660,9 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&Settings::default()).unwrap(),
             concat!(
-                r##"{"language":"auto","layout":"cards","startupAnimation":true,"appearance":{"##,
-                r##""accent":"#4ee38a","background":null,"backgroundDim":55,"backgroundBlur":0,"##,
-                r##""panelOpacity":78,"font":"jetbrains","scale":100,"corners":"sharp","##,
+                r##"{"language":"auto","layout":"focus","startupAnimation":false,"appearance":{"##,
+                r##""accent":"#a5f8dc","background":null,"backgroundDim":6,"backgroundBlur":0,"##,
+                r##""panelOpacity":78,"font":"manrope","scale":100,"corners":"rounded","##,
                 r##""railSide":"left","uiStyle":"modern","railStyle":"full","icons":true,"##,
                 r##""animations":true,"pageAnimation":"rise","animationSpeed":"normal","##,
                 r##""glow":true,"cursorBlink":true,"##,

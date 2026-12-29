@@ -5,6 +5,7 @@ mod desktop;
 mod error;
 mod instances;
 mod java;
+mod library;
 mod launch;
 mod media;
 mod mods;
@@ -45,6 +46,10 @@ pub fn run() {
             commands::start_visualizer,
             commands::stop_visualizer,
             commands::list_instances,
+            commands::library_entries,
+            commands::world_copy,
+            commands::library_image,
+            commands::library_folder,
             commands::list_versions,
             commands::loader_versions,
             commands::create_instance,

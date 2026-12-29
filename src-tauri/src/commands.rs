@@ -606,3 +606,63 @@ pub fn delete_version(
 ) -> Result<()> {
     installed::remove(&dirs, &store.list()?, &id)
 }
+
+use crate::library::{Entry, Library, Section};
+
+#[tauri::command]
+pub async fn library_entries(
+    store: State<'_, InstanceStore>,
+    dirs: State<'_, Dirs>,
+    id: String,
+    section: Section,
+) -> Result<Vec<Entry>> {
+    let lib = Library::new(&dirs, &store.get(&id)?);
+    tauri::async_runtime::spawn_blocking(move || lib.list(section)).await?
+}
+
+#[tauri::command]
+pub async fn world_copy(
+    store: State<'_, InstanceStore>,
+    dirs: State<'_, Dirs>,
+    running: State<'_, Running>,
+    id: String,
+    name: String,
+    restore: bool,
+) -> Result<String> {
+    let instance = store.get(&id)?;
+    let guard = running.claim(&instance)?;
+    let lib = Library::new(&dirs, &instance);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = guard;
+        lib.copy(&name, restore)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub async fn library_image(
+    store: State<'_, InstanceStore>,
+    dirs: State<'_, Dirs>,
+    id: String,
+    section: Section,
+    name: String,
+) -> Result<Response> {
+    let lib = Library::new(&dirs, &store.get(&id)?);
+    let bytes = tauri::async_runtime::spawn_blocking(move || lib.image(section, &name)).await??;
+    Ok(Response::new(bytes))
+}
+
+#[tauri::command]
+pub async fn library_folder(
+    store: State<'_, InstanceStore>,
+    dirs: State<'_, Dirs>,
+    id: String,
+    section: Section,
+) -> Result<()> {
+    let dir = Library::new(&dirs, &store.get(&id)?).folder(section, true)?;
+    if desktop::show_folder(&dir).await {
+        return Ok(());
+    }
+    tauri_plugin_opener::open_path(&dir, None::<&str>)
+        .map_err(|err| AppError::Unsupported(err.to_string()))
+}

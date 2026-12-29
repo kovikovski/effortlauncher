@@ -58,6 +58,7 @@ interface Props {
   instances: Instance[];
   /** С какой сборки начинаем: выбранной на «играть» или той, откуда пришли со «сборок». */
   selectedId: string | null;
+  onSelect: (id: string) => void;
   /** Что искать сначала — «добавить из каталога» на странице сборки открывает её вкладку. */
   initialKind?: ContentKind;
   /** Сборки, которые сейчас готовятся или играют: в них ставить нельзя. */
@@ -70,7 +71,14 @@ interface Props {
  * фильтры (что ищем, каталог, версия, ядро, жанры по группам), справа поиск и результаты;
  * установка в выбранную сборку под её версию (и ядро — у модов), с зависимостями.
  */
-export function ModsPage({ instances, selectedId, initialKind = "mod", busyIds, onError }: Props) {
+export function ModsPage({
+  instances,
+  selectedId,
+  onSelect,
+  initialKind = "mod",
+  busyIds,
+  onError,
+}: Props) {
   const t = useT();
   const [kind, setKind] = useState<ContentKind>(initialKind);
   const [targetId, setTargetId] = useState<string | null>(() => {
@@ -331,7 +339,10 @@ export function ModsPage({ instances, selectedId, initialKind = "mod", busyIds, 
                 instance.id,
                 `${instance.name} · ${instance.mcVersion} ${catalogLoader(instance.loader) ?? "vanilla"}`,
               ])}
-              onChange={setTargetId}
+              onChange={(id) => {
+                setTargetId(id);
+                if (id) onSelect(id);
+              }}
               className="align-right"
             />
           </div>
