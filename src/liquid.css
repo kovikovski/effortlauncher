@@ -43,8 +43,7 @@
 }
 .mast .glass,
 .scene .glass,
-.scene .icon-button.glass,
-.app .island {
+.scene .icon-button.glass {
   --sample-x: 50%;
   --sample-y: 4%;
   background: var(--shell);
@@ -608,21 +607,6 @@
 .slider:has(input:active) .slider-value {
   transform: scale(1.08);
   color: var(--accent);
-}
-.app .island {
-  --island-bg: #222526;
-}
-.island-volume input[type="range"]::-webkit-slider-thumb {
-  height: 16px;
-  width: 20px;
-  margin-top: -6px;
-  background: #fff;
-  border-radius: 10px;
-  box-shadow: var(--rim);
-}
-.island-volume input[type="range"]::-webkit-slider-runnable-track {
-  height: 5px;
-  border-radius: 5px;
 }
 @media (max-width: 1060px) {
   .app .pack-show .segment,

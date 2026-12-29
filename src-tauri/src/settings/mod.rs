@@ -153,21 +153,12 @@ pub struct Appearance {
     pub animations: bool,
     /// Как одна страница сменяет другую.
     pub page_animation: PageAnimation,
-    /// Скорость всех заметных анимаций: переходов, островка, подсветки на панели.
+    /// Скорость всех заметных анимаций: переходов, подсветки на панели.
     pub animation_speed: AnimationSpeed,
     /// Свечение вокруг выбранного и кнопок.
     pub glow: bool,
     /// Мигающий курсор после заголовков. Выключено — курсор просто стоит.
     pub cursor_blink: bool,
-    /// Плеер-«островок»: что играет в системе, кнопки, громкость.
-    pub show_player: bool,
-    /// С какого края окна растёт островок.
-    pub player_place: PlayerPlace,
-    /// Полоски спектра по бокам островка — «как cava».
-    pub visualizer: bool,
-    /// Островок уезжает за край окна, когда ничего не играет и не стоит на паузе.
-    /// Выключено — висит всегда («ничего не играет»), как в первых версиях.
-    pub player_auto_hide: bool,
 }
 
 impl Default for Appearance {
@@ -191,10 +182,6 @@ impl Default for Appearance {
             animation_speed: AnimationSpeed::Normal,
             glow: true,
             cursor_blink: true,
-            show_player: true,
-            player_place: PlayerPlace::Top,
-            visualizer: true,
-            player_auto_hide: true,
         }
     }
 }
@@ -223,15 +210,6 @@ pub enum Corners {
     #[default]
     Sharp,
     Rounded,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum PlayerPlace {
-    /// Сверху по центру, как островок в панели.
-    #[default]
-    Top,
-    Bottom,
 }
 
 /// С какой стороны окна панель иконок.
@@ -409,40 +387,10 @@ impl SettingsStore {
 
 fn read(path: &Path) -> Result<Settings> {
     match fs::read_to_string(path) {
-        Ok(text) => {
-            let mut value: serde_json::Value = serde_json::from_str(&text)?;
-            migrate(&mut value);
-            Ok(serde_json::from_value(value)?)
-        }
+        Ok(text) => Ok(serde_json::from_str(&text)?),
         // Первый запуск: файла ещё нет.
         Err(err) if err.kind() == ErrorKind::NotFound => Ok(Settings::default()),
         Err(err) => Err(err.into()),
-    }
-}
-
-/// Переводит то, что записали старые версии лаунчера, на нынешние поля — чтобы обновление
-/// не сбрасывало выбор человека.
-///
-/// Плеер раньше был одним полем `player`: `"off"`, `"top"`, `"bottom"` или `"right"` (колонка
-/// справа — её больше нет, такой плеер встаёт на место по умолчанию).
-fn migrate(value: &mut serde_json::Value) {
-    let Some(appearance) = value
-        .get_mut("appearance")
-        .and_then(serde_json::Value::as_object_mut)
-    else {
-        return;
-    };
-    let Some(old) = appearance.remove("player") else {
-        return;
-    };
-    match old.as_str() {
-        Some("off") => {
-            appearance.entry("showPlayer").or_insert(false.into());
-        }
-        Some(place @ ("top" | "bottom")) => {
-            appearance.entry("playerPlace").or_insert(place.into());
-        }
-        _ => {}
     }
 }
 
@@ -548,34 +496,20 @@ mod tests {
         assert_eq!(custom.custom_path(), Some("/opt/java/bin/java"));
     }
 
+    /// Плеера больше нет, а его поля в файле остались: остальной выбор человека цел.
     #[test]
-    fn old_player_setting_is_carried_over() {
+    fn leftover_player_settings_do_not_reset_the_rest() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("settings.json");
-        let file = |player: &str| {
-            format!(
-                r##"{{"language":"en","appearance":{{"accent":"#f28cb1","backgroundDim":90,"player":"{player}"}}}}"##
-            )
-        };
-        let load = |player: &str| {
-            fs::write(&path, file(player)).unwrap();
-            SettingsStore::load(&path).get()
-        };
-
-        let hidden = load("off");
-        assert!(!hidden.appearance.show_player);
-        // Остальной выбор человека на месте.
-        assert_eq!(hidden.language, Language::En);
-        assert_eq!(hidden.appearance.accent, "#f28cb1");
-        assert_eq!(hidden.appearance.background_dim, 90);
-
-        let bottom = load("bottom");
-        assert!(bottom.appearance.show_player);
-        assert_eq!(bottom.appearance.player_place, PlayerPlace::Bottom);
-
-        let right = load("right");
-        assert!(right.appearance.show_player);
-        assert_eq!(right.appearance.player_place, PlayerPlace::Top);
+        fs::write(
+            &path,
+            r##"{"language":"en","appearance":{"accent":"#f28cb1","showPlayer":true,"player":"top","playerPlace":"bottom","visualizer":true,"playerAutoHide":true,"backgroundDim":90}}"##,
+        )
+        .unwrap();
+        let settings = SettingsStore::load(&path).get();
+        assert_eq!(settings.language, Language::En);
+        assert_eq!(settings.appearance.accent, "#f28cb1");
+        assert_eq!(settings.appearance.background_dim, 90);
     }
 
     #[test]
@@ -665,9 +599,7 @@ mod tests {
                 r##""panelOpacity":78,"font":"manrope","scale":100,"corners":"rounded","##,
                 r##""railSide":"left","uiStyle":"modern","railStyle":"full","icons":true,"##,
                 r##""animations":true,"pageAnimation":"rise","animationSpeed":"normal","##,
-                r##""glow":true,"cursorBlink":true,"##,
-                r##""showPlayer":true,"playerPlace":"top","visualizer":true,"##,
-                r##""playerAutoHide":true},"##,
+                r##""glow":true,"cursorBlink":true},"##,
                 r##""java":{"memoryMb":2048,"path":null,"jvmArgs":"","autoTune":true},"tidyGameFolder":true}"##
             )
         );
@@ -702,10 +634,6 @@ mod tests {
         wanted.appearance.animation_speed = AnimationSpeed::Fast;
         wanted.appearance.glow = false;
         wanted.appearance.cursor_blink = false;
-        wanted.appearance.show_player = false;
-        wanted.appearance.player_place = PlayerPlace::Bottom;
-        wanted.appearance.visualizer = false;
-        wanted.appearance.player_auto_hide = false;
 
         SettingsStore::load(&path)
             .save_choice(wanted.clone())

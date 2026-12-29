@@ -2,7 +2,7 @@
 // Типы здесь повторяют структуры из src-tauri/src (Settings, Instance, VersionManifest,
 // StatusEvent, LogLine, AppError) — менять их надо парой.
 
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 // --- Настройки лаунчера ---
@@ -68,13 +68,6 @@ export interface Appearance {
   animationSpeed: AnimationSpeed;
   glow: boolean;
   cursorBlink: boolean;
-  /** Плеер-островок: что играет в системе. */
-  showPlayer: boolean;
-  playerPlace: PlayerPlace;
-  /** Полоски спектра по бокам островка. */
-  visualizer: boolean;
-  /** Островок прячется за край окна, когда ничего не играет и не стоит на паузе. */
-  playerAutoHide: boolean;
 }
 
 export type Font = "manrope" | "jetbrains" | "iosevka" | "plex" | "fira" | "sourcecode" | "system";
@@ -90,7 +83,6 @@ export type RailStyle = "auto" | "full" | "icons" | "text";
 /** Переход между страницами; `swipe` — вертикальный, как в первых версиях. */
 export type PageAnimation = "rise" | "fade" | "slide" | "swipe";
 export type AnimationSpeed = "slow" | "normal" | "fast";
-export type PlayerPlace = "top" | "bottom";
 
 export function getSettings(): Promise<Settings> {
   return invoke("get_settings");
@@ -112,77 +104,6 @@ export function getBackground(): Promise<ArrayBuffer> {
 
 export function clearBackground(): Promise<Settings> {
   return invoke("clear_background");
-}
-
-// --- Плеер: что играет в системе ---
-
-export interface NowPlaying {
-  /** «Spotify», «Mozilla Firefox»… */
-  player: string;
-  title: string;
-  artist: string;
-  playing: boolean;
-  positionMs: number | null;
-  lengthMs: number | null;
-  /** Меняется вместе с обложкой; null — обложки нет. */
-  artKey: string | null;
-}
-
-export type MediaControl = "playPause" | "next" | "previous";
-
-/** null — ничего не играет. */
-export function nowPlaying(): Promise<NowPlaying | null> {
-  return invoke("now_playing");
-}
-
-export function mediaControl(control: MediaControl): Promise<void> {
-  return invoke("media_control", { control });
-}
-
-/** Обложка байтами; пустой буфер — обложки нет. */
-export function mediaArt(): Promise<ArrayBuffer> {
-  return invoke("media_art");
-}
-
-/** Громкость выхода системы. */
-export interface Volume {
-  /** 0–1. */
-  level: number;
-  muted: boolean;
-}
-
-/** null — менять громкость на этой системе нечем. */
-export function getVolume(): Promise<Volume | null> {
-  return invoke("get_volume");
-}
-
-export function setVolume(level: number): Promise<void> {
-  return invoke("set_volume", { level });
-}
-
-export function setMuted(muted: boolean): Promise<void> {
-  return invoke("set_muted", { muted });
-}
-
-/**
- * Включает визуализатор: ~60 раз в секунду `onFrame` получает уровни `bars` полосок
- * на канал (4–64), 0–100 — сначала левый канал (басы первыми), потом правый.
- * Возвращает «выключить». Данные идут через канал Tauri, а не через события: так дешевле
- * при таком потоке.
- */
-export async function startVisualizer(
-  bars: number,
-  onFrame: (levels: number[]) => void,
-): Promise<() => void> {
-  const channel = new Channel<number[]>();
-  channel.onmessage = onFrame;
-  const session = await invoke<number>("start_visualizer", { bars, onFrame: channel });
-  return () => {
-    channel.onmessage = () => {};
-    invoke("stop_visualizer", { session }).catch((err) =>
-      console.error("визуализатор не выключился", err),
-    );
-  };
 }
 
 // --- Инстансы и версии ---

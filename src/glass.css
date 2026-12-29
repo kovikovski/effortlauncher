@@ -606,18 +606,6 @@ input:focus-visible {
 .app .dialog .prompt {
   font-size: 19px;
 }
-.app .island-dock {
-  --island-bg: #111925ee;
-  --island-radius: 18px;
-}
-.app .island-dock.hidden {
-  visibility: hidden;
-  overflow: hidden;
-}
-.app .island {
-  border-radius: 18px;
-  box-shadow: var(--rim);
-}
 /* Единая рабочая поверхность для остальных разделов. */
 .app[data-scene="false"] .page-stack {
   margin: 0 var(--pad) 3.8vh;
@@ -912,10 +900,6 @@ input:focus-visible {
   }
   .lib-row div {
     min-width: 110px;
-  }
-  .app .island-dock {
-    --island-full-width: 90vw;
-    --island-width: 72vw;
   }
 }
 @media (max-height: 600px) {

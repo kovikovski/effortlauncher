@@ -1,13 +1,25 @@
 #!/bin/sh
+# Рисует видеокарта. Если окно с ней не открылось, лаунчер сам перезапускается в запасном
+# режиме (медленнее, зато работает везде). Включить его руками: EFFORT_SAFE_RENDER=1 ./launch
 set -eu
 base=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 cd "$base"
-# Avoid WebKitGTK explicit sync errors on Wayland.
-if [ -n "${WAYLAND_DISPLAY:-}" ]; then export WEBKIT_DISABLE_DMABUF_RENDERER=1; fi
-if [ -r /usr/lib/libwebkit2gtk-4.1.so.0 ] && [ -r /usr/lib/libjavascriptcoregtk-4.1.so.0 ]; then
-    exec "$base/effortlauncher-v2" "$@"
+start() {
+    if [ -r /usr/lib/libwebkit2gtk-4.1.so.0 ] && [ -r /usr/lib/libjavascriptcoregtk-4.1.so.0 ]; then
+        "$base/effortlauncher-v2" "$@"
+    else
+        # Make WebKit's libraries and helper executables available at their expected paths for this app.
+        /usr/bin/bwrap --bind / / --dev-bind /dev /dev --proc /proc \
+            --overlay-src /usr --overlay-src "$base/runtime/usr" --ro-overlay /usr \
+            "$base/effortlauncher-v2" "$@"
+    fi
+}
+if [ -z "${EFFORT_SAFE_RENDER:-}" ]; then
+    began=$(date +%s)
+    start "$@" && exit 0 || code=$?
+    # Проработал дольше 15 секунд или закрыт сигналом: дело не в запуске окна.
+    if [ $(($(date +%s) - began)) -ge 15 ] || [ "$code" -ge 128 ]; then exit "$code"; fi
+    echo "Окно через видеокарту не открылось (код $code), пробую запасной режим" >&2
 fi
-# Make WebKit's libraries and helper executables available at their expected paths for this app.
-exec /usr/bin/bwrap --bind / / --dev-bind /dev /dev --proc /proc \
-    --overlay-src /usr --overlay-src "$base/runtime/usr" --ro-overlay /usr \
-    "$base/effortlauncher-v2" "$@"
+export WEBKIT_DISABLE_DMABUF_RENDERER=1
+start "$@"

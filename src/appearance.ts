@@ -25,10 +25,6 @@ export const DEFAULT_APPEARANCE: Appearance = {
   animationSpeed: "normal",
   glow: true,
   cursorBlink: true,
-  showPlayer: true,
-  playerPlace: "top",
-  visualizer: true,
-  playerAutoHide: true,
 };
 
 /** Варианты масштаба. Ползунком неудобно: интерфейс растёт прямо под курсором. */
@@ -40,12 +36,12 @@ export type LookPreset = "new" | "classic";
 /** Что переключает «вид целиком» — всё, что появилось с большим обновлением интерфейса. */
 type LookFields = Pick<
   Appearance,
-  "uiStyle" | "railStyle" | "icons" | "pageAnimation" | "animationSpeed" | "playerAutoHide"
+  "uiStyle" | "railStyle" | "icons" | "pageAnimation" | "animationSpeed"
 >;
 
 /**
  * «Новый» — как по умолчанию; «как было» — интерфейс до обновления: «● ○» и флажки,
- * панель из надписей, вертикальный свайп страниц, островок висит всегда.
+ * панель из надписей, вертикальный свайп страниц, без значков.
  * Цвет, фон, шрифт и остальное заготовки не трогают — это выбор человека.
  */
 export const LOOK_PRESETS: Record<LookPreset, LookFields> = {
@@ -55,7 +51,6 @@ export const LOOK_PRESETS: Record<LookPreset, LookFields> = {
     icons: DEFAULT_APPEARANCE.icons,
     pageAnimation: DEFAULT_APPEARANCE.pageAnimation,
     animationSpeed: DEFAULT_APPEARANCE.animationSpeed,
-    playerAutoHide: DEFAULT_APPEARANCE.playerAutoHide,
   },
   classic: {
     uiStyle: "classic",
@@ -63,7 +58,6 @@ export const LOOK_PRESETS: Record<LookPreset, LookFields> = {
     icons: false,
     pageAnimation: "swipe",
     animationSpeed: "normal",
-    playerAutoHide: false,
   },
 };
 

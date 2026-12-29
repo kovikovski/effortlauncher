@@ -95,9 +95,6 @@ pub enum AppError {
     #[error("мир друга сейчас закрыт")]
     RoomClosed,
 
-    #[error("плеер: {0}")]
-    Media(String),
-
     // Вход через Ely.by есть только в отладочной сборке; в релизе этих ошибок не бывает.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     #[error("Minecraft 1.12.2 и старше на Linux не запускается без программы xrandr — установи её")]
@@ -160,7 +157,6 @@ impl AppError {
             AppError::RoomCode => "roomCode",
             AppError::RoomOwn => "roomOwn",
             AppError::RoomClosed => "roomClosed",
-            AppError::Media(_) => "media",
             AppError::NeedsXrandr => "needsXrandr",
             AppError::ElyCredentials => "elyCredentials",
             AppError::ElyTwoFactor => "elyTwoFactor",
@@ -211,7 +207,6 @@ impl Serialize for AppError {
             | AppError::Unsupported(text)
             | AppError::Launch(text)
             | AppError::Trash(text)
-            | AppError::Media(text)
             | AppError::Keyring(text) => map.serialize_entry("detail", text)?,
             AppError::Io(err) => map.serialize_entry("detail", &err.to_string())?,
             AppError::Json(err) => map.serialize_entry("detail", &err.to_string())?,

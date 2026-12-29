@@ -52,29 +52,17 @@ iroh = "1.7"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
-# Что играет в системе (плеер в лаунчере). Linux — MPRIS через D-Bus: zbus написан на чистом
-# Rust, без системной libdbus, и работает поверх того же tokio.
+# «Показать папку» в файловом менеджере — через D-Bus: zbus на чистом Rust, без системной
+# libdbus, поверх того же tokio.
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "6", default-features = false, features = ["tokio", "proxy"] }
 
-# Windows — системные медиасессии (SMTC). Та же версия `windows`, что уже тянет Tauri:
-# второй раз она не собирается. Win32_System_WinRT — чтобы включить WinRT в рабочем потоке.
-# Win32_Media_Audio* и Com — громкость системы и звук для визуализатора (WASAPI loopback);
-# StructuredStorage и Variant нужны для IMMDevice::Activate. WindowsAndMessaging и Foundation —
-# «остановить игру»: окнам игры шлётся WM_CLOSE, как от крестика. SystemInformation — сколько
-# в компьютере памяти (ползунок памяти в настройках Java). Storage_FileSystem — атрибут
-# «скрытый» у служебных папок в папке игры (instances/tidy.rs).
+# Та же версия `windows`, что уже тянет Tauri: второй раз она не собирается.
+# WindowsAndMessaging и Foundation — «остановить игру»: окнам игры шлётся WM_CLOSE, как от
+# крестика. SystemInformation — сколько в компьютере памяти (ползунок памяти в настройках
+# Java). Storage_FileSystem — атрибут «скрытый» у служебных папок игры (instances/tidy.rs).
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
-  "Media_Control",
-  "Foundation",
-  "Storage_Streams",
-  "Win32_System_WinRT",
-  "Win32_Media_Audio",
-  "Win32_Media_Audio_Endpoints",
-  "Win32_System_Com",
-  "Win32_System_Com_StructuredStorage",
-  "Win32_System_Variant",
   "Win32_Foundation",
   "Win32_UI_WindowsAndMessaging",
   "Win32_System_SystemInformation",
@@ -84,10 +72,6 @@ windows = { version = "0.62", features = [
 [dev-dependencies]
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread"] }
-
-# В тестах лаунчер сам притворяется MPRIS-плеером, чтобы проверить чтение на настоящей шине.
-[target.'cfg(target_os = "linux")'.dev-dependencies]
-zbus = { version = "6", default-features = false, features = ["tokio", "proxy", "service"] }
 
 # В отладочной сборке библиотеки (сеть, SHA1, zip, Tauri) всё равно собираем с оптимизациями:
 # без них проверка сотен мегабайт игры по SHA1 заметно тормозит. Наш собственный код

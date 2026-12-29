@@ -45,14 +45,13 @@ import { FocusLayout } from "./components/FocusLayout";
 import { ListLayout } from "./components/ListLayout";
 import { ModsPage } from "./components/ModsPage";
 import { PacksPage } from "./components/PacksPage";
-import { Player } from "./components/Player";
 import { shouldLog, type LogEntry } from "./components/LogPanel";
 import { PageStack } from "./components/PageStack";
 import { Rail, RAIL_PAGES, type Page } from "./components/Rail";
 import { SettingsPage, type SettingsTab } from "./components/SettingsPage";
 import { Splash } from "./components/Splash";
 import { I18nContext, describeError, resolveLanguage, translator } from "./i18n";
-import { QuietContext, useQuietMode } from "./quiet";
+import { useQuietMode } from "./quiet";
 import { isBusy, runState } from "./runState";
 import "./App.css";
 import "@fontsource-variable/manrope";
@@ -542,7 +541,6 @@ function App() {
 
   return (
     <I18nContext.Provider value={t}>
-      <QuietContext.Provider value={quiet}>
         <CrashContext.Provider value={crashContext}>
           {backdrop && (
             // Картинка под интерфейсом — обычно уже затемнённая и размытая (useBackdrop).
@@ -571,15 +569,6 @@ function App() {
             />
 
             <main className="main">
-              {/* Островок — у самого края окна, поэтому раньше ошибок. */}
-              {appearance.showPlayer && appearance.playerPlace === "top" && (
-                <Player
-                  place="top"
-                  visualizer={appearance.visualizer}
-                  autoHide={appearance.playerAutoHide}
-                />
-              )}
-
               {error && (
                 <div className="toast" role="alert">
                   <span className="toast-sign" aria-hidden="true">
@@ -603,14 +592,6 @@ function App() {
                 animate={appearance.animations && !REDUCED_MOTION}
                 render={renderPage}
               />
-
-              {appearance.showPlayer && appearance.playerPlace === "bottom" && (
-                <Player
-                  place="bottom"
-                  visualizer={appearance.visualizer}
-                  autoHide={appearance.playerAutoHide}
-                />
-              )}
             </main>
 
             {creating && (
@@ -669,7 +650,6 @@ function App() {
             {showSplash && <Splash ready={ready} lines={bootLines} onDone={finishSplash} />}
           </div>
         </CrashContext.Provider>
-      </QuietContext.Provider>
     </I18nContext.Provider>
   );
 }

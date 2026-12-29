@@ -63,48 +63,11 @@ export function PlayIcon(props: Props) {
   );
 }
 
-export function PauseIcon(props: Props) {
-  return (
-    <Icon {...props}>
-      <path d="M8 5.5h3v13H8zM13 5.5h3v13h-3z" fill="currentColor" stroke="none" />
-    </Icon>
-  );
-}
-
 /** Квадрат — «остановить игру». */
 export function StopIcon(props: Props) {
   return (
     <Icon {...props}>
       <path d="M7 7h10v10H7z" fill="currentColor" stroke="none" />
-    </Icon>
-  );
-}
-
-export function PreviousIcon(props: Props) {
-  return (
-    <Icon {...props}>
-      <path d="M17 6v12l-8.5-6z" fill="currentColor" stroke="none" />
-      <path d="M7 6v12" />
-    </Icon>
-  );
-}
-
-export function NextIcon(props: Props) {
-  return (
-    <Icon {...props}>
-      <path d="M7 6v12l8.5-6z" fill="currentColor" stroke="none" />
-      <path d="M17 6v12" />
-    </Icon>
-  );
-}
-
-/** Нота — пустая обложка и «ничего не играет». */
-export function NoteIcon(props: Props) {
-  return (
-    <Icon {...props}>
-      <path d="M10 17.5V6l9-2v11.5" />
-      <rect x="5" y="15" width="5" height="4" fill="currentColor" stroke="none" />
-      <rect x="14" y="13" width="5" height="4" fill="currentColor" stroke="none" />
     </Icon>
   );
 }
@@ -163,20 +126,6 @@ export function StackIcon(props: Props) {
   return (
     <Icon {...props}>
       <path d="M12 4l8.5 4-8.5 4-8.5-4L12 4zM3.5 12l8.5 4 8.5-4M3.5 16l8.5 4 8.5-4" />
-    </Icon>
-  );
-}
-
-/** Динамик с волнами — громкость; без звука — динамик с крестиком. */
-export function VolumeIcon({ muted, ...props }: Props & { muted: boolean }) {
-  return (
-    <Icon {...props}>
-      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="none" />
-      {muted ? (
-        <path d="M15.5 9.5l5 5M20.5 9.5l-5 5" />
-      ) : (
-        <path d="M15 9a4 4 0 0 1 0 6M17.5 6.5a7.5 7.5 0 0 1 0 11" strokeLinecap="butt" />
-      )}
     </Icon>
   );
 }

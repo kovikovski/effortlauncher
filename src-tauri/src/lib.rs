@@ -7,7 +7,6 @@ mod instances;
 mod java;
 mod launch;
 mod library;
-mod media;
 mod mods;
 mod net;
 mod paths;
@@ -31,7 +30,6 @@ pub fn run() {
             app.manage(instances::InstanceStore::new(dirs.instances()));
             app.manage(dirs);
             app.manage(launch::Running::default());
-            app.manage(media::visualizer::Visualizer::default());
             let rooms = room::Rooms::default();
             let mut changes = rooms.subscribe();
             app.manage(rooms);
@@ -50,14 +48,6 @@ pub fn run() {
             commands::set_background,
             commands::get_background,
             commands::clear_background,
-            commands::now_playing,
-            commands::media_control,
-            commands::media_art,
-            commands::get_volume,
-            commands::set_volume,
-            commands::set_muted,
-            commands::start_visualizer,
-            commands::stop_visualizer,
             commands::list_instances,
             commands::library_entries,
             commands::world_copy,

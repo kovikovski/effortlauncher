@@ -13,7 +13,6 @@ import {
   type LanguageSetting,
   type Layout,
   type PageAnimation,
-  type PlayerPlace,
   type RailSide,
   type RailStyle,
   type Settings,
@@ -25,7 +24,6 @@ import {
   CupIcon,
   DriveIcon,
   LayoutIcon,
-  NoteIcon,
   PaletteIcon,
   ResetIcon,
   SlidersIcon,
@@ -44,7 +42,6 @@ export const SETTINGS_TABS = [
   "interface",
   "motion",
   "java",
-  "player",
   "storage",
 ] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
@@ -55,7 +52,6 @@ const TABS: Record<SettingsTab, [Key, IconComponent]> = {
   interface: ["settings.tabInterface", LayoutIcon],
   motion: ["settings.tabMotion", SparkIcon],
   java: ["settings.tabJava", CupIcon],
-  player: ["settings.tabPlayer", NoteIcon],
   storage: ["settings.tabStorage", DriveIcon],
 };
 
@@ -450,53 +446,6 @@ export function SettingsPage({
               onChange((current) => ({ ...current, java: { ...current.java, ...patch } }))
             }
           />
-        )}
-
-        {tab === "player" && (
-          <Card>
-            <Row label={t("settings.player")} hint={t("settings.playerHint")}>
-              <Check
-                label={t("settings.playerShow")}
-                checked={appearance.showPlayer}
-                onChange={(showPlayer) => setAppearance({ showPlayer })}
-              />
-            </Row>
-            {appearance.showPlayer && (
-              <Row label={t("settings.playerWhen")} hint={t("settings.playerWhenHint")}>
-                <Choice<"playing" | "always">
-                  label={t("settings.playerWhen")}
-                  value={appearance.playerAutoHide ? "playing" : "always"}
-                  options={[
-                    ["playing", t("settings.playerWhenPlaying")],
-                    ["always", t("settings.playerWhenAlways")],
-                  ]}
-                  onChange={(when) => setAppearance({ playerAutoHide: when === "playing" })}
-                />
-              </Row>
-            )}
-            {appearance.showPlayer && (
-              <Row label={t("settings.playerPlace")} hint={t("settings.playerPlaceHint")}>
-                <Choice<PlayerPlace>
-                  label={t("settings.playerPlace")}
-                  value={appearance.playerPlace}
-                  options={[
-                    ["top", t("settings.playerTop")],
-                    ["bottom", t("settings.playerBottom")],
-                  ]}
-                  onChange={(playerPlace) => setAppearance({ playerPlace })}
-                />
-              </Row>
-            )}
-            {appearance.showPlayer && (
-              <Row label={t("settings.visualizer")} hint={t("settings.visualizerHint")}>
-                <Check
-                  label={t("settings.visualizerShow")}
-                  checked={appearance.visualizer}
-                  onChange={(visualizer) => setAppearance({ visualizer })}
-                />
-              </Row>
-            )}
-          </Card>
         )}
 
         {tab === "storage" && (

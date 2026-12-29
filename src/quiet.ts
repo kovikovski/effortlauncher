@@ -1,14 +1,8 @@
 // «Тихий режим»: игра запущена, а окно лаунчера не в фокусе — значит, играют, и лаунчер
-// не должен отнимать у игры ни процессор, ни видеокарту. Визуализатор, опрос плеера и
-// бесконечные анимации встают, лог обновляется реже. Вернулись в окно — всё как было.
+// не должен отнимать у игры ни процессор, ни видеокарту. Бесконечные
+// анимации встают, лог обновляется реже. Вернулись в окно — всё как было.
 
-import { createContext, useContext, useEffect, useState } from "react";
-
-export const QuietContext = createContext(false);
-
-export function useQuiet(): boolean {
-  return useContext(QuietContext);
-}
+import { useEffect, useState } from "react";
 
 /** Включает тихий режим по правилу выше; для CSS он — атрибут `data-quiet` на документе. */
 export function useQuietMode(playing: boolean): boolean {

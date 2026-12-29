@@ -3,12 +3,16 @@
 //! Здесь только тонкая прослойка: достать состояние, вызвать нужный модуль, вернуть результат.
 //! Вся логика живёт в модулях (`instances`, `launch`, …) и про Tauri не знает.
 //!
+//! `command(async)` у обычной функции — работать не в потоке окна: чтение десятков файлов
+//! иначе останавливало бы кнопки и анимации. Короткие записи сборок и настроек остаются
+//! в потоке окна: он выстраивает их в очередь, и две правки подряд не затирают друг друга.
+//!
 //! Имена аргументов в JS пишутся в camelCase: `mc_version` здесь — это `mcVersion` там.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
-use tauri::ipc::{Channel, InvokeBody, Request, Response};
+use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, Emitter, State};
 
 use crate::auth;
@@ -17,8 +21,6 @@ use crate::error::{AppError, Result};
 use crate::instances::{Instance, InstanceStore, Loader, tidy};
 use crate::java;
 use crate::launch::{self, Event, Running, Status, tuning};
-use crate::media::visualizer::Visualizer;
-use crate::media::{self, Control, NowPlaying, Volume};
 use crate::mods::{self, InstalledMod};
 use crate::net;
 use crate::paths::Dirs;
@@ -88,63 +90,6 @@ pub async fn clear_background(
     Ok(settings)
 }
 
-/// Что играет в системе — для плеера. Интерфейс спрашивает раз в секунду.
-#[tauri::command]
-pub async fn now_playing() -> Result<Option<NowPlaying>> {
-    media::now_playing().await
-}
-
-#[tauri::command]
-pub async fn media_control(control: Control) -> Result<()> {
-    media::control(control).await
-}
-
-/// Обложка текущего трека байтами (в JS — `ArrayBuffer`); пустой ответ — обложки нет.
-#[tauri::command]
-pub async fn media_art() -> Result<Response> {
-    let art = media::art(&net::http_client()?).await?;
-    Ok(Response::new(art.unwrap_or_default()))
-}
-
-/// Громкость системы; `null` — менять её на этой системе нечем.
-#[tauri::command]
-pub async fn get_volume() -> Result<Option<Volume>> {
-    media::volume().await
-}
-
-#[tauri::command]
-pub async fn set_volume(level: f32) -> Result<()> {
-    media::set_volume(level).await
-}
-
-#[tauri::command]
-pub async fn set_muted(muted: bool) -> Result<()> {
-    media::set_muted(muted).await
-}
-
-/// Включает визуализатор: 60 раз в секунду в `on_frame` приходят уровни `bars` полосок на
-/// канал (0–100, сначала левый канал). Возвращает номер запуска для `stop_visualizer`.
-#[tauri::command]
-pub async fn start_visualizer(
-    visualizer: State<'_, Visualizer>,
-    bars: usize,
-    on_frame: Channel<Vec<u8>>,
-) -> Result<u64> {
-    let visualizer = visualizer.inner().clone();
-    // Ждём, пока звук системы откроется, — не в потоке окна.
-    tauri::async_runtime::spawn_blocking(move || {
-        // Окно закрыли или перезагрузили — отправка не пройдёт, и визуализатор остановится сам.
-        visualizer.start(bars, move |levels| on_frame.send(levels.to_vec()).is_ok())
-    })
-    .await
-    .map_err(|err| AppError::Media(err.to_string()))?
-}
-
-#[tauri::command]
-pub fn stop_visualizer(visualizer: State<'_, Visualizer>, session: u64) {
-    visualizer.stop(session);
-}
-
 /// Вся оперативная память компьютера, МБ — для ползунка памяти в настройках Java.
 #[tauri::command]
 pub fn system_memory() -> Option<u64> {
@@ -194,7 +139,7 @@ pub fn stop_instance(running: State<'_, Running>, id: String) {
     running.stop(&id);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_instances(store: State<'_, InstanceStore>) -> Result<Vec<Instance>> {
     store.list()
 }
@@ -472,7 +417,7 @@ pub async fn search_mods(source: mods::Source, search: mods::Search) -> Result<m
 }
 
 /// Что поставил лаунчер в эту сборку.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn installed_mods(store: State<'_, InstanceStore>, id: String) -> Result<Vec<InstalledMod>> {
     let instance = store.get(&id)?;
     mods::installed(&store.dir(&instance), &store.game_dir(&instance))
@@ -507,7 +452,7 @@ pub async fn install_mod(
     mods::install(&client, &api, &target, kind, &project_id, &title, icon_url).await
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn remove_mod(
     store: State<'_, InstanceStore>,
     running: State<'_, Running>,
@@ -541,7 +486,7 @@ pub async fn instance_content(
 
 /// Включает или выключает мод (ресурспак, шейдер). Пока игра идёт — нельзя: она уже всё
 /// загрузила, а на Windows ещё и держит файлы открытыми.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_content_enabled(
     store: State<'_, InstanceStore>,
     running: State<'_, Running>,
@@ -639,7 +584,7 @@ pub async fn open_instance_folder(
         .map_err(|err| AppError::Unsupported(err.to_string()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_installed_versions(
     store: State<'_, InstanceStore>,
     dirs: State<'_, Dirs>,
@@ -647,7 +592,7 @@ pub fn list_installed_versions(
     installed::list(&dirs, &store.list()?)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_version(
     store: State<'_, InstanceStore>,
     dirs: State<'_, Dirs>,
