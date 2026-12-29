@@ -142,6 +142,7 @@ async fn run_case(
         let _ = sender.send(event);
     });
     let request = Request {
+        server: None,
         game_dir: store.game_dir(&instance),
         natives_dir: store.natives_dir(&instance),
         account: Account {

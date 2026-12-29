@@ -208,6 +208,8 @@ impl Drop for RunningGuard {
 
 /// Что запускать и от чьего имени.
 pub struct Request {
+    /// Сразу зайти в мир друга (комната «играть вместе»).
+    pub server: Option<std::net::SocketAddrV4>,
     pub instance: Instance,
     /// Папка игры инстанса — то, что у обычного лаунчера называется `.minecraft`.
     pub game_dir: PathBuf,
@@ -229,6 +231,7 @@ pub async fn launch(
 ) -> Result<()> {
     let guard = running.claim(&request.instance)?;
     let Request {
+        server,
         instance,
         game_dir,
         natives_dir,
@@ -367,7 +370,10 @@ pub async fn launch(
         java_agent,
         extra_jvm_args,
     };
-    let arguments = args::build(&meta, &env, &account, &paths, java_settings.memory_mb);
+    let mut arguments = args::build(&meta, &env, &account, &paths, java_settings.memory_mb);
+    if let Some(server) = server {
+        arguments.extend(crate::room::game_args(&instance.mc_version, server));
+    }
 
     // Командную строку целиком никуда не отправляем: в ней токен входа.
     let mut command = tokio::process::Command::new(&java);

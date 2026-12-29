@@ -415,7 +415,7 @@ function App() {
   );
 
   const launching = useRef(new Set<string>());
-  async function handlePlay(id: string) {
+  async function handlePlay(id: string, joinRoom = false) {
     if (launching.current.has(id) || isBusy(runState(statuses[id]))) return;
     launching.current.add(id);
     setSelectedId(id);
@@ -426,7 +426,7 @@ function App() {
     const version = instances.find((item) => item.id === id)?.mcVersion ?? "";
     setStatuses((current) => ({ ...current, [id]: { kind: "preparing", version, demo: false } }));
     try {
-      await launchInstance(id);
+      await launchInstance(id, joinRoom);
       setError(null);
     } catch (err) {
       // Подготовка сорвалась: последний статус («качаю…») больше не правда.

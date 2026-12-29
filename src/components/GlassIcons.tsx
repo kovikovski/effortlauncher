@@ -3,6 +3,8 @@ import type { Instance } from "../api";
 import { InstanceIcon } from "./InstanceIcon";
 
 const paths = {
+  together:
+    "M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 20v-1.5C2 15.8 5.2 14 10 14s8 1.8 8 4.5V20M17 5a3.3 3.3 0 0 1 0 6.4M19 14.5c2 .9 3 2 3 4V20",
   home: "M3 10 12 3l9 7v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2Z",
   worlds: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20Z",
   screenshots:

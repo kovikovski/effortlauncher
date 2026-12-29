@@ -1,4 +1,7 @@
 import { Liquid } from "./Liquid";
+import { loaderNames } from "./loaders";
+import { Together } from "./Together";
+import { useRoom } from "../rooms";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { memoryAdvice, type Instance, type Section, type Status } from "../api";
 import { describeStatus, percentOf, useT } from "../i18n";
@@ -19,7 +22,7 @@ interface Props {
   selected: Instance | null;
   journal: Journal;
   onSelect: (id: string) => void;
-  onPlay: (id: string) => void;
+  onPlay: (id: string, joinRoom?: boolean) => void;
   onStop: (id: string) => void;
   onNew: () => void;
   onWallpaper: (file: File) => Promise<void>;
@@ -29,7 +32,6 @@ interface Props {
   onMenu: (id: string, x: number, y: number, toggle?: boolean) => void;
 }
 
-const loaderNames = { neoForge: "NeoForge", vanilla: "Vanilla", fabric: "Fabric", forge: "Forge" };
 const pinKey = "effort.v2.pins";
 const pinId = (item: Instance) => item.id + ":" + item.createdAt;
 function readPins(): string[] {
@@ -83,7 +85,8 @@ export function FocusLayout({
   onWallpaper,
 }: Props) {
   const t = useT();
-  const [panel, setPanel] = useState<Section | "search" | "console" | null>(null);
+  const [panel, setPanel] = useState<Section | "search" | "console" | "together" | null>(null);
+  const room = useRoom();
   const log = useJournal(journal, selected?.id ?? null, panel === "console");
   const [query, setQuery] = useState("");
   const [pins, setPins] = useState(readPins);
@@ -236,6 +239,13 @@ export function FocusLayout({
                   className="launch"
                   iconSize={26}
                 />
+                <button className="glass together-button" onClick={() => setPanel("together")}>
+                  <Glyph name="together" size={22} />
+                  {t("room.title")}
+                  {room.role !== null && (
+                    <i className={room.link === "online" ? "beacon" : "beacon off"} />
+                  )}
+                </button>
                 <button
                   className="glass orb"
                   title={t("v2.folder")}
@@ -379,7 +389,19 @@ export function FocusLayout({
           <LogPanel entries={log} />
         </Sheet>
       )}
-      {panel && panel !== "search" && panel !== "console" && selected && (
+      {panel === "together" && selected && (
+        <Together
+          instance={selected}
+          room={room}
+          busy={isBusy(state)}
+          close={close}
+          onPlay={(joinRoom) => {
+            close();
+            onPlay(selected.id, joinRoom);
+          }}
+        />
+      )}
+      {panel && panel !== "search" && panel !== "console" && panel !== "together" && selected && (
         <Library
           onWallpaper={onWallpaper}
           id={selected.id}

@@ -5,17 +5,20 @@ mod desktop;
 mod error;
 mod instances;
 mod java;
-mod library;
 mod launch;
+mod library;
 mod media;
 mod mods;
 mod net;
 mod paths;
+mod room;
 mod settings;
 mod system;
 mod versions;
 
-use tauri::Manager;
+use std::time::Duration;
+
+use tauri::{Emitter, Manager, RunEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -29,6 +32,16 @@ pub fn run() {
             app.manage(dirs);
             app.manage(launch::Running::default());
             app.manage(media::visualizer::Visualizer::default());
+            let rooms = room::Rooms::default();
+            let mut changes = rooms.subscribe();
+            app.manage(rooms);
+            let window = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                while changes.changed().await.is_ok() {
+                    let state = changes.borrow_and_update().clone();
+                    let _ = window.emit(room::STATE_EVENT, state);
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -54,6 +67,10 @@ pub fn run() {
             commands::loader_versions,
             commands::create_instance,
             commands::launch_instance,
+            commands::room_state,
+            commands::room_create,
+            commands::room_join,
+            commands::room_leave,
             commands::stop_instance,
             commands::set_instance_memory,
             commands::memory_advice,
@@ -84,6 +101,15 @@ pub fn run() {
             commands::list_installed_versions,
             commands::delete_version,
         ])
-        .run(tauri::generate_context!())
-        .expect("не удалось запустить приложение");
+        .build(tauri::generate_context!())
+        .expect("не удалось запустить приложение")
+        .run(|app, event| {
+            // Лаунчер закрывают — друзья в комнате сразу видят, что хост ушёл.
+            if let RunEvent::Exit = event {
+                let rooms = app.state::<room::Rooms>().inner().clone();
+                tauri::async_runtime::block_on(async move {
+                    let _ = tokio::time::timeout(Duration::from_secs(3), rooms.leave()).await;
+                });
+            }
+        });
 }

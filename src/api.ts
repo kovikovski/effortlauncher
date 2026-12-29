@@ -356,8 +356,55 @@ export function deleteVersion(id: string): Promise<void> {
 // --- Запуск ---
 
 /** Завершается, когда игра стартовала (первый раз — после скачивания), а не когда закрылась. */
-export function launchInstance(id: string): Promise<void> {
-  return invoke("launch_instance", { id });
+export function launchInstance(id: string, joinRoom = false): Promise<void> {
+  return invoke("launch_instance", { id, joinRoom });
+}
+
+// --- «Играть вместе» ---
+
+export interface RoomPeer {
+  id: number;
+  nick: string;
+  latencyMs: number | null;
+  /** Связь через релей, а не напрямую. */
+  relay: boolean;
+}
+
+export interface RoomState {
+  /** `null` — не в комнате. */
+  role: "host" | "guest" | null;
+  code: string;
+  /** `waiting` — хоста нет в сети, гость пробует снова; `full` — нет места. */
+  link: "connecting" | "online" | "waiting" | "full";
+  /** Во что играет хост. */
+  game: { name: string; mcVersion: string; loader: Loader } | null;
+  /** Мир хоста открыт для сети. */
+  world: boolean;
+  /** Гостю — адрес мира для Minecraft. */
+  address: string | null;
+  /** Хосту — гости. Гостю — хост первым, за ним остальные гости. */
+  peers: RoomPeer[];
+}
+
+export function roomState(): Promise<RoomState> {
+  return invoke("room_state");
+}
+
+/** `code` — открыть комнату с прежним кодом; `null` — с новым. */
+export function createRoom(id: string, code: string | null): Promise<void> {
+  return invoke("room_create", { id, code });
+}
+
+export function joinRoom(code: string): Promise<void> {
+  return invoke("room_join", { code });
+}
+
+export function leaveRoom(): Promise<void> {
+  return invoke("room_leave");
+}
+
+export function onRoomState(handler: (state: RoomState) => void): Promise<UnlistenFn> {
+  return listen<RoomState>("room-state", (event) => handler(event.payload));
 }
 
 /** Кто вошёл — ник и UUID, без токенов. */

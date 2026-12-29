@@ -84,6 +84,14 @@ jobs:
         working-directory: src-tauri
         run: cargo test
 
+      # Комната по коду через настоящий интернет. Публичные релеи iroh могут лежать или
+      # ограничивать раннеры, поэтому неудача здесь видна в прогоне, но сборку не валит.
+      - name: Комната через интернет
+        continue-on-error: true
+        timeout-minutes: 5
+        working-directory: src-tauri
+        run: cargo test room::tests::live -- --ignored --nocapture
+
       - name: Сборка приложения
         run: npm run tauri build -- --debug --no-bundle
 
@@ -93,7 +101,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: effortlauncher-windows-debug
-          path: src-tauri/target/debug/effortlauncher.exe
+          path: src-tauri/target/debug/effortlauncher-v2.exe
           if-no-files-found: error
           retention-days: 7
 
@@ -102,7 +110,7 @@ jobs:
       # потерялся флаг «исполняемый».
       - name: Упаковать бинарник для Linux
         if: runner.os == 'Linux'
-        run: tar -czf effortlauncher-linux-x86_64.tar.gz -C src-tauri/target/debug effortlauncher
+        run: tar -czf effortlauncher-linux-x86_64.tar.gz -C src-tauri/target/debug effortlauncher-v2
 
       - name: Выложить бинарник для проверки на Linux
         if: runner.os == 'Linux'
@@ -134,7 +142,7 @@ jobs:
       - name: Собрать файлы для релиза
         run: |
           mkdir dist
-          cp artifacts/effortlauncher-windows-debug/effortlauncher.exe dist/effortlauncher-windows.exe
+          cp artifacts/effortlauncher-windows-debug/effortlauncher-v2.exe dist/effortlauncher-windows.exe
           cp artifacts/effortlauncher-linux-debug/effortlauncher-linux-x86_64.tar.gz dist/
 
       - name: Обновить релиз «dev»
@@ -142,9 +150,9 @@ jobs:
           if gh release view dev >/dev/null 2>&1; then
             # Тег переезжает на свежий коммит, файлы заменяются.
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/dev" -f sha="$GITHUB_SHA" -F force=true
-            gh release edit dev --notes-file .github/release-dev.md
+            gh release edit dev --title "Effort Launcher V2, свежая тестовая сборка" --notes-file .github/release-dev.md
           else
             gh release create dev --prerelease --target "$GITHUB_SHA" \
-              --title "effortlauncher — свежая тестовая сборка" --notes-file .github/release-dev.md
+              --title "Effort Launcher V2, свежая тестовая сборка" --notes-file .github/release-dev.md
           fi
           gh release upload dev dist/* --clobber

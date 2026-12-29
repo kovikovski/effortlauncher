@@ -86,6 +86,15 @@ pub enum AppError {
     #[error("«{0}» лежит в сборке дважды — включённым и выключенным; убери лишний файл руками")]
     ContentClash(String),
 
+    #[error("это не код комнаты: в нём 16 букв и цифр")]
+    RoomCode,
+
+    #[error("это твоя же комната — код нужен друзьям")]
+    RoomOwn,
+
+    #[error("мир друга сейчас закрыт")]
+    RoomClosed,
+
     #[error("плеер: {0}")]
     Media(String),
 
@@ -148,6 +157,9 @@ impl AppError {
             AppError::CurseForgeForbidden => "curseForgeForbidden",
             AppError::ContentMissing(_) => "contentMissing",
             AppError::ContentClash(_) => "contentClash",
+            AppError::RoomCode => "roomCode",
+            AppError::RoomOwn => "roomOwn",
+            AppError::RoomClosed => "roomClosed",
             AppError::Media(_) => "media",
             AppError::NeedsXrandr => "needsXrandr",
             AppError::ElyCredentials => "elyCredentials",
@@ -214,6 +226,9 @@ impl Serialize for AppError {
             }
             AppError::ModDownloadBlocked { url } => map.serialize_entry("url", url)?,
             AppError::NotAnImage
+            | AppError::RoomCode
+            | AppError::RoomOwn
+            | AppError::RoomClosed
             | AppError::NeedsXrandr
             | AppError::ElyCredentials
             | AppError::ElyTwoFactor

@@ -1,0 +1,244 @@
+/* «Играть вместе»: кнопка на главной и окно комнаты. */
+.app .scene .glass.together-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 60px;
+  padding: 0 24px;
+  border-radius: var(--capsule);
+  font-size: 16px;
+  font-weight: 690;
+  white-space: nowrap;
+  transition:
+    transform var(--press),
+    color var(--soft);
+}
+.scene .together-button:hover {
+  transform: translateY(-2px);
+  color: var(--accent);
+}
+.scene .together-button:active {
+  transform: scale(0.94);
+}
+.together-button .beacon.off {
+  opacity: 0.4;
+}
+
+.sheet .together {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding-top: 6px;
+  min-width: 0;
+}
+.together section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+.together h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 740;
+  letter-spacing: 0.085em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.together p {
+  margin: 0;
+  max-width: 55ch;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+.together [role="alert"] {
+  color: var(--danger);
+}
+
+.together .room-code {
+  font-size: clamp(17px, 4.6vw, 27px);
+  font-weight: 720;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+  color: var(--text);
+  user-select: text;
+}
+.sheet .together input.room-code {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  margin: 0;
+  padding: 10px 16px;
+  font-size: 16px;
+  text-transform: uppercase;
+}
+.sheet .together input.room-code::placeholder {
+  color: var(--text-faint);
+  font-weight: 560;
+}
+.together .room-join {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+.together .room-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  gap: 10px;
+}
+.sheet .together .button {
+  min-height: 48px;
+  padding-inline: 20px;
+  border-radius: var(--capsule);
+}
+/* Без общего увеличения: кнопка во всю ширину вылезала бы за край окна. */
+.app .together .button:hover:enabled {
+  transform: translateY(-1px);
+}
+.app .together .button:active:enabled {
+  transform: scale(0.95);
+}
+.together .room-action {
+  min-height: 48px;
+  padding: 11px 24px;
+  border: 0;
+  border-radius: var(--capsule);
+  background: linear-gradient(#fff4, transparent 58%, #fff3), var(--accent);
+  box-shadow: var(--rim);
+  color: var(--on-accent);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 770;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    transform var(--press),
+    opacity var(--soft);
+}
+.together .room-action:hover:enabled {
+  transform: translateY(-1px);
+}
+.together .room-action:active:enabled {
+  transform: scale(0.95);
+}
+.together .room-action:disabled {
+  opacity: 0.45;
+}
+
+.together .room-status {
+  display: flex;
+  align-items: baseline;
+  gap: 11px;
+  font-size: 15px;
+  font-weight: 640;
+  color: var(--text);
+}
+.together .room-status i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #939698;
+  transition: background-color var(--soft);
+}
+.together .room-status.on i {
+  background: var(--accent);
+}
+.together .room-game {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+.together small {
+  font-size: 13px;
+  font-weight: 540;
+  letter-spacing: 0;
+  color: var(--text-dim);
+}
+.together .room-game small {
+  display: block;
+}
+
+.together ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.together .room-peers li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 28px;
+  font-size: 15px;
+  font-weight: 640;
+}
+.together .room-peers span {
+  overflow-wrap: anywhere;
+}
+.together .room-peers small {
+  flex: none;
+}
+.together .room-friends li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sheet .together .room-friend {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 6px 12px;
+  border-radius: 18px;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 660;
+}
+.together .room-friend svg {
+  flex: none;
+  color: var(--accent);
+}
+.together .room-friend small {
+  display: block;
+}
+
+@media (max-width: 1060px) {
+  .app .scene .glass.together-button {
+    min-height: 54px;
+    padding-inline: 18px;
+    font-size: 14px;
+  }
+}
+@media (max-height: 600px) {
+  .app .scene .glass.together-button {
+    min-height: 48px;
+  }
+}
+@media (max-width: 640px) {
+  .app .scene .glass.together-button {
+    order: 5;
+    flex-basis: 100%;
+    min-height: 48px;
+  }
+  .together .room-join {
+    flex-direction: column;
+  }
+  .together .room-buttons > * {
+    flex: 1 1 100%;
+  }
+}

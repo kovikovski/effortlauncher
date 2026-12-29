@@ -22,6 +22,7 @@ use crate::media::{self, Control, NowPlaying, Volume};
 use crate::mods::{self, InstalledMod};
 use crate::net;
 use crate::paths::Dirs;
+use crate::room::{Game, RoomState, Rooms};
 use crate::settings::{Settings, SettingsStore, background};
 use crate::system;
 use crate::versions::installed::{self, InstalledVersion};
@@ -227,21 +228,32 @@ pub fn create_instance(
 /// `async`: подготовка к первому запуску — это скачивание сотен мегабайт, окно в это время
 /// не должно зависать. Promise в JS завершается, когда игра стартовала, а не когда закрылась.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)] // у команды Tauri аргументы — поля вызова из JS
 pub async fn launch_instance(
     app: AppHandle,
     store: State<'_, InstanceStore>,
     dirs: State<'_, Dirs>,
     running: State<'_, Running>,
     settings: State<'_, SettingsStore>,
+    rooms: State<'_, Rooms>,
     id: String,
+    join_room: bool,
 ) -> Result<()> {
     let instance = store.get(&id)?;
+    // Адрес берём свой, а не из окна: зайти можно только в мир текущей комнаты.
+    let server = match join_room {
+        true => Some(rooms.game_address().ok_or(AppError::RoomClosed)?),
+        false => None,
+    };
     let mut java = settings.get().java;
     // Своя память сборки важнее общей.
     if let Some(memory_mb) = instance.memory_mb {
         java.memory_mb = memory_mb;
     }
+    let game = Game::from(&instance);
+    let rooms = rooms.inner().clone();
     let request = launch::Request {
+        server,
         game_dir: store.game_dir(&instance),
         natives_dir: store.natives_dir(&instance),
         account: auth::current_account().await?,
@@ -255,6 +267,7 @@ pub async fn launch_instance(
         if let Event::Status(event) = &event {
             played.follow(&event.status);
         }
+        rooms.follow(&game, &event);
         let sent = match event {
             Event::Status(status) => app.emit(launch::STATUS_EVENT, status),
             Event::Output(line) => app.emit(launch::LOG_EVENT, line),
@@ -265,6 +278,42 @@ pub async fn launch_instance(
         }
     });
     launch::launch(&dirs, request, &running, events).await
+}
+
+#[tauri::command]
+pub fn room_state(rooms: State<'_, Rooms>) -> RoomState {
+    rooms.state()
+}
+
+/// Открывает комнату для сборки. `code` — свой прежний код, чтобы друзьям не слать новый.
+#[tauri::command]
+pub async fn room_create(
+    store: State<'_, InstanceStore>,
+    rooms: State<'_, Rooms>,
+    id: String,
+    code: Option<String>,
+) -> Result<()> {
+    let game = Game::from(&store.get(&id)?);
+    rooms.create(code.as_deref(), &nick().await, game).await
+}
+
+#[tauri::command]
+pub async fn room_join(rooms: State<'_, Rooms>, code: String) -> Result<()> {
+    rooms.join(&code, &nick().await).await
+}
+
+#[tauri::command]
+pub async fn room_leave(rooms: State<'_, Rooms>) -> Result<()> {
+    rooms.leave().await;
+    Ok(())
+}
+
+/// Ник для списка в комнате. Без входа в аккаунт комната тоже работает.
+async fn nick() -> String {
+    match auth::current_account().await {
+        Ok(account) => account.player_name,
+        Err(_) => String::new(),
+    }
 }
 
 /// Следит по статусам запуска, сколько в сборку играли, и записывает это в неё.
